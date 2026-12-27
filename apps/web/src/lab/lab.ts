@@ -121,6 +121,7 @@ const lab = {
   poster: async () => (await world.poster()).toDataURL('image/jpeg', 0.9),
   /** Draw calls and triangles of one frame. */
   drawn() {
+    world.resize(innerWidth, innerHeight, devicePixelRatio); // a resting world draws nothing
     drawn.calls = drawn.triangles = 0;
     world.frame(16);
     return { ...drawn };
