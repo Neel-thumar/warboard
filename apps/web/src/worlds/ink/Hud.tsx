@@ -11,8 +11,8 @@ const SIGNS: Record<PieceSymbol, string> = {
   n: 'M5 21.4c1.6-3.8 1.4-7-.4-9.6L8.4 5l1.4-2.6 1.2 2.8c5 1.2 8 6.2 8.4 16.2M8.4 5 4 10.4l2.4 1.8 4-1.8M12 6c3.6 2 5 5 5.400 8.600',
   b: 'M11 2.400C7.800 7 8 11 7.600 14.600L5.600 21.600h9.200L13.600 13c0-4-.6-7.600-2.600-10.600zM18.400 21.600V7.200c0-2.800 3.400-2.800 3.200-.2',
   r: 'M6 3.400v4.800h12V3.400M10 3.400v3M14 3.400v3M7.600 8.400 7 18.600M16.400 8.400l.6 10.200M4.600 21.400h14.800l-1.800-2.800H6.400z',
-  q: 'M12 12C10 9 7.600 7 4.400 5.800M12 12c-1-3.600-1.600-6-2.800-9M12 12c.4-3.600.8-6 1.600-9.400M12 12c1.800-3 4-5.200 7-6.800M12 12c-1 3.600-3 6.600-6 9.400h12.600c-3-2-5-5.400-6.600-9.400z',
-  k: 'M12 1.800v6M9.400 3.800h5.200M12 7.800a2.600 2.600 0 1 0 .1 0M11.400 13C7.600 13 6 16.600 5.200 21.600h5.600M12.600 13c4 0 5.400 3.600 6.200 8.600h-5.600',
+  q: 'M9 7.400 7 2.800l3 2L12 1.800l2 3 3-2-2 4.600zM12 7.600a2.300 2.300 0 1 0 .1 0M10.800 12.400C10.200 16 8 19 5 21.600h13.600c-3-2.400-4.800-5.600-5.400-9.200M13.400 13.400c2.200 1.200 4 .4 5.200-2.200',
+  k: 'M12 1.400v6.400M8.800 3.900h6.400M12 7.800a2.600 2.600 0 1 0 .1 0M11.400 13C7.600 13 6 16.600 5.200 21.600h5.600M12.600 13c4 0 5.400 3.600 6.200 8.600h-5.600',
 };
 const TOOLS: Record<string, ReactNode> = {
   'sound-on': <path d="M4 9.500v5l4 .3 5 4.200V5L8 9.200zM16 9c1.600 1.800 1.600 4.200 0 6M18.600 6.400c3 3.200 3 8 0 11.200" />,
@@ -37,7 +37,7 @@ function useMargins() {
   const measure = () => {
     const [w, h] = [innerWidth, innerHeight];
     const across = w >= h * 1.05;
-    return { across, room: across ? Math.max(128, Math.min(236, (w - h) / 2 - 26)) : w - 28, letter: w <= 380 ? 8.4 : 8.9 };
+    return { across, room: across ? Math.max(128, Math.min(236, (w - h) / 2 - 26)) : w - 28, letter: across ? 8.2 : w <= 380 ? 8.4 : 8.9, gap: across && h < 520 ? 10 : 16 };
   };
   const [margins, set] = useState(measure);
   useEffect(() => {
@@ -47,16 +47,22 @@ function useMargins() {
   }, []);
   return margins;
 }
-/** What is wanted most stands in the margin; the rest waits behind one mark. */
+/** What is wanted most stands in the margin; the rest waits behind one mark. Resigning is never hidden: it gets its room first. */
 const RANK = ['ending', 'return', 'back', 'pause', 'draw', 'resign', 'flip', 'leave'];
-function share(actions: HudAction[], room: number, letter: number, signs: boolean) {
-  const all = [...actions].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || RANK.indexOf(a.id) - RANK.indexOf(b.id));
-  const long = (a: HudAction) => Math.max(44, a.label.length * letter + 6) + 16;
-  if (!signs && all.length <= 3 && all.reduce((s, a) => s + long(a), -16) <= room) return { shown: all, rest: [] };
+const ROOM = ['ending', 'return', 'resign', 'back', 'pause', 'draw', 'flip', 'leave'];
+function share(actions: HudAction[], { room, letter, gap }: { room: number; letter: number; gap: number }, signs: boolean) {
+  const by = (order: string[]) => [...actions].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || order.indexOf(a.id) - order.indexOf(b.id));
+  const long = (a: HudAction) => Math.max(44, a.label.length * letter + 6) + gap;
+  if (!signs && actions.length <= 3 && actions.reduce((s, a) => s + long(a), -gap) <= room) return { shown: by(RANK), rest: [] };
   let left = room - 44;
-  let n = 0;
-  while (n < 3 && n < all.length && (left -= long(all[n]!)) >= 0) n++;
-  return { shown: all.slice(0, Math.max(1, n)), rest: all.slice(Math.max(1, n)) };
+  const fits = new Set<HudAction>();
+  for (const a of by(ROOM)) {
+    if (fits.size === 3) break;
+    if (fits.size && long(a) > left) continue;
+    fits.add(a);
+    left -= long(a);
+  }
+  return { shown: by(RANK).filter((a) => fits.has(a)), rest: by(RANK).filter((a) => !fits.has(a)) };
 }
 
 const NAMES: Record<PieceSymbol, string> = { p: 'walker', n: 'horse', b: 'pilgrim', r: 'wall', q: 'dancer', k: 'old man' };
@@ -92,10 +98,11 @@ const SIGN_OF: Record<string, string> = {
 };
 
 export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory, notice }: HudProps) {
-  const { across, room, letter } = useMargins();
+  const margins = useMargins();
+  const { across } = margins;
   const [open, setOpen] = useState(false);
   const foldRef = useRef<HTMLDivElement>(null);
-  const { shown, rest } = share(actions, room, letter, !!gestures?.length);
+  const { shown, rest } = share(actions, margins, !!gestures?.length);
   const folded = rest.length > 0 || !!gestures?.length;
   useEffect(() => { if (!folded) setOpen(false); }, [folded]);
   useEffect(() => {

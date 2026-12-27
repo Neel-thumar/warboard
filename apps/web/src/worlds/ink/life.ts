@@ -316,7 +316,8 @@ export function sealPlace(w: InkWorld): [number, number, number] {
   if (l.across) {
     // In the left margin beside the board, above the lower name: the card of the ending comes from the right.
     const size = Math.min(s * 0.95, l.x * 0.28);
-    return [l.x - size * 0.5 - 22, l.h - (l.h < 520 ? 128 : 158) - size * 0.5, size];
+    // In a film there is no name, but a dark bar that ends at `low`.
+    return [l.x - size * 0.5 - 22, Math.min(l.h - (l.h < 520 ? 128 : 158), l.low - 18) - size * 0.5, size];
   }
   // In the corner of the sky: the card comes from below, the film darkens the top, and the tools end at `high`.
   const top = Math.max(l.high, l.h * 0.095);

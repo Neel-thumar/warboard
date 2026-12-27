@@ -147,6 +147,7 @@
   .across .ink-side.near { bottom: 22px; }
   .across .ink-right-top { top: 14px; }
   .across .ink-right-end { bottom: 16px; }
+  .across .ink-actions { gap: 10px; }
   .across .ink-clock { font-size: 28px; }
   .across .ink-line { font-size: 16.500px; min-height: 44px; margin-bottom: 0; }
 }
