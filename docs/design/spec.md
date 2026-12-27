@@ -62,6 +62,9 @@ do. Almost no colour, much emptiness, and silence. Tone: few words, like short p
 - The red seal is the only strong colour. It is used for check, and once at the end.
 
 ## Pieces are always readable
+- The owner's rule (2026-12-27): pieces stay recognisable as normal chess pieces; style them lightly, never drastically.
+  The three existing sets stay (a full redesign was declined as too much change); any further change moves towards the
+  classic shapes (horse head, crown, cross, mitre, battlements), never away. New worlds start from the classic set.
 - After a scene, type, side and square are clear at a glance on a 390 px wide phone: side by strong light/dark
   difference (not hue), type by silhouette. Kings and queens must never be confused, nor bishops and pawns.
 - Marks: last move, selected, legal targets, capture targets (another shape, not only colour), check, focus. Each
