@@ -1,6 +1,7 @@
 # Small Wars
 
-Chess with standard rules, told as short films. Three worlds, each its own production:
+Chess with standard rules. The first page is a professional board: make a move and the game begins. Further down
+the same table lie three story worlds, where a game is told as a short film:
 
 - **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
 - **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp
@@ -18,8 +19,12 @@ npm run dev:online   # website and game server, needs Node 22.19 or newer
 npm test
 ```
 
-`/lab.html?world=ink&live` (also `paper`, `breakfast`) opens one world alone during development.
+`/lab.html?world=ink&live` (also `paper`, `breakfast`, `classic`) opens one world alone during development.
 `tools/film.mjs` photographs any moment as a contact sheet, `tools/play.mjs` plays full games through the app.
+
+## Add a world
+
+The steps are in `docs/design/table.md`: one folder under `apps/web/src/worlds/`, one object on the table.
 
 ## Deploy to Cloudflare (free plan)
 

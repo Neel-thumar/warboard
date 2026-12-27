@@ -5,7 +5,8 @@ name (working title); packages, storage keys and the deployed Worker keep the na
 
 ## The idea
 
-You arrive at a dark table. Three things lie on it: an egg cup, a closed book, a rolled scroll. Touch one and
+You arrive at a dark table with a good chessboard, ready to play (`docs/design/classic.md`). Further along the
+same table lie three things: an egg cup, a closed book, a rolled scroll. Touch one and
 the camera falls into it. Each holds the same old quarrel, told by a completely different production.
 
 One storyteller, three voices. The storyteller has watched this game, knows every actor by name, remembers who

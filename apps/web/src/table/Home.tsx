@@ -67,7 +67,7 @@ export function Home({ table, busy, lent, at, motion, unfinished, onPlay, onMove
             <b>Pass and play</b>{' '}<span>Two people, one device</span>
           </button>
           <button type="button" className="way-down" onClick={() => go('worlds')}>
-            The worlds further down the table
+            Explore the worlds
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" /></svg>
           </button>
         </nav>
