@@ -81,12 +81,18 @@ export function Stage(props: Props) {
       say: (line) => live.current.onSay(line),
       found: (secret) => live.current.onFound(secret),
     };
+    // Whatever happens to the picture, the game goes on: on the plain board, with nobody left waiting.
+    const fail = (error: unknown) => {
+      console.warn('This world cannot be shown here; using the plain board.', error);
+      world.current = null;
+      live.current.onFail();
+      settle();
+    };
     try {
       w = mod.create(host);
     } catch (error) {
-      console.warn('This world cannot be shown here; using the plain board.', error);
       root.current!.replaceChildren();
-      live.current.onFail();
+      fail(error);
       return;
     }
     world.current = w;
@@ -100,7 +106,13 @@ export function Stage(props: Props) {
     // Promises about the end of a scene are kept from inside the world's own time.
     const watched = {
       frame(dt: number) {
-        const next = w.frame(dt);
+        let next: number;
+        try {
+          next = w.frame(dt);
+        } catch (error) {
+          fail(error);
+          return Infinity;
+        }
         if (waiting.current.length && !w.busy()) settle();
         return next;
       },
@@ -119,7 +131,7 @@ export function Stage(props: Props) {
       settle();
     };
     document.addEventListener('visibilitychange', hidden);
-    const lost = () => live.current.onFail();
+    const lost = () => fail('the graphics context was lost');
     root.current!.addEventListener('webglcontextlost', lost, true);
     const element = root.current!;
     return () => {
