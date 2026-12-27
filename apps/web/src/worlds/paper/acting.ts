@@ -245,8 +245,16 @@ const twirl: Walk = (s, t, f, to, st) => {
 const process: Walk = (s, t, f, to, st) => {
   const [x0, z0] = [f.x, f.z];
   const n = Math.max(2, Math.round(far(f, to) * 2));
-  bow(s, t, 160, f, 'arm', 14, outQuad);
-  let at = t + 90;
+  // First he tries the next square with the sceptre: one tap, and a look at it.
+  const dir = Math.sign(to.x - x0) || 1;
+  go(s, t, 120, f, 'roll', dir * 9, outQuad);
+  bow(s, t, 120, f, 'arm', 34, outQuad);
+  bow(s, t, 150, f, 'head', dir * 9, outQuad);
+  st.noise(s, t + 130, 'knock', to.x, 0.5);
+  bow(s, t + 130, 70, f, 'arm', 14, outQuad);
+  go(s, t + 170, 110, f, 'roll', 0);
+  bow(s, t + 170, 110, f, 'head', 0);
+  let at = t + 290;
   for (let i = 0; i < n; i++) {
     s.tween(at, 190, (u) => {
       f.x = mix(x0, to.x, (i + u) / n);

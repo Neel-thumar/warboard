@@ -46,9 +46,10 @@ export class Memory {
   figures() { return [...this.kept.values()].flatMap((k) => k.figures); }
   things() { return [...this.kept.values()].flatMap((k) => k.things); }
   /** Marks on the squares only exist on an open page. */
-  visible(open: boolean) {
+  visible(open: boolean, narrow = false) {
     for (const [place, k] of this.kept) if (place[0] !== 'b') {
-      for (const x of k.slips) x.on = open;
+      // On a phone the margin is cut off by the edge of the screen: half a remark is worse than none.
+      for (const x of k.slips) x.on = open && !(narrow && place[0] === 'n');
       for (const x of k.things) x.on = open;
       for (const x of k.figures) x.hide = !open;
     }
@@ -57,6 +58,8 @@ export class Memory {
     for (const k of this.kept.values()) this.drop(k);
     this.kept.clear();
   }
+  /** Everybody who lies beside the book, and where. */
+  beds(): (Figure | Thing)[] { return [...this.kept].filter(([place]) => place[0] === 'b').map(([, k]) => k.figures[0] ?? k.things[0]!); }
   private drop(k: Kept) {
     k.slips.forEach((s) => s.remove());
     k.figures.forEach((f) => f.remove());
@@ -104,7 +107,7 @@ export class Memory {
     };
     if (beats.length >= 3) {
       print('siege', 0.021, (Math.floor(r() * 4) * Math.PI) / 2);
-      for (let i = 0; i < Math.min(8, beats.length); i++) print('notch', 0.023, i % 5 === 4 ? 1.1 : 0, -0.3 + (i % 5) * (i % 5 === 4 ? 0.04 : 0.075) + (i > 4 ? 0.4 : 0), 0.43);
+      for (let i = 0; i < Math.min(8, beats.length); i++) print('notch', 0.023, i % 5 === 4 ? 1.1 : 0, -0.3 + (i % 5) * (i % 5 === 4 ? 0.04 : 0.075) + (i > 4 ? 0.4 : 0), 0.4);
       return;
     }
     const turn = how === 'post' || how === 'tab' || how === 'snip' || how === 'press' ? 0 : (r() - 0.5) * 0.5;

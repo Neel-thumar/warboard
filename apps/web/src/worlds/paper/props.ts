@@ -232,19 +232,46 @@ export function cutProps(deck: Deck, prints: Deck) {
       }
       return `${d}Z`;
     };
-    k.shape(ring(43, 7), '#fffdf4', 0);
-    const hole = ring(36, 6);
-    k.shape(hole, '#33454e', 0);
-    k.hatch(hole, 6, 0.5, 1.4, '#5d7078', 60);
+    // Pale and flat, well inside the square: at a glance it must never be taken for somebody standing there.
+    k.shape(ring(35, 5), 'rgba(255,253,244,.4)', 0);
+    const hole = ring(30, 5);
+    k.shape(hole, 'rgba(51,69,78,.3)', 0);
     k.g.save();
     k.g.clip(new Path2D(hole));
-    k.oval(12, 14, 17, 17, '#b98f4a', 0).line('M-34,-20q10,-8 20,0t20,0t20,0M-34,-9q10,-8 20,0t20,0', 2.2, '#8aa09d');
+    k.oval(9, 10, 12, 12, 'rgba(230,192,120,.35)', 0).line('M-30,-16q8,-6 16,0t16,0t16,0t16,0M-30,-6q8,-6 16,0t16,0', 1.8, 'rgba(255,253,244,.4)');
     k.g.restore();
     // Stitches: somebody tried.
-    for (let i = 0; i < 5; i++) k.line(`M${-46 + i * 4},${-26 + i * 15}l17,-7`, 3.4, MADDER);
-    for (let i = 0; i < 4; i++) k.line(`M${30 + i * 2},${-34 + i * 18}l16,8`, 3.4, MADDER);
+    for (let i = 0; i < 4; i++) k.line(`M${-38 + i * 3},${-20 + i * 14}l12,-5`, 2.6, 'rgba(195,77,56,.42)').line(`M${25 + i * 2},${-26 + i * 15}l11,5`, 2.6, 'rgba(195,77,56,.42)');
   });
-  draw('notch', [-8, -14, 8, 14], (k) => k.line('M-2,-11L2,11', 3.6, 'rgba(38,52,60,.8)'));
+  draw('notch', [-8, -14, 8, 14], (k) => k.line('M-2,-9L2,9', 2.6, 'rgba(38,52,60,.5)'));
+  // A pencil line under the first sentence, drawn by a finger that reads along.
+  draw('under', [-190, -8, 190, 8], (k) => line(k, 'M-186,1Q-90,-5 0,0T186,-2', 3, 'rgba(195,77,56,.8)'));
+  // The castle's front door lets down like a bridge. Behind it lives something on wheels.
+  const arch = 'M-38,0V-38Q-36,-72 0,-88L38,-42V0Z';
+  deck.add('hollow', { draw: (k) => { k.shape(arch, '#101c24', 0); k.oval(0, -30, 20, 26, 'rgba(230,192,120,.3)', 0); }, box: [-42, -94, 42, 4], margin: 1.4, thick: 0.02 });
+  deck.add('gate', {
+    draw: (k) => {
+      k.shape(arch, MADDER, 0);
+      k.g.save();
+      k.g.beginPath();
+      k.g.rect(0, -100, 60, 110);
+      k.g.clip();
+      k.shape(arch, PETROL, 0);
+      k.g.restore();
+      k.line('M-26,-2V-62M-13,-2V-78M0,-2V-86', 1.8, PAPER).line('M13,-2V-68M26,-2V-54', 1.8, MIST).line('M-36,-14H36M-36,-40H34', 3, STRAW).oval(24, -28, 4, 4, STRAW, 1.4);
+    },
+    box: [-42, -94, 42, 4], margin: 2.2, thick: 0.05,
+  });
+  deck.add('duck', {
+    draw: (k) => {
+      k.shape('M-26,-34C-34,-44 -36,-52 -30,-58C-22,-46 -10,-48 0,-48C-4,-64 4,-78 18,-76C32,-74 34,-58 24,-50C32,-34 22,-14 0,-14C-16,-14 -24,-22 -26,-34Z', STRAW, 2.4);
+      k.shape('M30,-68L46,-62L30,-56Z', MADDER, 2).shape('M-16,-36Q0,-44 10,-34Q4,-22 -10,-26Z', PAPER, 1.8).oval(20, -65, 4.4, 5, '#fffdf6', 1.4).oval(21.5, -65, 2, 2.6, PETROL, 0);
+      k.line('M-22,-10H24', 4);
+      for (const x of [-15, 17]) k.oval(x, -7, 7, 7, MADDER, 2).brad(x, -7, 2);
+    },
+    box: [-42, -84, 52, 4], margin: 3, thick: 0.05, res: 1.8,
+  });
+  deck.add('moonlet', { draw: (k) => k.shape('M6,-12a13,13 0 1,0 0,24a15,15 0 0,1 0,-24Z', SLATE, 0), box: [-16, -16, 14, 16], margin: 2.4, res: 1.4 });
   for (const [name, text] of Object.entries(NOTES)) {
     const size = text.length > 15 ? 0.88 : 1.12;
     const w = widthOf(text, size);

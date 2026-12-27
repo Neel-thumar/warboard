@@ -101,11 +101,11 @@ const pawnArm = (c: Color): Draw => (k) => {
   house(k, c);
   if (c === 'w') {
     // A pencil makes a fine lance.
-    k.shape('M25,-2L25,-73L31,-73L31,-2Z', STRAW, 1.8).shape('M25,-73L28,-86L31,-73Z', '#fdf3e2', 1.8).shape('M26.8,-81L28,-86L29.2,-81Z', PETROL, 1).shape('M25,-9L31,-9L31,-2L25,-2Z', MADDER, 1.6);
+    k.shape('M25,-2L25,-60L31,-60L31,-2Z', STRAW, 1.8).shape('M25,-60L28,-72L31,-60Z', '#fdf3e2', 1.8).shape('M26.8,-67L28,-72L29.2,-67Z', PETROL, 1).shape('M25,-9L31,-9L31,-2L25,-2Z', MADDER, 1.6);
     k.shape('M10,-41C17,-42 26,-37 32,-33C35,-30 32,-25 28,-26C21,-27 13,-29 8,-33Z', PAPER, 2.2);
   } else {
     // A dressmaker's pin.
-    k.line('M28,-3L28,-78', 3.6, PETROL).line('M28,-3L28,-78', 1.8, MIST).oval(28, -81, 5.5, 5.5, MADDER, 1.6, MIST);
+    k.line('M28,-3L28,-67', 3.6, PETROL).line('M28,-3L28,-67', 1.8, MIST).oval(28, -70, 5.5, 5.5, MADDER, 1.6, MIST);
     k.shape('M8,-42L24,-38L34,-32L30,-25L20,-29L6,-33Z', SLATE, 1.6);
   }
 };
@@ -182,7 +182,7 @@ const bishopHead = (c: Color, mood: Mood): Draw => (k) => {
     // An onion of a mitre, slit on one side: this is what tells a bishop from afar.
     k.shape('M-15,-100C-25,-118 -14,-132 0,-142C14,-132 25,-118 15,-100Q0,-95 -15,-100Z', PAPER);
     k.shape('M-15,-100Q0,-95 15,-100L17,-106Q0,-101 -17,-106Z', MADDER, 1.8);
-    k.line('M4,-137L13,-119', 4.6).line('M4,-137L13,-119', 1.6, STRAW).line('M-6,-127v14M-12,-121h12', 3, MADDER).oval(0, -145, 3.4, 3.4, STRAW, 1.8);
+    k.line('M4,-137L13,-119', 4.6).line('M4,-137L13,-119', 1.6, STRAW).oval(0, -145, 3.4, 3.4, STRAW, 1.8);
     k.dots(-5, -85, 3.4);
     eye(k, -2, -92, 4.6, mood, -1.2);
     eye(k, 9, -92.5, 4.2, mood, 0.4);
@@ -309,7 +309,7 @@ const kingHead = (c: Color, mood: Mood): Draw => (k) => {
     k.line('M-9,-76q3,9 7,13M12,-76q-2,8 -6,13M2,-74v12', 1.2);
     k.shape('M-9,-86C-4,-92 0,-88 2,-86C5,-89 11,-92 14,-86C10,-82 5,-83 2,-84C-2,-82 -6,-82 -9,-86Z', PAPER, 1.8);
     // The paper crown: cut too small, and he will not hear of it.
-    k.shape('M-11,-107L-15,-122L-6,-116L1,-124L8,-116L17,-121L13,-107Q1,-103 -11,-107Z', STRAW, 2.2);
+    k.shape('M-14,-106L-19,-123L-8,-116L1,-125L10,-116L21,-122L16,-106Q1,-101 -14,-106Z', STRAW, 2.2).shape('M-14,-105.5L-15.5,-112Q1,-106.5 17.6,-112L16,-105.5Q1,-100.5 -14,-105.5Z', '#ffdf8e', 1.8);
     k.shape('M-3,-121h8v-7h7v-8h-7v-7h-8v7h-7v8h7Z', MADDER, 2);
     eye(k, -4.5, -97, 4.7, mood, -0.8);
     eye(k, 8, -97, 4.4, mood, 0.8);
@@ -317,7 +317,7 @@ const kingHead = (c: Color, mood: Mood): Draw => (k) => {
   } else {
     k.shape('M-17,-106L-16,-86L0,-76L16,-86L18,-106Z', skin(c), 1.8);
     k.shape('M-18,-100L-20,-78L-12,-80L-9,-60L-1,-70L6,-57L10,-78L20,-78L18,-100L11,-87L0,-90L-11,-87Z', PETROL, 1.6);
-    k.shape('M-13,-107L-18,-124L-7,-116L0,-124L8,-116L18,-124L14,-107Z', MIST, 1.6, PETROL);
+    k.shape('M-15,-106L-21,-124L-8,-116L0,-125L9,-116L21,-124L16,-106Z', MIST, 1.6, PETROL).shape('M-15,-105.5L-17,-112.5H18L16,-105.5Z', '#f4efe0', 1.4, PETROL);
     k.shape('M-3.6,-120L-6,-129L-14,-126L-14,-137L-6,-134L-4,-144L4,-144L6,-134L14,-137L14,-126L6,-129L3.6,-120Z', MADDER, 1.6);
     eye(k, -5, -98, 4.7, mood, 2.8);
     eye(k, 7.5, -98, 4.4, mood, -2.8);
@@ -394,7 +394,9 @@ export function cutCast(deck: Deck): Record<Color, Record<PieceSymbol, Role>> {
   const cast = {} as Record<Color, Record<PieceSymbol, Role>>;
   for (const c of ['w', 'b'] as const) {
     const id = (n: string) => c + n;
-    const card = (n: string, box: [number, number, number, number], draw: Draw, folds?: [number, number][], back?: Draw) => deck.add(id(n), { draw, box, folds, back });
+    const card = (n: string, box: [number, number, number, number], draw: Draw, folds?: [number, number][], back?: Draw) =>
+      // Heads and coats keep a wide white edge: it is what parts one figure from the next on a crowded file.
+      deck.add(id(n), { draw, box, folds, back, margin: /Head|Body|Skirt/.test(n) ? 4.8 : undefined });
     const fold = (half: number, depth: number): [number, number][] => [[-half, -depth], [0, 0], [half, -depth]];
     card('pBody', [-32, -52, 32, 8], pawnBody(c), fold(27, 7));
     for (let i = 0; i < 4; i++) card(`pHead${i}`, [-36, -112, 36, -36], pawnHead(c, 'calm', i), undefined, pawnHead(c, 'fright', i));
@@ -434,9 +436,9 @@ export function cutCast(deck: Deck): Record<Color, Record<PieceSymbol, Role>> {
     cast[c] = {
       p: { height: 0.96, half: 0.27, size: 1.08, lean: LEAN, yaw: 0, limbs: [limb('pBody', 'body'), limb('pHead0', 'head', 0, -44, 0.045, 'body'), limb('pArm', 'arm', 11, -37, 0.08, 'body')] },
       n: { height: 1.2, half: 0.42, size: 0.98, lean: LEAN, yaw: 0, limbs: [limb('nBody', 'body'), limb('nHead', 'head', 9, -75, 0.05, 'body'), limb('nLeg', 'leg', 22, -37, 0.05, 'body')] },
-      b: { height: 1.48, half: 0.25, size: 0.92, lean: LEAN, yaw: 0, limbs: [limb('bBody', 'body'), limb('bHead', 'head', 0, -80, 0.045, 'body'), limb('bArm', 'arm', 8, -72, 0.09, 'body')] },
-      q: { height: 1.4, half: 0.4, size: 0.93, lean: LEAN, yaw: 0, limbs: [limb('qSkirt', 'skirt', 0, -58, 0.03, 'body'), limb('qBody', 'body'), limb('qHead', 'head', 0, -78, 0.05, 'body'), limb('qArm', 'arm', 10, -74, 0.09, 'body')] },
-      k: { height: 1.46, half: 0.38, size: 0.93, lean: LEAN, yaw: 0, limbs: [limb('kBody', 'body'), limb('kHead', 'head', 0, -82, 0.05, 'body'), limb('kArm', 'arm', 22, -74, 0.09, 'body')] },
+      b: { height: 1.48, half: 0.25, size: 0.83, lean: LEAN, yaw: 0, limbs: [limb('bBody', 'body'), limb('bHead', 'head', 0, -80, 0.045, 'body'), limb('bArm', 'arm', 8, -72, 0.09, 'body')] },
+      q: { height: 1.4, half: 0.4, size: 0.86, lean: LEAN, yaw: 0, limbs: [limb('qSkirt', 'skirt', 0, -58, 0.03, 'body'), limb('qBody', 'body'), limb('qHead', 'head', 0, -78, 0.05, 'body'), limb('qArm', 'arm', 10, -74, 0.09, 'body')] },
+      k: { height: 1.46, half: 0.38, size: 0.865, lean: LEAN, yaw: 0, limbs: [limb('kBody', 'body'), limb('kHead', 'head', 0, -82, 0.05, 'body'), limb('kArm', 'arm', 22, -74, 0.09, 'body')] },
       r: { height: 0.95, half: 0.36, size: 0.88, lean: 25, yaw: -15, limbs: [limb('rTower', 'body'), limb('rBoot', 'leg', -13, -12, 0.2, undefined), limb('rBoot', 'leg2', 13, -12, 0.2, undefined)] },
     };
   }

@@ -50,7 +50,7 @@ function Side({ side, place }: { side: HudSide; place: 'top' | 'bottom' }) {
       <span className="paper-ribbon" aria-hidden="true" />
       {face ? <span className="paper-photo">{face}</span> : <span className="paper-photo is-seal" aria-hidden="true"><Doll color={color} type="k" width={34} height={42} mood={check ? 'fright' : 'calm'} /></span>}
       <div className="paper-who">
-        <strong>{name}</strong>
+        <strong title={name}>{name}</strong>
         {status ? <small>{status}</small> : null}
         <span className="paper-taken" role="img" aria-label={taken.length ? `Has taken: ${counts}` : 'Has taken nothing'} style={{ '--n': taken.length } as React.CSSProperties}>
           {taken.map((t) => <Doll key={t.id} color={other} type={t.type} who={file(t.id)} width={20} height={26} />)}
@@ -164,7 +164,7 @@ export function PaperPromotion({ color, onChoose, onCancel }: PromotionProps) {
             <button key={type} type="button" ref={i ? undefined : first} onClick={() => onChoose(type)}>
               <span className="paper-flap" aria-hidden="true" />
               <Doll color={color} type={type} width={74} height={104} />
-              <b>{name}</b>
+              <b>{name}</b>{' '}
               <small>{note}</small>
             </button>
           ))}

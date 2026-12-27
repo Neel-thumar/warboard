@@ -16,7 +16,7 @@ import { flat, Memory } from './memory';
 import { paintPoster } from './poster';
 import { Thing } from './props';
 import { alone, castling, check, ending, honour, mending, mourning, sign, unfolding, type Rites } from './rites';
-import { Book, cutScenery, NEAR } from './set';
+import { Book, cutScenery, FAR, NEAR, W } from './set';
 import { Sound, type Noise } from './sound';
 
 const NONE: Marks = { selected: null, targets: [], last: null, check: null, focus: null };
@@ -32,7 +32,7 @@ export class PaperWorld implements World, Rites {
   private readonly extras = new Set<Figure>();
   private readonly things = new Set<Thing>();
   private readonly kept = new Set<Thing>();
-  private readonly memory: Memory;
+  readonly memory: Memory;
   private readonly squares: Slip[] = [];
   private marks: Slip[] = [];
   private marked: Marks = NONE;
@@ -41,7 +41,7 @@ export class PaperWorld implements World, Rites {
   private over: '' | 'won' | 'drawn' = '';
   private held: Square | null = null;
   private dirty = true;
-  private facing = false;
+  facing = false;
   private filmed: { kind: 'wide' | 'close' | 'follow' | 'last'; squares: Square[] } | null = null;
   readonly sound: Sound;
   private readonly life: Life;
@@ -119,6 +119,13 @@ export class PaperWorld implements World, Rites {
     const t = new Thing(this.deck, card, at);
     this.things.add(t);
     return t;
+  }
+  /** Takes it off the stage again. */
+  strike(...list: Thing[]) {
+    for (const t of list) {
+      t.remove();
+      this.things.delete(t);
+    }
   }
   /** A thing that stays after the scene, until the book is put away. */
   keepsake(card: string, at: ConstructorParameters<typeof Thing>[2]) {
@@ -289,6 +296,37 @@ export class PaperWorld implements World, Rites {
     home.target.z += ((this.facing ? -1 : 1) * lift) / (near.size * tilt);
     return home;
   }
+  /** The closed book, whole and as large as it goes, in whatever part of the screen the interface leaves free. */
+  private front(): View {
+    const { stage } = this;
+    const inset = this.host.insets();
+    const w = Math.max(80, stage.width - inset.left - inset.right);
+    const h = Math.max(80, stage.height - inset.top - inset.bottom);
+    const view = stage.home();
+    // The lower the free space, the more the reader leans back, and the wider a tall cover looks.
+    view.pitch = clamp(34 + 20 * (h / w), 46, 70);
+    // Lying a little askew, as a book does. In a low space it makes room for the way back in the corner.
+    const low = h / w < 0.9;
+    view.roll = low ? -4 : -2;
+    const want = { x: inset.left + w * (low ? 0.625 : 0.5), y: inset.top + h * 0.5 };
+    const room = { x: w * 0.8, y: h * (low ? 0.9 : 0.84) };
+    const flip = this.facing ? -1 : 1;
+    const tan = Math.tan((view.fov * Math.PI) / 360);
+    for (let i = 0; i < 16; i++) {
+      stage.aim(view);
+      let [l, r, t, b] = [1e9, -1e9, 1e9, -1e9];
+      for (const x of COVER.x) for (const z of COVER.z) for (const y of COVER.y) {
+        const p = this.real({ x, z }, y).project(stage.camera);
+        const [px, py] = [((p.x + 1) / 2) * stage.width, ((1 - p.y) / 2) * stage.height];
+        [l, r, t, b] = [Math.min(l, px), Math.max(r, px), Math.min(t, py), Math.max(b, py)];
+      }
+      const unit = (2 * tan * view.distance) / stage.height;
+      view.target.x += ((l + r) / 2 - want.x) * unit * flip;
+      view.target.z += (((t + b) / 2 - want.y) * unit * flip) / Math.sin((view.pitch * Math.PI) / 180);
+      view.distance *= clamp(Math.max((r - l) / room.x, (b - t) / room.y), 0.6, 1.6);
+    }
+    return view;
+  }
   /** Leans the reader's head towards a square, or back. */
   look(s: Scene, t: number, dur: number, to: Spot | null, zoom = 0.7, down = false) {
     if (this.host.motion() === 'calm') return;
@@ -307,28 +345,34 @@ export class PaperWorld implements World, Rites {
     const s = this.scenes.start();
     const { book, hand } = this;
     const all = [...this.cards.values()];
-    if (calm) {
-      s.tween(0, 1500, (v) => { book.light = 0.12 + 0.88 * v; }, inOut);
-      for (const f of all) f.rise = 0;
-      all.forEach((f) => s.tween(500 + (f.homeZ + 4) * 90, 900, (v) => { f.rise = v; }, inOut));
-      s.call(s.end, () => this.stand());
-      return;
-    }
     for (const f of all) f.rise = 0;
     Object.assign(book, { open: 0, up: 0, sky01: 0 });
     book.pulled.w = book.pulled.b = 0;
-    // A closed book. The reader leans in and opens it.
+    // A closed book: the app shows this first moment, standing still, for as long as somebody is choosing.
     const home = this.stage.home();
-    this.stage.view = home;
+    const front = this.front();
+    this.stage.view = front;
+    if (calm) {
+      // Nobody is carried anywhere: the lamp goes down over the cover, and comes up over the page as it turns.
+      s.tween(350, 420, (v) => { book.light = 1 - 0.97 * v; }, inOut);
+      s.call(780, () => { this.stage.view = home; book.pulled.w = book.pulled.b = 1; });
+      s.tween(800, 900, (v) => { book.light = 0.03 + 0.97 * v; }, inOut);
+      this.noise(s, 900, 'page', 0, 0.7);
+      s.tween(800, 1900, (v) => { book.open = v; }, inOut);
+      s.tween(2300, 1000, (v) => { book.up = v; }, inOut);
+      s.tween(2300, 1000, (v) => { book.sky01 = v; }, inOut);
+      all.forEach((f) => s.tween(2500 + (f.homeZ + 4) * 60, 800, (v) => { f.rise = v; }, inOut));
+      s.call(s.end, () => this.stand());
+      return;
+    }
+    // The reader leans in and opens it.
     this.noise(s, 360, 'page', 0);
     this.noise(s, 1500, 'thud', 0, 1);
     this.noise(s, 1650, 'fold', 0, 0.9);
     this.noise(s, 2250, 'slot', -2, 0.9);
     this.noise(s, 3030, 'slot', 2, 0.9);
     for (let i = 0; i < 6; i++) { this.noise(s, 2420 + i * 110, 'tap', i - 3, 0.35); this.noise(s, 3200 + i * 110, 'tap', 3 - i, 0.35); }
-    const back: View = { ...home, distance: home.distance * 1.16, pitch: home.pitch + 8 };
-    s.tween(0, 2300, (v) => { this.stage.view = mixView(back, home, v); }, inOut);
-    s.tween(0, 500, (v) => { book.light = 0.5 + 0.5 * v; }, outQuad);
+    s.tween(200, 2100, (v) => { this.stage.view = mixView(front, home, v); }, inOut);
     s.tween(360, 1250, (v) => { book.open = v; }, (u) => (u < 0.5 ? 2.6 * u * u : u < 0.86 ? 0.65 + (0.36 * (u - 0.5)) / 0.36 : 1.01 - (u - 0.86) * 0.0714));
     // The page lands: the lamp shivers, the unfolded castle sways back.
     s.tween(1500, 520, (v) => { book.swing = 0.5 * v; }, ring(2.5, 3));
@@ -507,7 +551,7 @@ export class PaperWorld implements World, Rites {
     this.hand.update();
     const ready = book.open >= 1;
     for (const s of this.marks) s.on = ready && !this.over;
-    this.memory.visible(ready);
+    this.memory.visible(ready, this.stage.width < this.stage.height * 0.8);
     this.squares.forEach((s, i) => {
       const [x, z] = [((i * 2) % 8) + ((i >> 2) % 2 ? 0 : 1) - 3.5, (i >> 2) - 3.5];
       s.m.copy(flat(x, 0.008, z)).premultiply(x < 0 ? book.page.left : book.page.right);
@@ -554,6 +598,8 @@ export class PaperWorld implements World, Rites {
     this.stage.dispose();
   }
 }
+/** The outside of the closed book, in the reader's space. */
+const COVER = { x: [-W / 2 - 0.02, W / 2 + 0.16], y: [-0.49, 0.5], z: [FAR - 0.18, NEAR + 0.18] };
 const medals = (taken: number) => (taken >= 6 ? 2 : taken >= 3 ? 1 : 0);
 /** Evening's windows are lit from about the tenth move on. */
 const night = (ply: number) => clamp((ply - 18) / 60);

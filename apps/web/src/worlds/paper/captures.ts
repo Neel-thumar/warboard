@@ -48,14 +48,16 @@ function flinch(s: Scene, look: number, blow: number, calm: number, st: Stage, c
 const lampShakes = (s: Scene, t: number, st: Stage, amount: number) => shake(s, t, 480, st.book as never, 'swing' as never, amount, ring(2.5, 3));
 
 /** The hero jumps to a place beside the victim, where both can be seen; the victim notices too late. */
-function approach(s: Scene, st: Stage, hero: Figure, victim: Figure, to: Spot, gap: number, high = 0.5) {
-  const side = Math.abs(hero.x - to.x) > 0.3 ? Math.sign(hero.x - to.x) : hero.color === 'w' ? -1 : 1;
+function approach(s: Scene, st: Stage, hero: Figure, victim: Figure, to: Spot, gap: number, high = 0.5, wish?: number) {
+  const side = wish ?? (Math.abs(hero.x - to.x) > 0.3 ? Math.sign(hero.x - to.x) : hero.color === 'w' ? -1 : 1);
+  // Sent to the far side, he walks round in front, not through.
+  const round = (hero.x - to.x) * side < -0.3 ? 0.6 : 0;
   const spot = { x: to.x + side * gap, z: to.z + 0.08 };
   const [x0, z0] = [hero.x, hero.z];
   go(s, 0, 100, hero, 'lean', -8, outQuad);
   s.tween(100, 330, (u) => {
     hero.x = mix(x0, spot.x, u);
-    hero.z = mix(z0, spot.z, u);
+    hero.z = mix(z0, spot.z, u) + Math.sin(Math.PI * u) * round;
     hero.lift = 4 * u * (1 - u) * high;
   }, hero.type === 'r' ? inOut : linear);
   if (side > 0) go(s, 60, 180, hero, 'turn', 180);
@@ -610,7 +612,8 @@ const boat: Capture = (s, st, hero, victim, to, beat) => {
 // ------------------------------------------------------------------------------------------------- kings
 /** The king does not do this himself. He has it done, along the dotted line. */
 const snip: Capture = (s, st, hero, victim, to, beat) => {
-  const { side } = approach(s, st, hero, victim, to, 1.0, 0.3);
+  const { side } = approach(s, st, hero, victim, to, 1.0, 0.3, to.x < 0 ? 1 : -1);
+  // The scissors come over the nearer edge of the page, so that the sleeve hides as little as it can.
   const from = -side;
   const g = st.bed(beat);
   bow(s, 440, 160, hero, 'arm', 36, outBack(2));

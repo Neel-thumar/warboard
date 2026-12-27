@@ -20,6 +20,8 @@ const LIGHT = 5.2;
 const SKY = 1.9;
 const PAGE = '#e0d9c8';
 const D = NEAR - FAR;
+/** The one face printed in the book. The app loads it, regular only, before create(): no bold, no italic here. */
+const FACE = "'Sorts Mill Goudy', Georgia, serif";
 
 const canvasOf = (w: number, h: number) => {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
@@ -235,10 +237,10 @@ export function cutScenery(deck: Deck, prints: Deck) {
   deck.add('alarm', {
     draw: (k) => {
       let d = '';
-      for (let i = 0; i < 24; i++) d += `${i ? 'L' : 'M'}${Math.cos(i * 0.2618) * (i % 2 ? 40 : 57)},${Math.sin(i * 0.2618) * (i % 2 ? 40 : 57)}`;
-      k.shape(`${d}Z`, MADDER, 0).oval(0, 0, 33, 33, undefined, 2.4, PAPER);
+      for (let i = 0; i < 24; i++) d += `${i ? 'L' : 'M'}${Math.cos(i * 0.2618) * (i % 2 ? 50 : 73)},${Math.sin(i * 0.2618) * (i % 2 ? 50 : 73)}`;
+      k.shape(`${d}Z`, MADDER, 0).oval(0, 0, 41, 41, undefined, 2.4, PAPER);
     },
-    box: [-60, -60, 60, 60], margin: 2.4, thick: 0.03, res: 1.2,
+    box: [-76, -76, 76, 76], margin: 2.4, thick: 0.03, res: 1,
   });
   // Pencil and wear, printed straight on the page.
   const flat = (name: string, box: [number, number, number, number], draw: (k: Ink) => void) => prints.add(name, { draw, box, res: 1.5, decal: true });
@@ -305,14 +307,15 @@ function printPages(c: HTMLCanvasElement, g: CanvasRenderingContext2D, flipped: 
   g.fillStyle = PETROL;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '600 21px Georgia, "Times New Roman", serif';
+  g.font = `25px ${FACE}`;
   for (let i = 0; i < 8; i++) {
     g.fillText('abcdefgh'[flipped ? 7 - i : i]!, -350 + i * 100, 422);
     g.fillText(String(flipped ? i + 1 : 8 - i), -411, -350 + i * 100);
   }
-  g.font = 'italic 30px Georgia, "Times New Roman", serif';
-  g.fillText('Once there was one paper crown,', -222, 480);
-  g.fillText('and two who had measured for it.', 222, 480);
+  // Not wider than the squares above it, or a phone cuts it off.
+  g.font = `28px ${FACE}`;
+  g.fillText('Once there was one paper crown,', -207, 480, 384);
+  g.fillText('and two who had measured for it.', 207, 480, 384);
   // The slots of the two pull strips.
   for (const x of [-205, 205]) k.line(`M${x - 36},506h72`, 4, PETROL).line(`M${x - 36},510h72`, 2, PAPER);
   // Age: the gutter is darker, the corners are thumbed.
@@ -344,11 +347,11 @@ function printCover(): HTMLCanvasElement {
   g.restore();
   g.fillStyle = PAPER;
   g.textAlign = 'center';
-  g.font = '600 74px Georgia, "Times New Roman", serif';
-  g.fillText('The Paper', 320, 810);
-  g.fillText('Crown', 320, 896);
-  g.font = 'italic 34px Georgia, "Times New Roman", serif';
-  g.fillText('a quarrel in two houses', 320, 970);
+  g.font = `102px ${FACE}`;
+  g.fillText('The Paper', 320, 800);
+  g.fillText('Crown', 320, 900);
+  g.font = `42px ${FACE}`;
+  g.fillText('a quarrel in two houses', 320, 990);
   fibres(g, 640, 1280);
   return c;
 }
@@ -380,6 +383,12 @@ export class Book {
   wear = 0;
   /** How late it is in the story, 0 morning .. 1 night: lamplight, and Evening's windows. */
   late = 0;
+  /** Knocked: somebody holds a candle to every window, 0..1. */
+  peek = 0;
+  /** A finger in the wood behind the page: how far each half leans, in radians. */
+  rustle = { l: 0, r: 0 };
+  /** The maker's scraps. `hop` 0..1..0 is one jump. */
+  readonly scraps: { slip: Slip; x: number; z: number; turn: number; hop: number }[] = [];
   /** A finger on the sky wheel. */
   spin = 0;
   /** The film has closed the book; whatever lies on the squares is between the pages. */
@@ -482,7 +491,7 @@ export class Book {
     const lay = (name: string, x: number, z: number, turn: number, size = 1) => deck.deal(name).m.makeRotationY(turn).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).scale(new Vector3(size, size, 1)).setPosition(x, TABLE + 0.04, z);
     lay('scissors', -3.35, 8.6, 0.62, 1.05);
     this.shears = { l: deck.deal('bladeL'), r: deck.deal('bladeR'), open: 0.12 };
-    for (const [i, x, z, a] of [[0, -0.9, 6.75, 0.3], [1, 0.8, 7.0, 2], [3, 3.7, 7.1, 0.5], [2, 7.3, 6.3, 0.2], [0, 8.8, 7.2, 1.4], [1, 1.9, 8.3, 0.7]] as const) lay(`offcut${i}`, x, z, a, 0.8);
+    for (const [i, x, z, a] of [[0, -0.9, 6.75, 0.3], [1, 0.8, 7.0, 2], [3, 3.7, 7.1, 0.5], [2, 7.3, 6.3, 0.2], [0, 8.8, 7.2, 1.4], [1, 1.9, 8.3, 0.7]] as const) this.scraps.push({ slip: deck.deal(`offcut${i}`), x, z, turn: a, hop: 0 });
     const thread = new BufferGeometry();
     thread.setAttribute('position', new BufferAttribute(new Float32Array(this.clouds.length * 12), 3));
     this.strings = new LineSegments(thread, new LineBasicMaterial({ color: '#b9b4a6', transparent: true, opacity: 0.55 }));
@@ -529,10 +538,12 @@ export class Book {
           Object.assign(slip, this.wear > 0.08 ? { hi: 4.1 - this.wear * 1.75, angle: n, seed: 11 } : { hi: 99 });
           if (s > 0) {
             this.windows.m.copy(slip.m).multiply(new Matrix4().makeTranslation(0, 0, 0.035));
-            this.windows.on = slip.on && this.late > 0.02 && this.open > 0.9;
-            Object.assign(this.windows, { hi: slip.hi, angle: slip.angle, seed: slip.seed, shade: 0.5 + this.late * 1.25 });
+            const lit = Math.max(this.late, this.peek);
+            this.windows.on = slip.on && lit > 0.02 && this.open > 0.9;
+            Object.assign(this.windows, { hi: slip.hi, angle: slip.angle, seed: slip.seed, shade: 0.5 + lit * 1.25 });
           }
         }
+        if (f.name === 'grove') slip.m.multiply(new Matrix4().makeRotationX(s > 0 ? this.rustle.r : this.rustle.l));
         if (f.name === 'crown') {
           slip.on = slip.on && this.crowned;
           if (this.crownSwing) slip.m.multiply(new Matrix4().makeRotationZ(this.crownSwing));
@@ -551,6 +562,7 @@ export class Book {
       f.slip.m.makeRotationX(-(1.53 - 1.13 * u)).multiply(new Matrix4().makeRotationZ(f.wob)).scale(new Vector3(f.size, f.size, 1)).setPosition(f.x, 0.01, f.z).premultiply(page);
       f.slip.on = this.open > 0.05;
     }
+    for (const o of this.scraps) o.slip.m.makeRotationY(o.turn + o.hop * 1.1).multiply(new Matrix4().makeRotationX(-Math.PI / 2 + o.hop * 0.9)).scale(new Vector3(0.8, 0.8, 1)).setPosition(o.x, TABLE + 0.04 + o.hop * 0.7, o.z);
     const p = this.strings.geometry.getAttribute('position') as BufferAttribute;
     this.clouds.forEach((c, i) => {
       const a = Math.sin(this.sway + i * 2) * 0.05 + c.push;
@@ -559,6 +571,7 @@ export class Book {
       const y = c.drop >= 1 ? 0.06 : hang + (0.06 - hang) * c.drop;
       const z = c.z + c.drop * 0.75;
       c.slip.m.makeRotationZ(a * (1 - c.drop)).multiply(new Matrix4().makeRotationX(-0.5 - c.drop * 0.9)).scale(new Vector3(c.size, c.size, 1)).setPosition(x, y, z);
+      c.slip.on = c.drop > 0 || this.sky01 > 0.02;
       for (const [j, dx] of [-0.34, 0.34].entries()) {
         const at = x + dx * c.size;
         // A cut string hangs where it was cut.
@@ -569,6 +582,7 @@ export class Book {
     });
     for (const [slip, k] of [[this.shears.l, 1], [this.shears.r, -1]] as const) slip.m.makeRotationY(-0.75 + k * this.shears.open).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).scale(new Vector3(1.15, 1.15, 1)).setPosition(-7.4, TABLE + (k > 0 ? 0.04 : 0.1), 6.6);
     p.needsUpdate = true;
+    this.strings.visible = this.sky01 > 0.02;
     for (const c of ['w', 'b'] as const) {
       const side = c === 'w' ? -1 : 1;
       // Slightly steeper than the page, so that it dives through its slot.
@@ -580,7 +594,8 @@ export class Book {
     this.lamp.intensity = LIGHT * this.light * (1 + 0.12 * this.lonely);
     this.lamp.color.set('#fff3e3').lerp(NIGHT_LAMP, this.late);
     this.lamp.angle = 0.74 - 0.38 * this.lonely;
-    this.lamp.penumbra = 0.75;
+    // The smaller the circle, the softer its edge: nobody ever sees where the light stops.
+    this.lamp.penumbra = 0.75 + 0.25 * clamp(this.lonely * 2.5);
     this.sky.color.set('#c3d0da').lerp(NIGHT_SKY, this.late);
     this.sky.intensity = SKY * (0.25 + 0.75 * this.light) * (1 - 0.18 * this.late) * (1 - 0.45 * this.lonely);
   }

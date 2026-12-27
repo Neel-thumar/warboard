@@ -113,6 +113,8 @@ export function unfolding(s: Scene, t: number, st: Rites, pawn: Figure, piece: P
   }
   go(s, t + 470, 330, pawn, 'lean', flatLean(pawn), (u) => (u < 0.7 ? (u / 0.7) ** 2 : 1 - Math.sin(((u - 0.7) / 0.3) * Math.PI) * 0.07));
   st.noise(s, t + 700, 'slap', to.x, 0.6);
+  // The clouds are drawn up on their strings: no cloud between the reader and the glove.
+  light(s, st, Math.max(0, t - 1800), 700, 'sky01', 0, inOut);
   // Finger and thumb, at the seam nobody had noticed.
   const seam = { x: to.x, z: to.z + FOOT - 0.86 };
   s.call(t + 520, () => { Object.assign(hand, { on: true, x: seam.x + 1.4, y: 9, z: seam.z - 8, lean: 34, roll: 8, pinch: 0 }); });
@@ -170,8 +172,9 @@ export function unfolding(s: Scene, t: number, st: Rites, pawn: Figure, piece: P
   };
   reach(s, A - 90, 90, hand, { x: to.x + 0.36, y: 0.12, z: to.z + FOOT }, inOut);
   if (tower) {
-    go(s, A, 330, grown, 'rise', 0.34, outBack(1.4));
-    go(s, A + 460, 200, grown, 'rise', 0.3);
+    // `grown` is only made when the pawn opens: read it while the scene runs, never while it is written.
+    s.tween(A, 330, (v) => { grown.rise = mix(0.02, 0.34, v); }, outBack(1.4));
+    s.tween(A + 460, 200, (v) => { grown.rise = mix(0.34, 0.3, v); }, inOut);
     reach(s, A, 330, hand, { y: 0.6, z: to.z - 0.5 });
     st.noise(s, A, 'fold', to.x, 1.2);
   } else {
@@ -201,6 +204,7 @@ export function unfolding(s: Scene, t: number, st: Rites, pawn: Figure, piece: P
   reach(s, UP + 420, 70, hand, { pinch: 0 });
   s.tween(UP + 490, 420, (v) => { hand.y = 1.3 + v * 9; hand.z = to.z - 0.6 - v * 8; }, inQuad);
   s.call(UP + 910, () => { hand.on = false; });
+  light(s, st, UP + 620, 900, 'sky01', 1, outBack(0.9));
   // She tries her arms.
   let first: number | undefined;
   s.tween(UP + 240, 620, (v) => { first ??= 0; for (const l of ['arm', 'leg'] as const) grown.joints[l] = first + v * 34; if (!tower) grown.joints.head = v * -8; }, ring(1.5, 1.6));
