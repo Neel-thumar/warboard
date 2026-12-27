@@ -35,7 +35,7 @@ export class Cat {
   private readonly u = { uLook: { value: new Vector2() }, uOpen: { value: 1 }, uPupil: { value: 0.35 } };
 
   constructor(parent: Object3D, forms: Record<string, Form>, fur: Material) {
-    const add = (name: string, to: Object3D) => { const m = new Mesh(forms[`x:${name}`]!.play, fur); m.receiveShadow = true; to.add(m); return m; };
+    const add = (name: string, to: Object3D) => { const m = new Mesh(forms[`x:${name}`]!.near, fur); m.receiveShadow = true; to.add(m); return m; };
     this.group.add(this.head);
     this.group.scale.setScalar(1.15);
     add('head', this.head);
@@ -72,11 +72,14 @@ export class Cat {
     this.arm.visible = false;
     // The tail: somewhere behind, and with a mind of its own.
     const pts = [[0, -4.2, 0], [0.1, -2.2, 0], [0.25, -0.6, 0], [0.05, 0.6, 0.05], [-0.3, 1.5, 0.1], [-0.2, 2.15, 0.1], [0.12, 2.35, 0.1]].map(([x, y, z]) => new Vector3(x, y, z));
-    const tube = new TubeGeometry(new CatmullRomCurve3(pts), 44, 0.2, 9);
+    const curve = new CatmullRomCurve3(pts), tube = new TubeGeometry(curve, 84, 0.2, 14);
     const n = tube.getAttribute('position').count, col = new Float32Array(n * 3), a = new Color('#8f8376'), b = new Color('#3a322b'), c = new Color();
     const uv = tube.getAttribute('uv');
+    const p = tube.getAttribute('position'), v = new Vector3();
     for (let i = 0; i < n; i++) {
-      const u = uv.getX(i);
+      const u = uv.getX(i), k = u < 0.95 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.95) / 0.05) ** 2));
+      // The end is round.
+      if (k < 1) { const m = curve.getPointAt(u); v.fromBufferAttribute(p, i).sub(m).multiplyScalar(k).add(m); p.setXYZ(i, v.x, v.y, v.z); }
       c.copy(u > 0.93 || Math.sin(u * 62) > 0.35 ? b : a);
       col.set([Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b)], i * 3);
     }
@@ -115,7 +118,7 @@ export class Cat {
     this.leg.visible = arm.visible;
     if (arm.visible) this.bend();
     tail.visible = p.tail > 0.01;
-    tail.position.set(p.x + (p.x > 0 ? -1.9 : 1.9), mix(-3.2, -0.6, p.tail), -7.1);
+    tail.position.set(p.x - 1.9 * Math.max(-1, Math.min(1, p.x / 0.7)), mix(-3.2, -0.6, p.tail), -7.1);
   }
   private bend() {
     const { arm, leg, pose } = this, pos = leg.geometry.getAttribute('position'), nor = leg.geometry.getAttribute('normal');

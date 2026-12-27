@@ -131,7 +131,7 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
       const [x, z] = out(0.2, 0.36);
       shards(7, 0.24, GLAZE[side], TRIM[side]);
       crumbs(24, PEPPER, 0.03, 0.55);
-      put(`b${side}:cap`, x, 0.14, z, 0.7, [1.5, 0, r() * 6], undefined, false, 'home');
+      put(`b${side}:cap`, x, 0.11, z, 0.55, [1.5, 0, r() * 6], undefined, false, 'home');
       break;
     }
     case 'r': {

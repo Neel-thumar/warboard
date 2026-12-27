@@ -1,3 +1,4 @@
+import '@fontsource/grand-hotel/latin-400.css';
 /** The Breakfast War. 05:40, a sleeping kitchen, and a disagreement about who serves breakfast. */
 import { Color as Tint, type BufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { Beat, Color, Gesture, PieceState, Result, Square } from '@chess/core';
@@ -125,8 +126,12 @@ class Breakfast implements World {
     this.dirty = true;
   }
 
+  /** The running move and when its deed is done. */
+  private act: { s: Scene; until: number } | null = null;
+
   play(beat: Beat, after: PieceState[], pace: Pace) {
     this.scenes.skip(true);
+    this.act = null;
     const past = [...this.past, beat];
     const hero = this.actors.get(beat.id);
     if (!hero || pace === 'instant') { this.settle(after, past); return; }
@@ -152,7 +157,7 @@ class Breakfast implements World {
       acts.rattle(s, 165, to, hero.type === 'r' ? 0.9 : 0.3, [hero]);
       end = 200;
     } else end = acts.travel(s, 0, hero, at(beat.from), to) + 60;
-    if (victim && pace === 'full' && !beat.promotion && this.host.motion() === 'full') this.approach(s, at(beat.capture!.square), at(beat.from), beat.piece === 'r', end);
+    if (victim && pace === 'full' && !beat.promotion && this.host.motion() === 'full') this.approach(s, at(beat.capture!.square), at(beat.from), beat.piece === 'r', end, beat.facts.includes('firstQueenFall'));
     if (beat.promotion) end = hatch(acts, s, end, hero, beat, trace!, pace === 'full');
     // What the table makes of it. Only one thing at a time, the largest.
     const foe = beat.color === 'w' ? 'b' : 'w', king = this.actors.get(foe === 'w' ? 'wke1' : 'bke8');
@@ -181,19 +186,27 @@ class Breakfast implements World {
     this.cat.watch(s, 60, 300, to.x * f, to.z * f);
     const total = Math.max(end, s.end);
     s.call(total + 1, () => this.settle(after, past));
-    if (full && victim && !beat.promotion) s.speed = Math.min(1.25, Math.max(1, end / 2900));
+    if (full) {
+      const big = beat.promotion || ['firstBlood', 'firstQueenFall', 'veteran', 'kingAlone'].some((f) => beat.facts.includes(f as Beat['facts'][number]));
+      const room = big ? 4900 : victim ? 2550 : beat.castle || beat.check ? 1500 : 880;
+      s.speed = Math.min(1.35, Math.max(1, end / room));
+    }
     if (pace === 'brisk') s.speed = Math.max(1, total / (beat.promotion ? 860 : victim ? 620 : 285));
+    // What comes after the deed (wobbling, bowing, sweeping) nobody has to wait for; the next move may cut it short.
+    this.act = { s, until: end };
     this.life.stir();
     this.sound.mood(beat.tension, this.place.dawn, !!beat.check, past.length);
     this.dirty = true;
   }
 
   /** The camera leans in for a fight and is back before the next move can begin. */
-  private approach(s: Scene, square: Vector3, from: Vector3, far: boolean, end: number) {
+  private approach(s: Scene, square: Vector3, from: Vector3, far: boolean, end: number, great: boolean) {
     const home = this.stage.home();
     // A toaster shoots across the table: both ends of that belong in the picture.
     const d = far ? square.distanceTo(from) : 0, where = far ? square.clone().lerp(from, 0.45) : square;
-    const near = { ...home, target: home.target.clone().lerp(where, 0.62).setY(0.25), distance: home.distance * Math.min(0.95, 0.62 + 0.045 * Math.max(0, d - 1.5)), pitch: home.pitch - 9 };
+    // A queen does not fall every day: come much nearer, round whoever stands in front, and stay for the silence.
+    const near = { ...home, target: home.target.clone().lerp(where, great ? 0.85 : 0.62).setY(0.25), distance: home.distance * (great ? 0.4 : Math.min(0.95, 0.62 + 0.045 * Math.max(0, d - 1.5))), pitch: home.pitch - (great ? 14 : 9), yaw: home.yaw + (great ? 30 : 0) };
+    if (great) end += 1500;
     s.tween(40, 620, (v) => { this.stage.view = mixView(home, near, v); });
     s.tween(Math.max(700, end - 330), 520, (v) => { this.stage.view = mixView(near, this.stage.home(), v); });
   }
@@ -242,13 +255,16 @@ class Breakfast implements World {
   }
   end(result: Result, pace: Pace) {
     this.pending = { result, pace };
+    // Resigning, agreeing or running out of time does not wait politely for whatever is still being played.
+    if (this.act && ['resign', 'agreement', 'timeout'].includes(result.reason)) this.act.s.speed = Math.max(3, this.act.s.speed);
     this.host.wake();
-    if (!this.scenes.busy()) this.finish();
+    if (!this.acting()) this.finish();
   }
   private finish() {
     if (!this.pending) return;
     const { result, pace } = this.pending;
     this.pending = null;
+    this.act = null;
     this.over = true;
     this.result = result;
     this.scenes.skip(true);
@@ -256,14 +272,17 @@ class Breakfast implements World {
     const s = this.scenes.start();
     finale({ a: this.acts, s, cat: this.cat, past: this.past, close: pace === 'full' || pace === 'film' }, result);
     if (pace === 'instant') this.scenes.skip(true);
-    else if (pace === 'brisk') s.speed = Math.max(1, s.end / 3900);
+    else s.speed = Math.max(1, s.end / (pace === 'brisk' ? 3900 : 8900));
   }
   skip() {
     this.scenes.skip(true);
     if (this.pending) { this.finish(); this.scenes.skip(true); this.stage.view = this.stage.home(); }
     this.dirty = true;
   }
-  busy() { return this.scenes.busy() || !!this.pending; }
+  busy() { return !!this.pending || this.acting(); }
+  private acting() {
+    return this.scenes.busy() && !(this.act && !this.act.s.finished && this.act.s.time >= this.act.until);
+  }
 
   mark(marks: Marks) { this.marked = marks; this.marks.set(marks); this.dirty = true; }
 
@@ -285,6 +304,8 @@ class Breakfast implements World {
     if (!p) return;
     if (old?.from === to.from) old.aim.copy(p);
     else {
+      // Whatever is still wobbling from the last move has to stand before somebody is picked up.
+      if (this.scenes.busy() && !this.busy()) this.scenes.skip(true);
       if (old) this.on(old.from)?.rest();
       const a = this.on(to.from);
       if (a) this.held = { from: to.from, aim: p, now: a.root.position.clone() };
@@ -301,9 +322,9 @@ class Breakfast implements World {
   }
   project(square: Square) { return this.stage.project(square); }
 
-  poke(x: number, y: number) { return !this.busy() && this.life.poke(x, y); }
+  poke(x: number, y: number) { return !this.busy() && !this.scenes.busy() && this.life.poke(x, y); }
   hover(x: number, y: number) { return this.squareAt(x, y) ? '' : this.life.under(x, y) ? 'pointer' : ''; }
-  gesture(color: Color, gesture: Gesture) { if (!this.busy() && !this.over) this.life.gesture(color, gesture); }
+  gesture(color: Color, gesture: Gesture) { if (!this.scenes.busy() && !this.over) this.life.gesture(color, gesture); }
 
   frame(dt: number) {
     // The app passes a short dt after a rest; the rest itself is ours to count.
@@ -319,7 +340,7 @@ class Breakfast implements World {
     }
     const active = this.scenes.active();
     this.scenes.update(dt);
-    if (this.pending && !this.scenes.busy()) this.finish();
+    if (this.pending && !this.acting()) this.finish();
     let moving = false;
     if (this.held) {
       const a = this.on(this.held.from), { aim, now } = this.held;
@@ -399,9 +420,9 @@ class Breakfast implements World {
     // A portrait is taken in good light, but at the hour at which it happened.
     place.flip(false);
     place.light = 1;
-    place.dawn = this.result && !this.result.winner ? 1 : Math.max(0.12, dawn);
+    place.dawn = this.result && !this.result.winner ? 1 : Math.max(0.42, dawn);
     place.relight();
-    Object.assign(cat.pose, { x: 1.55, y: -0.05, yaw: -0.1, nod: 0.05, tilt: 0.06, open: 0.8, lookX: -0.2, lookY: 0.1, tail: 0 });
+    Object.assign(cat.pose, { x: 1.15, y: 0.95, yaw: -0.12, nod: 0.06, tilt: 0.07, open: 0.86, lookX: 0, lookY: 0, tail: 1 });
     cat.paw.out = 0;
     cat.update();
     this.marks.set({ selected: null, targets: [], last: null, check: null, focus: null });

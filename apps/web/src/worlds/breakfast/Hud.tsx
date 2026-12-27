@@ -76,16 +76,16 @@ function Label({ side }: { side: HudSide }) {
     <section className={`bk-side ${side.color} ${side.active ? 'active' : ''} ${side.check ? 'checked' : ''}`} aria-label={side.name}>
       {side.face && <div className="bk-face">{side.face}</div>}
       <div className="bk-who">
-        <p className="bk-label"><Print type="k" side={side.color} /><span>{side.name}</span></p>
-        <p className="bk-under">
+        <p className={`bk-label ${side.name.length > 9 ? 'long' : ''} ${side.name.length > 20 ? 'vast' : ''}`}><Print type="k" side={side.color} /><span>{side.name}</span></p>
+        <div className={`bk-under ${side.status ? 'says' : ''}`}>
           {side.check && <b className="bk-check">Check</b>}
-          {side.status && <em>{side.status}</em>}
+          {side.status && <p className="bk-status">{side.status}</p>}
           {taken.length > 0 && (
             <span className="bk-taken" role="img" aria-label={`Has taken ${words.join(', ')}`} style={{ '--n': taken.length } as CSSProperties}>
               {taken.map((t, i) => <Print key={t.id} type={t.type} side={t.id[0] as 'w' | 'b'} className={i && taken[i - 1]!.type !== t.type ? 'next' : ''} />)}
             </span>
           )}
-        </p>
+        </div>
       </div>
       {side.time !== null && <Timer time={side.time} active={side.active} />}
     </section>
@@ -96,14 +96,10 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
   const wide = useWide();
   const [signs, setSigns] = useState(false);
   const tool = (a: HudAction) => <ActionButton key={a.id} action={a} className="bk-tool"><Icon>{TOOL[a.id] ?? TOOL.settings}</Icon></ActionButton>;
-  const small = (
-    <div className="bk-tools">
-      {gestures && (
-        <button type="button" className="bk-tool action" aria-expanded={signs} aria-label="Make a sign" onClick={() => setSigns(!signs)}><Icon>{SIGN.greet}</Icon></button>
-      )}
-      {tools.map(tool)}
-    </div>
+  const sign = gestures && (
+    <button type="button" className="bk-tool action" aria-expanded={signs} aria-label="Make a sign" onClick={() => setSigns(!signs)}><Icon>{SIGN.greet}</Icon></button>
   );
+  const small = <div className="bk-tools">{wide && sign}{tools.map(tool)}</div>;
   const words = (
     <div className="bk-line">
       {notice ? <div className="bk-notice">{notice}</div> : (
@@ -137,50 +133,54 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
   );
   return (
     <div className="bk tall">
-      <div className="bk-shelf" data-edge="top"><Label side={top} />{small}</div>
+      <div className={`bk-shelf ${top.face || top.status ? 'talks' : ''}`} data-edge="top"><Label side={top} />{small}</div>
       <div className="bk-towel" data-edge="bottom">
-        <Label side={bottom} />
-        {words}
-        {row}
+        <div className="bk-mine"><Label side={bottom} />{sign}</div>
+        {row || words}
         {pegs}
       </div>
     </div>
   );
 }
 
-const MENU: [PromotionPiece, string][] = [
-  ['q', 'goes everywhere, serves everyone'],
-  ['r', 'straight, heavy, browned on both sides'],
-  ['b', 'on the slant, with pepper'],
-  ['n', 'over the top, chilled'],
+const MENU: [PromotionPiece, string, string][] = [
+  ['q', 'queen', 'goes everywhere, serves everyone'],
+  ['r', 'rook', 'straight, brown on both sides'],
+  ['b', 'bishop', 'on the slant, with pepper'],
+  ['n', 'knight', 'over the top, chilled'],
 ];
 export function Promotion({ color, onChoose, onCancel }: PromotionProps) {
-  const card = useRef<HTMLDivElement>(null);
-  useEffect(() => { card.current?.querySelector('button')?.focus(); }, []);
+  const card = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = card.current!;
+    if (!d.open) d.showModal();
+    d.querySelector('button')?.focus();
+  }, []);
+  // The browser keeps the focus inside; up and down walk through the menu as well.
   const key = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); onCancel(); }
-    const step = { ArrowDown: 1, ArrowUp: -1, Tab: e.shiftKey ? -1 : 1 }[e.key];
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (!step) return;
     e.preventDefault();
     const all = [...card.current!.querySelectorAll('button')];
     all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]!.focus();
   };
   return (
-    <div className="bk-menu-back" onPointerDown={(e) => e.target === e.currentTarget && onCancel()} onKeyDown={key}>
-      <div ref={card} className="bk-menu" role="dialog" aria-modal="true" aria-labelledby="bk-menu-title">
+    <dialog ref={card} className="bk-menu-back" aria-labelledby="bk-menu-title" onKeyDown={key}
+      onCancel={(e) => { e.preventDefault(); onCancel(); }} onPointerDown={(e) => e.target === e.currentTarget && onCancel()}>
+      <div className="bk-menu">
         <h2 id="bk-menu-title">What is in the egg?</h2>
         <ul>
-          {MENU.map(([type, text]) => (
+          {MENU.map(([type, piece, text]) => (
             <li key={type}>
               <button type="button" onClick={() => onChoose(type)}>
                 <Print type={type} side={color} />
-                <span><strong>{WORD[type][0]!.toUpperCase() + WORD[type].slice(1)}</strong><small>{text}</small></span>
+                <span><strong>{WORD[type][0]!.toUpperCase() + WORD[type].slice(1)}, the {piece}</strong><small>{text}</small></span>
               </button>
             </li>
           ))}
         </ul>
         <button type="button" className="bk-later" onClick={onCancel}>Not yet</button>
       </div>
-    </div>
+    </dialog>
   );
 }

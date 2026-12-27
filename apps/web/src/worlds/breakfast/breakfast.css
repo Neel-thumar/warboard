@@ -28,7 +28,7 @@
 /* The shelf: painted board with a paper lace edge. */
 .bk-shelf, .bk-towel { position: absolute; pointer-events: auto; background: var(--weave), var(--sheet); }
 .tall .bk-shelf {
-  inset: 0 0 auto; display: flex; align-items: center; gap: 4px;
+  inset: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 8px;
   padding: calc(6px + env(safe-area-inset-top)) 6px 13px 12px;
   /* Scallops, with a small hole punched in each. */
   mask: radial-gradient(circle at 10px 1px, #000 9.500px, transparent 10px) 0 100% / 20px 11px repeat-x,
@@ -38,7 +38,6 @@
   content: ''; position: absolute; inset: auto 0 9px; height: 4px;
   background: radial-gradient(circle, var(--thread) 1.300px, transparent 1.700px) 0 0 / 10px 4px;
 }
-.tall .bk-shelf .bk-side { flex: 1; min-width: 0; }
 
 /* The towel: two woven stripes, a hem, a row of stitches. */
 .tall .bk-towel {
@@ -59,18 +58,41 @@
 /* A name on a jar. */
 .bk-side { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .bk-who { flex: 1; min-width: 0; }
-.bk-face { width: 42px; height: 42px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid var(--thread); background: #fffaf0; }
+.bk-face { width: 40px; height: 40px; flex: none; border-radius: 50%; overflow: hidden; border: 2px solid var(--thread); background: #fffaf0; }
 .bk-label {
   display: flex; align-items: center; gap: 5px; width: fit-content; max-width: 100%;
   padding: 1px 11px 1px 5px; border-radius: 7px;
   border: 1.500px solid var(--thread); background: #fffdf7; box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 3px #2c4c8c55;
   font: 400 19px/1.35 var(--font-title);
 }
-.bk-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bk-label span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+/* Long names take two lines in the height of one. */
+.bk .bk-label.long { font-size: 15px; line-height: 1.12; padding-block: 2px; }
+.bk .bk-label.long .bk-print { display: none; }
+.bk .bk-label.long { padding-inline: 8px; }
 .bk-label .bk-print { width: 21px; height: 21px; flex: none; }
 .bk-side.active .bk-label { background: var(--thread); color: #fffdf7; box-shadow: inset 0 0 0 2px var(--thread), inset 0 0 0 3px #fffdf799; }
-.bk-under { display: flex; align-items: center; gap: 7px; height: 21px; font-size: 15px; color: var(--soft); white-space: nowrap; }
-.bk-under em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.bk-under { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; min-height: 21px; }
+.bk-status { font-size: 15px; line-height: 1.2; color: var(--soft); text-wrap: pretty; flex: 1; min-width: 60%; }
+/* On a phone the shelf has two rows: who, how long and the tools; then what is said, over the full width.
+   Room for two lines is always kept, so that the table does not jump when somebody speaks. */
+.tall .bk-shelf .bk-side, .tall .bk-shelf .bk-who { display: contents; }
+.tall .bk-shelf .bk-face { grid-column: 1; }
+.tall .bk-shelf .bk-label { grid-column: 2; margin-right: auto; }
+.tall .bk-shelf .bk-timer { grid-column: 3; }
+.tall .bk-shelf .bk-timer svg { display: none; }
+.tall .bk-shelf .bk-tools { grid-column: 4; grid-row: 1; }
+.tall .bk-shelf .bk-under { grid-area: 2 / 1 / auto / -1; flex-wrap: nowrap; }
+.tall .bk-shelf.talks .bk-under { min-height: 36px; }
+.tall .bk-shelf .says .bk-taken { display: none; }
+.wide .bk-side { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 9px; row-gap: 3px; }
+.wide .bk-who { display: contents; }
+.wide .bk-label { grid-column: 2; margin-right: auto; }
+.wide .bk-timer { grid-column: 3; }
+.wide .bk-under { grid-area: 2 / 1 / auto / -1; }
+.bk .bk-side:not(:has(.bk-face)) .bk-label { grid-column: 1 / 3; }
+.bk-mine { display: flex; align-items: center; gap: 4px; }
+.bk-mine .bk-side { flex: 1; }
 .bk-check { color: var(--on-accent); background: var(--accent); border-radius: 50% 46% 52% 48% / 58% 50% 54% 46%; padding: 0 10px 1px; font-weight: 700; font-size: 14px; }
 .bk-taken { display: flex; min-width: 0; }
 .bk-taken .bk-print { width: 20px; height: 20px; margin-right: calc(-1px * min(8, var(--n) * .55)); flex: none; }
@@ -86,7 +108,7 @@
 /* The egg timer. */
 .bk-timer { display: flex; align-items: center; gap: 6px; font: 700 25px/1 var(--font-text); font-variant-numeric: tabular-nums lining-nums; color: var(--soft); }
 .bk-timer svg { width: 38px; height: 38px; flex: none; }
-.bk-timer span { min-width: 2.600em; }
+.bk-timer span { min-width: 2.300em; text-align: right; }
 .bk-timer .rim { fill: #8f9bb3; }
 .bk-timer.on { color: var(--ink); }
 .bk-timer.on .rim { fill: var(--thread); }
@@ -108,47 +130,54 @@
 
 /* Things to do: small tapes sewn on the towel. */
 .bk .action { border-radius: 6px; min-height: 44px; line-height: 1.05; }
-.bk-actions { display: flex; gap: 6px; }
+.bk-actions { display: flex; gap: 8px; }
 .bk-actions .action { flex: 1 1 auto; padding: 2px 8px; border: 1.500px solid #2c4c8c66; background: #fffdf7a8; font-size: 15.500px; line-height: 1.05; min-width: 0; text-wrap: balance; }
 .bk-actions .action:hover:not(:disabled) { border-color: var(--thread); background: #fffdf7; }
 .bk-actions .action:active:not(:disabled) { transform: translateY(1px); }
 .bk-actions .action:disabled { opacity: 1; color: #6a7185; border-style: dashed; border-color: #2c4c8c44; background: none; }
 .bk-actions .action.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.bk-actions .action.hold { background: linear-gradient(var(--accent), var(--accent)) 0 0 / 0 100% no-repeat #fffdf7a8; transition: background-size .15s; }
-.bk-actions .action.holding { background-size: 100% 100%; transition: background-size var(--hold) linear, color var(--hold); color: var(--on-accent); }
 .wide .bk-actions { flex-wrap: wrap; }
+/* Up to three stand in one row, four make a square, more make rows of three: nobody is left alone below. */
+.tall .bk-actions { flex-wrap: wrap; }
+.tall .bk-actions:has(> :nth-child(4)) .action { flex-basis: 40%; }
+.tall .bk-actions:has(> :nth-child(5)) .action { flex-basis: 30%; }
 .bk-tools { display: flex; }
 .bk .bk-tool { width: 44px; height: 44px; min-height: 44px; padding: 10px; border: 0; background: none; flex: none; }
-.tall .bk-tool { width: 40px; padding: 8px; }
+.tall .bk-tool { width: 44px; padding: 9px; }
 .bk .bk-tool:hover { color: var(--accent); }
 .bk-icon { width: 100%; height: 100%; display: block; fill: none; stroke: currentColor; stroke-width: 1.600; stroke-linecap: round; stroke-linejoin: round; }
 .wide .bk-tools { justify-content: space-between; margin: 0 -8px -6px; }
-.bk-signs { display: flex; gap: 6px; }
+.bk-signs { display: flex; gap: 6px; min-height: 48px; }
 .wide .bk-signs { flex-wrap: wrap; }
 .bk-signs button { flex: 1 1 40%; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 6px; background: var(--thread); color: #fffdf7; font-size: 15px; padding: 2px 8px; }
 .tall .bk-signs button { flex: 1 1 0; flex-direction: column; gap: 0; }
 .bk-signs .bk-icon { width: 24px; height: 24px; flex: none; }
 
 @media (max-width: 380px) {
-  .bk-actions .action { font-size: 14px; padding: 2px 5px; }
   .bk-timer { font-size: 21px; } .bk-timer svg { width: 32px; height: 32px; }
-  .bk-label { font-size: 17px; }
+  .bk-label { font-size: 17px; padding-right: 8px; } .bk .bk-label.long { font-size: 13.5px; }
+  .bk-face { width: 34px; height: 34px; }
+  .tall .bk-shelf { column-gap: 6px; }
 }
-@media (max-height: 700px) and (orientation: portrait) { .bk-line button, .bk-notice { min-height: 44px; font-size: 16px; } }
+@media (max-height: 700px) and (orientation: portrait) {
+  .tall .bk-actions { gap: 6px; }
+  .tall .bk-actions:has(> :nth-child(4)):not(:has(> :nth-child(5))) .action { flex-basis: auto; padding: 2px 5px; font-size: 14.500px; }
+  .bk-line button, .bk-notice { min-height: 44px; font-size: 16px; } }
 /* A phone on its side: everything a size smaller, and the words take what is left. */
 @media (max-height: 460px) and (orientation: landscape) {
   .wide .bk-towel { padding: 22px max(12px, env(safe-area-inset-right)) 6px 18px; gap: 3px; width: 232px; }
   .wide .bk-towel::before { inset: 7px 10px auto 18px; }
-  .bk-label { font-size: 16px; } .bk-timer { font-size: 20px; } .bk-timer svg { display: none; }
-  .wide .bk-line button { font-size: 15px; line-height: 1.2; min-height: 44px; }
-  .bk-under { height: 18px; }
+  .bk-face { width: 32px; height: 32px; } .bk .says .bk-taken { display: none; } .bk-under { min-height: 0; }
+  .bk-label { font-size: 16px; } .bk .bk-label.long { font-size: 14px; } .bk-timer { font-size: 20px; } .bk-timer svg { display: none; }
+  .wide .bk-line button { font-size: 14px; line-height: 1.12; min-height: 44px; }
   .wide .bk-actions { flex-wrap: wrap; gap: 4px; }
   .bk-actions .action { font-size: 14px; padding: 0 6px; }
   .wide .bk-tools { margin: 0 -6px -4px; }
 }
 
 /* The menu. */
-.bk-menu-back { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: #060a1688; }
+.bk-menu-back { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; border: 0; display: grid; place-items: center; padding: 16px; background: #060a1688; }
+.bk-menu-back::backdrop { background: none; }
 .bk-menu {
   width: min(340px, 100%); max-height: 100%; overflow: auto; padding: 22px 20px 8px; color: var(--ink);
   background: linear-gradient(#fffdf7, #f6efdf); border-radius: 3px;
@@ -162,10 +191,13 @@
 .bk-menu li button:hover, .bk-menu li button:focus-visible { background: #2c4c8c1f; }
 .bk-menu .bk-print { width: 42px; height: 42px; flex: none; }
 .bk-menu strong { display: block; font: 400 21px/1.15 var(--font-title); }
-.bk-menu small { font-size: 15px; color: var(--soft); }
+.bk-menu small { display: block; font-size: 15px; line-height: 1.2; color: var(--soft); }
 .bk-later { display: block; margin: 2px auto 8px; min-height: 44px; padding: 0 20px; border: 0; background: none; color: var(--soft); text-decoration: underline; text-underline-offset: 4px; }
 @media (max-height: 460px) { .bk-menu { width: min(620px, 100%); padding-top: 16px; } .bk-menu ul { display: grid; grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .bk-menu, .bk-line .said { animation: none; } }
 
 /* Shared sheets, laid on the same linen. */
 .world-breakfast .sheet { background: var(--weave), var(--sheet); border-top: 8px solid transparent; border-image: var(--cross) 8 0 0 0 / 8px 0 0 0 round; }
+/* On a wide screen the ending card lies where the towel hangs. */
+.is-ended .bk.wide .bk-towel { visibility: hidden; }
+@media (max-width: 380px), (max-height: 460px) { .bk .bk-label.vast { font-size: 12px; } }

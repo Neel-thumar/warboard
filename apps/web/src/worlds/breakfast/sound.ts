@@ -9,6 +9,8 @@ import type { Host } from '../types';
 type Bus = { ctx: AudioContext; dry: GainNode; wet: GainNode; music: GainNode; far: BiquadFilterNode; all: GainNode; noise: AudioBuffer };
 type Strike = { f: number; r: readonly number[]; d: number; g: number };
 
+/** Breath, cloth and cats need help against china. */
+const SOFT: Record<string, number> = { purr: 3, snore: 2.6, sigh: 2.2, leaf: 2.2, slide: 2, brush: 1.9, shove: 1.9, hum: 2, ah: 1.8, whistle: 1.4, pour: 1.6, bird: 2 };
 const CHINA = [1, 1.51, 2.17, 2.83, 3.92] as const, IRON = [1, 1.62, 2.31, 3.05, 4.4] as const, GLASS = [1, 2.74, 5.3] as const;
 
 // The waltz: 16 bars, [beat in the bar, length, note]; notes are steps in D minor (or D major when it is morning).
@@ -53,7 +55,13 @@ export class Sound {
     this.close();
     const { ctx, out } = audio, r = rng('noise');
     const gain = (v: number, to: AudioNode) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
-    const all = gain(0.9, out);
+    // A crash of ten things at once is rounded off here, so that a single one can be loud enough for a phone.
+    // (A compressor node was tried: its attack swallowed exactly the knock that makes china china.)
+    const lid = ctx.createWaveShaper(), bend = new Float32Array(1025);
+    for (let i = 0; i < bend.length; i++) { const v = (i / 512 - 1), m = Math.abs(v); bend[i] = Math.sign(v) * (m < 0.5 ? m : 0.5 + 0.45 * Math.tanh((m - 0.5) / 0.45)); }
+    lid.curve = bend;
+    lid.connect(out);
+    const all = gain(1.5, lid);
     const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), n = noise.getChannelData(0);
     for (let i = 0; i < n.length; i++) n[i] = r() * 2 - 1;
     // A small room with tiles.
@@ -70,7 +78,7 @@ export class Sound {
     const wall = ctx.createBiquadFilter();
     wall.type = 'lowpass'; wall.frequency.value = 2100;
     wall.connect(all); wall.connect(gain(0.6, room));
-    const music = gain(0.2, wall);
+    const music = gain(0.075, wall);
     this.owner = out;
     this.due = ctx.currentTime + 1;
     this.bird = ctx.currentTime + 4;
@@ -137,7 +145,7 @@ export class Sound {
   cue(name: string, strength: number, x: number) {
     const b = this.open();
     if (!b || this.voices > 70) return;
-    const t = b.ctx.currentTime + 0.004, v = Math.min(1, strength), any = Math.random, o = this.out(b, x, name.startsWith('far') ? b.far : b.dry);
+    const t = b.ctx.currentTime + 0.004, v = Math.min(1, strength) * (SOFT[name] ?? 1), any = Math.random, o = this.out(b, x, name.startsWith('far') ? b.far : b.dry);
     const vary = (f: number, k = 0.08) => f * (1 + (any() - 0.5) * 2 * k);
     const grains = (n: number, span: number, make: (t: number, i: number) => void) => { for (let i = 0; i < n; i++) make(t + span * (i / n) ** 1.4 + any() * 0.02, i); };
     switch (name) {

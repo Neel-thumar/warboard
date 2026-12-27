@@ -1,30 +1,37 @@
 # The Breakfast War: how it is played
 One idea: they are objects, and they know it. Nothing has a face. China and iron never bend (squash stays under 10 %; only the sneeze swells);
-character comes from tilt, weight, loose parts (egg, lid, crank, slices) and timing. Never add eyes or mouths.
+character comes from tilt, weight, loose parts (egg, lid, crank, slices) and timing. Never add eyes or mouths. Only the cat has eyes.
 
-## Who moves how, and why
-- **Egg** (pawn): hops with its cup. In the air the egg leaves the cup and lands late, then wobbles: brave, badly attached.
-- **Creamer** (knight): rears, one bound over everybody, forefeet first, shakes itself. Milk arrives after it does.
-- **Shaker** (bishop): leans into the diagonal and glides with one turn, like clergy. Never touches a victim: it peppers.
-- **Toaster** (rook): cannot hop. Shoves in 1-3 lurches, folds the cloth up in front; the table hops when it stops.
-- **Teapot** (queen): sails and settles; only the lid betrays that she is nearly boiling.
-- **Pepper mill** (king): one crank click, one shuffle, again. The slowest thing on the table.
+## Rules
+- After changing `models.ts` or `geo.ts`, run `bake.ts` again (command at its top); otherwise the site keeps showing the old `models.bin`.
+  The site never sculpts: doing it at load took seconds. `measure.ts` holds the pivots that both sides need.
+- A scene only flies things *to* what `traceOf(past, i)` says will remain. `skip()` and a reload show exactly that.
+- Read `f.w` after `approach()`: it brings the attacker round to the side and changes the direction of the fight.
+- Colours in the bin are square roots (dark iron would band otherwise); the shaders square them.
+- `busy()` ends with the deed (`act.until`), while wobbling and sweeping go on; the next move cuts that short. So a scene must return the
+  time when its deed is done, and everything later must be harmless to skip.
+- The room is photographed and blurred once per view. After moving anything in it call `place.touched()`, or nothing changes.
+- `caption()` replays the film from its first picture so no line is said twice. A line that says somebody lived on must return null unless `survived`.
 
-## Scenes that exist
-- Arrival: moonlight, a brawl in mid-board; somebody pulls the lamp cord; everybody is crockery. One egg (e2) is late.
-  They walk back to their places as if nothing had happened, and stand to attention. The lamp swings, so do the shadows.
-- Toaster takes: lever, glow, aim, the victim looks; one slice; held contact; the empty cup considers, then falls over.
-- Shaker takes: two shakes, three breaths, a pause, a sneeze. An egg sneezes itself out of its cup.
-- Others share `knock` until they get their own. Traces come only from `traceOf(beat)`; scenes fly things *to* that result.
+## Who moves how
+- **Egg** (pawn): hops with its cup; the egg leaves the cup and lands late. **Creamer** (knight): rears, one bound; its milk arrives after it.
+- **Shaker** (bishop): glides on the slant with one turn. **Toaster** (rook): cannot hop, lurches and folds the cloth up in front.
+- **Teapot** (queen): sails and settles, only the lid betrays her. **Pepper mill** (king): one crank click, one shuffle.
 
-## Light
-Warm lamp from the back left, blue window opposite. `Place.dawn` (0..1) rises as pieces leave (26 left = 0, 8 left = 1).
-The room is a separate scene, photographed once per camera position and blurred: cheap, and it looks like a lens.
+## Scenes
+- Arrival: moonlight, a brawl; somebody pulls the lamp cord; everybody is crockery. One egg (e2) is late.
+- Captures, two ways each (`variantOf`, never the same twice running for one kind of piece):
+  egg taps egg, once or three times; egg headbutts others, or bowls them over without its cup. Creamer stamps, or empties itself.
+  Shaker: a sneeze, or its cap comes off and buries them. Toaster: shoots a slice, or bulldozes. Teapot pours, or boils over. Mill grinds, or hits with the handle.
+- Promotion (`hatch.ts`): a knock from inside, cracks, steam, the piece stands up in its own shell. The knight falls over; the rook toasts its shell.
+- Small ones (`moments.ts`): castling, check, double check, first blood, the fallen teapot's silence, jam for the third capture, a king alone.
+- Endings (`finale.ts`): mate: the cat pushes the king off the table while looking at us. Resignation: a tea towel.
+  Time: the king runs down. Draw: both kings share a plate of toast at sunrise.
+- The cat comes nearer as the table empties (`Cat.at`); the window goes from night to dawn with it (26 left = night, 8 left = day).
 
-## Plan
-- **Hatching** (promotion): the egg reaches the far hem and stops; a knock from inside; everybody turns; cracks (the
-  `cracked` model exists); the shell opens and the new piece stands up in it, wearing the lid of shell for one move.
-- **The cat**: bowl on the floor is planted. First two ears behind the far edge at 20 pieces left, a tail at 12; a paw comes
-  for the mated king and pushes it off the table, slowly, while looking at us. In a draw it sits down on the board.
-- **Sunrise**: sun through the window crosses the cloth as a moving patch; the lamp is switched off by the same hand.
-- Next captures: creamer drowns, teapot pours, mill grinds, egg headbutts (and cracks a little). Then sound, HUD, secrets.
+## Why
+- 2026-12 Models are baked in three levels (near, play, shade), because shadows of the full ones cost half the triangles.
+- 2026-12 In motion the shadow map is drawn every other frame, because it is half the work and nobody sees one late frame.
+- 2026-12 On wide screens the room is lowered, because the window and the cat were cut off above.
+- 2026-12 On a phone the opponent's words replace the row of taken pieces, because two lines of both made the shelf jump; the row for them keeps its height.
+- 2026-12 The first queen's fall is filmed 30 degrees from the side, because from straight ahead the king stands in front of it on a phone.

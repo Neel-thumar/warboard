@@ -99,7 +99,7 @@ export class MarkSet {
         g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, (k === 1 ? 7 : 6) + r() * 5 * Math.sin(a / 2), 0, 7); g.fill();
       }
       for (let i = 0; i < 26; i++) { const a = r() * 6.3, d = 90 + r() * 22; g.fillStyle = '#4c050c'; g.beginPath(); g.arc(Math.cos(a) * d, Math.sin(a) * d, 2.5, 0, 7); g.fill(); }
-    }), 1.12, 2, { roughness: 0.12 });
+    }), 1.12, 2, { roughness: 0.34 });
 
     const lump = new MeshStandardMaterial({ color: '#fbf8f0', roughness: 0.7, normalMap: weave });
     this.sugar = new InstancedMesh(new RoundedBoxGeometry(0.21, 0.17, 0.21, 2, 0.03).translate(0, 0.085, 0), lump, 32);

@@ -45,8 +45,9 @@ function shard() {
 function puddle(seed: string, wild: number, dome: number) {
   const r = rng(seed);
   const ph = Array.from({ length: 5 }, () => r() * 7);
-  const edge = (a: number) => 0.86 + wild * (0.09 * Math.sin(a + ph[4]!) + 0.09 * Math.sin(a * 2 + ph[0]!) + 0.07 * Math.sin(a * 3 + ph[1]!) + 0.035 * Math.sin(a * 5 + ph[2]!) + 0.012 * Math.sin(a * 9 + ph[3]!));
-  const N = 32, rings = [0, 0.45, 0.75, 0.92, 1];
+  // Faster waves must stay small, or their hollows cancel the curve and liquid gets corners.
+  const edge = (a: number) => 0.86 + wild * (0.09 * Math.sin(a + ph[4]!) + 0.09 * Math.sin(a * 2 + ph[0]!) + 0.045 * Math.sin(a * 3 + ph[1]!) + 0.012 * Math.sin(a * 5 + ph[2]!));
+  const N = 52, rings = [0, 0.45, 0.75, 0.92, 1];
   const pos: number[] = [], index: number[] = [];
   for (const q of rings) for (let i = 0; i < N; i++) {
     const a = (i / N) * Math.PI * 2;

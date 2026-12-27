@@ -54,7 +54,7 @@ function mate(e: Stage, king: Actor, winner?: Actor) {
   // Everybody turns. Then everybody hears something behind them.
   for (const o of rest) { const w = way(o.root.position, c); s.tween(80 + w.dist * 30, 320, (v) => tip(o.lean, w.dx, w.dz, 0.15 * v), inOut); }
   s.tween(140, 700, (_, u) => tip(king.body, 1, 0, Math.sin(u * 50) * 0.02), linear);
-  look(e, 250, 1000, towards(e, new Vector3(c.x * 0.6, 0, c.z * 0.55 - 1.2 * f), 0.8, 0.72));
+  look(e, 250, 1000, towards(e, new Vector3(c.x * 0.6, 0, c.z * 0.55 - 1.2 * f), 0.66, 0.72));
   const x0 = Math.max(-2.6, Math.min(2.6, px - side * 0.9));
   cat.go(s, 380, 420, { y: RISE.away, tail: 0 }, inQuad);
   cat.go(s, 801, 1, { x: x0 });
@@ -112,7 +112,7 @@ function mate(e: Stage, king: Actor, winner?: Actor) {
       t += 470;
     }
   });
-  look(e, 3700, t - 3700, towards(e, new Vector3(side * 2.6 * f, 0, c.z * 0.7), 0.74, 0.62));
+  look(e, 3700, t - 3700, towards(e, new Vector3(side * 2.6 * f, 0, c.z * 0.7), 0.68, 0.62));
   // On the edge, for as long as an edge allows.
   const brink = t;
   s.tween(brink, 620, (_, u) => tip(king.body, side * f, 0, 0.12 + Math.sin(u * 9) * 0.1 + 0.16 * u), linear);
@@ -187,6 +187,8 @@ function bedtime(e: Stage, king: Actor) {
 function late(e: Stage, king: Actor) {
   const { a, s, cat } = e, c = king.root.position.clone().setY(0), f = a.t.stage.home().yaw ? -1 : 1;
   const calm = a.t.calm(), crank = king.parts.crank!, c0 = crank.rotation.y;
+  // He sinks sideways, to where there is room, so that it can be seen over whoever stands in front.
+  const lean = c.x > 0 ? -1 : 1;
   a.cue(s, 60, 'timer', 1, 2);
   for (const o of others(a, [])) {
     const r = rng(o.id)();
@@ -194,13 +196,13 @@ function late(e: Stage, king: Actor) {
     if (o.parts.lid) s.tween(70, 500, (_, u) => { o.parts.lid!.position.y = PIVOT.lid + Math.abs(Math.sin(u * 14)) * 0.12 * (1 - u); }, linear);
     a.step(s, 370 + r * 60, o, 0.4);
   }
-  look(e, 500, 900, towards(e, c, 0.55, 0.72));
+  look(e, 500, 900, towards(e, c, 0.4, 0.72));
   // The mainspring lets go; the handle runs backwards, slower and slower, and there is no more king in him.
   s.tween(700, 1700, (v) => { crank.rotation.y = c0 - v * Math.PI * 9; }, outCubic);
   for (let i = 0; i < 11; i++) a.cue(s, 700 + 1700 * (1 - (1 - i / 11) ** 0.4), 'crank', 0.6, c.x);
-  s.tween(1500, 1100, (v) => { squash(king.body, 1 - 0.09 * v); tip(king.body, 0.35, f, 0.2 * v); }, inOut);
+  s.tween(1500, 1100, (v) => { squash(king.body, 1 - 0.09 * v); tip(king.body, lean, f * 0.35, 0.4 * v); }, inOut);
   a.cue(s, 2500, 'sigh', 0.6, c.x);
-  s.tween(2500, 500, (v) => tip(crank, 0.4, f, 0.16 * v), outBack(2));
+  s.tween(2450, 520, (v) => tip(crank, lean, f * 0.35, 0.34 * v), outBack(2.4));
   for (const o of others(a, [king])) { const w = way(o.root.position, c); s.tween(1500 + w.dist * 60, 420, (v) => tip(o.lean, w.dx, w.dz, 0.12 * v), inOut); }
   look(e, 2900, 900, () => a.t.stage.home());
   cat.go(s, 300, 160, { y: Math.max(RISE.ears, cat.pose.y), open: 1, pupil: 1 }, outCubic);

@@ -37,7 +37,7 @@ for (const [name, paints] of Object.entries(castAll())) {
     // Positions decide for shadows; for the eye, shading and paint count too.
     const [out] = k === 2
       ? MeshoptSimplifier.simplify(weldPoints(index, pos), pos, 3, 0, e * big, ['ErrorAbsolute'])
-      : MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attrs, wide, weights, null, 0, (e * big) as number, ['ErrorAbsolute']);
+      : MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, attrs, wide, weights, null, 0, (k === 0 && name === 'x:head' ? 0.0045 : e * big) as number, ['ErrorAbsolute']);
     return out as Uint32Array;
   });
   // Keep only the points that are still used.
