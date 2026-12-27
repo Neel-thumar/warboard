@@ -7,72 +7,92 @@ export const RANGE = 5;
 
 const COMMON = `
 uniform sampler2D uNoise;
+uniform vec4 uCam; // offset, zoom, device pixels per CSS pixel
+/** Where this pixel lies on the scroll: CSS pixels, y up. The grain belongs to the paper, not to the screen. */
+vec2 sheet(){ return (gl_FragCoord.xy/uCam.w-uCam.xy)/uCam.z; }
 /** Smooth value noise, one cell per unit, four independent channels. */
 vec4 noise4(vec2 p){ vec2 i=floor(p), f=p-i; f=f*f*(3.-2.*f); return texture(uNoise,(i+f+.5)/256.); }
 float noise(vec2 p){ return noise4(p).r; }
 float fbm(vec2 p){ return noise(p)*.5+noise(p*2.03+17.)*.27+noise(p*4.1+41.)*.15+noise(p*8.3+7.)*.08; }
 `;
 
-/** A ribbon of brush. It can stand as a figure, or run along a cubic path as the figure's own stroke. */
+/** A ribbon of brush. It stands as part of a figure, or it is one of the hairs of a stroke in flight. */
 export const BRUSH_VS = `
 layout(location=0) in vec4 aPos;  // x, y, normal
 layout(location=1) in vec4 aArc;  // arc, length, side, half width
 layout(location=2) in vec4 aInk;  // tone, dryness, wetness, kind
-layout(location=3) in vec4 aWhen; // time, seed, key (height), lane
+layout(location=3) in vec4 aWhen; // time, seed, share of the flight, lane
 layout(location=4) in vec4 aEnd;  // u, extension, flat start, flat end
-uniform vec2 uView; uniform vec2 uOrg; uniform float uScale; uniform float uFace;
+uniform vec2 uView; uniform vec4 uCam; uniform vec2 uOrg; uniform float uScale; uniform float uFace;
 uniform vec4 uPose;               // lean, stretch, turn, melt
-uniform float uK; uniform vec2 uSpan; uniform float uWide, uBlunt; uniform vec2 uPath[4];
+uniform vec4 uWarp;               // twist, ripple, phase, slide
+uniform float uRun; uniform vec3 uSpan; uniform vec2 uJoint; uniform float uWide; uniform vec2 uPath[24];
 uniform float uSeed;
 uniform sampler2D uNoise;
-out vec4 vArc; out vec4 vInk; out vec4 vWhen; out vec3 vEnd;
-vec2 curve(float t){ float m=1.-t; return m*m*m*uPath[0]+3.*m*m*t*uPath[1]+3.*m*t*t*uPath[2]+t*t*t*uPath[3]; }
-vec2 slope(float t){ float m=1.-t; return 3.*m*m*(uPath[1]-uPath[0])+6.*m*t*(uPath[2]-uPath[1])+3.*t*t*(uPath[3]-uPath[2]); }
+out vec4 vArc; out vec4 vInk; out vec4 vWhen; out vec3 vEnd; out vec2 vAt;
+vec2 spl(vec2 a,vec2 b,vec2 c,vec2 d,float t){ return .5*(2.*b+(c-a)*t+(2.*a-5.*b+4.*c-d)*t*t+(3.*b-a-3.*c+d)*t*t*t); }
+vec2 way(float t){ float s=clamp(t,0.,1.)*23.; int i=min(int(s),22); return spl(uPath[max(i-1,0)],uPath[i],uPath[i+1],uPath[min(i+2,23)],s-float(i)); }
 void main(){
-  float pad=.025+aInk.z*.07+uPose.w*.12;
   float hw=aArc.w;
-  vec2 p=aPos.xy+aPos.zw*aArc.z*(hw+pad);
-  p.x*=uFace;
-  // Pose: stretch keeps the volume, lean bends from the feet.
-  p.y*=uPose.y; p.x/=sqrt(max(uPose.y,.2));
-  p.x+=uPose.x*p.y*(.6+p.y);
-  float c=cos(uPose.z), s=sin(uPose.z); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y);
-  if(uPose.w>0.){ vec4 n=texture(uNoise,(aPos.xy*3.+uSeed*9.)/256.*3.); p+=(n.xy-.5)*uPose.w*.34; p.y-=uPose.w*.05; }
-  vec2 at=uOrg+vec2(p.x,-p.y)*uScale;
-  float arc=aArc.x, len=aArc.y;
-  if(uK>0.){
-    // The strokes of the figure become the hairs of one brush.
-    float k=clamp(uK*1.7-.7*aWhen.z,0.,1.); k=k*k*(3.-2.*k);
+  vec2 at; float arc=aArc.x, len=aArc.y, pad;
+  vEnd=vec3(aEnd.zw,dot(aPos.zw,vec2(.8*uFace,-.6)));
+  if(uRun>.5){
     float t=mix(uSpan.x,uSpan.y,aEnd.x);
-    vec2 d=slope(clamp(t,.001,.999)); float l=max(length(d),.001); d/=l;
-    float press=mix(.45,1.,smoothstep(0.,.3,aEnd.x))*mix(1.,.55,smoothstep(.75,1.,aEnd.x));
-    press=mix(press,1.08,uBlunt);
-    float w=min(hw*1.45,uWide*.85)*press;
-    float side=aWhen.w*uWide*.5*press+aArc.z*(w+pad);
-    vec2 q=curve(t)+d*aEnd.y*uScale*.8+vec2(-d.y,d.x)*side*uScale;
-    at=mix(at,q,k);
-    hw=mix(hw,w,k);
-    float run=length(curve(uSpan.y)-curve(uSpan.x))/uScale;
-    arc=mix(arc,aEnd.x*run+aEnd.y,k); len=mix(len,run,k);
+    vec2 c=way(t), d=way(t+.012)-way(t-.012); d/=max(length(d),.001);
+    float run=uSpan.z*(uSpan.y-uSpan.x)/uScale;
+    // A short stroke is a thin one; the hairs meet in the tip and spread where the brush has left.
+    float full=mix(.25,1.,smoothstep(0.,uWide*5.,run));
+    // Inside a figure it is no wider than the line of a back.
+    full*=mix(.3,1.,smoothstep(uJoint.x*.55,uJoint.x*1.2+.02,t)*(1.-smoothstep(uJoint.y-.12,uJoint.y+.02,t)));
+    float fan=mix(1.25,aEnd.z>.5?.95:.35,smoothstep(.35,1.,aEnd.x));
+    float stray=(texture(uNoise,vec2(aEnd.x*5.+uSpan.x*3.+uSeed,aWhen.y*1.7+.5)/256.).r-.5)*.5;
+    hw*=uWide*full;
+    pad=.02+aInk.z*.04;
+    float side=(aWhen.w*fan+stray*(1.-abs(aWhen.w)*.3))*uWide*full+aArc.z*(hw+pad);
+    float ext=aEnd.y==0.?0.:sign(aEnd.y)*(aEnd.y<0.?(aEnd.z>.5?0.:hw)+pad:(aEnd.w>.5?0.:hw)+pad);
+    // In a tight bend the inner hairs gather instead of folding over.
+    vec2 d1=c-way(t-.035), d2=way(t+.035)-c; float bend=atan(d1.x*d2.y-d1.y*d2.x,dot(d1,d2));
+    float room=.035*uSpan.z/uScale/max(abs(bend),.001)*.85;
+    if(side*bend>0.) side=sign(side)*min(abs(side),room);
+    at=c+(d*ext+vec2(-d.y,d.x)*side)*uScale;
+    len=run*aWhen.z; arc=aEnd.y==0.?len*(aArc.x/max(aArc.y,.001)):(ext<0.?ext:len+ext);
+    vEnd.z=dot(vec2(-d.y,d.x),vec2(.8,.6));
+    vAt=vec2(0.);
+  } else {
+    pad=.025+aInk.z*.07+uPose.w*.12;
+    vec2 p=aPos.xy+aPos.zw*aArc.z*(hw+pad);
+    vAt=p*vec2(uFace,1.);
+    p.x*=uFace;
+    // Pose: stretch keeps the volume, lean bends from the feet, twist wrings.
+    p.y*=uPose.y; p.x/=sqrt(max(uPose.y,.2));
+    p.x*=mix(1.,cos(uWarp.x*(.6+p.y*1.4)),min(1.,abs(uWarp.x)));
+    p.x+=sin(p.y*17.+uWarp.z)*uWarp.y*(.35+p.y);
+    p.x+=uPose.x*p.y*(.6+p.y);
+    float c=cos(uPose.z), s=sin(uPose.z); p=vec2(c*p.x-s*p.y,s*p.x+c*p.y);
+    if(uPose.w>0.){ vec4 n=texture(uNoise,(aPos.xy*3.+uSeed*9.)/256.*3.); p+=(n.xy-.5)*uPose.w*.34; p.y-=uPose.w*.05; }
+    at=uOrg+vec2(p.x,-p.y)*uScale;
   }
   vArc=vec4(arc,len,aArc.z*(hw+pad),hw);
-  vInk=aInk; vWhen=aWhen; vEnd=vec3(aEnd.zw,dot(aPos.zw,vec2(.8*uFace,-.6)));
-  gl_Position=vec4(at/uView*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+  vInk=aInk; vWhen=aWhen;
+  vec2 up=vec2(at.x,uView.y-at.y)*uCam.z+uCam.xy;
+  gl_Position=vec4(up/uView*2.-1.,0.,1.);
 }`;
 
 export const BRUSH_FS = `${COMMON}
-in vec4 vArc; in vec4 vInk; in vec4 vWhen; in vec3 vEnd;
+in vec4 vArc; in vec4 vInk; in vec4 vWhen; in vec3 vEnd; in vec2 vAt;
+uniform float uGone; uniform vec4 uCut; // a line (normal, offset) and which side is kept
 uniform float uGround; uniform float uProg; uniform float uSeed; uniform float uDryUp; uniform float uWet; uniform float uTone;
 uniform float uPx;  // one device pixel in brush units
-uniform float uGrain; // device pixels to paper tile
+uniform float uScale;
 uniform sampler2D uPaper;
 uniform vec4 uPose; 
 out vec4 o;
 void main(){
+  if(uCut.w!=0.&&(dot(vAt,uCut.xy)-uCut.z)*uCut.w<0.) discard;
   float a=vArc.x, L=vArc.y, lat=vArc.z, hw=vArc.w;
   float tone=vInk.x, dry=clamp(vInk.y+uDryUp,0.,.95), wet=vInk.z, kind=floor(vInk.w), load=fract(vInk.w);
   float seed=vWhen.y*13.7+uSeed*7.3, melt=uPose.w;
-  vec4 paper=texture(uPaper,gl_FragCoord.xy*uGrain);
+  vec4 paper=texture(uPaper,sheet()/512.);
   // Distance to the edge of the stroke, in units of one square. Ends are round, or cut flat by a wide brush.
   float before=-a, after=a-L;
   float e=max(before,after);
@@ -88,29 +108,34 @@ void main(){
   float hair=mix(.5,noise(vec2(lane+seed*3.,a*1.6+seed)),fine);
   float lock=noise(vec2(lat/.055+seed*5.,a*1.1+seed*2.));
   float aa=uPx*.8;
-  if(melt>0.) d+=melt*((fbm(gl_FragCoord.xy*uPx*5.+seed)-.36)*1.1);
+  if(melt>0.) d+=melt*((fbm(sheet()/uScale*5.+seed)-.36)*1.1);
   float body=smoothstep(aa,-aa,d);
   // The moving front of a stroke in progress is ragged: some hairs are ahead of others.
   float front=smoothstep(0.,.012,uProg*1.05-vWhen.x-(1.-lock)*.03*step(uProg,.999));
+  // Ink drains out of a figure in the order it was painted.
+  if(uGone>0.) front*=smoothstep(uGone*1.1-.1,uGone*1.1,vWhen.x+(hair-.5)*.12);
   if(front<=0.) discard;
   float q=clamp(1.+d/max(hw,.001),0.,1.);
+  // Dry brush: ink sits only where hairs and paper tooth meet.
+  float hold=hair*.42+lock*.33+paper.r*.35;
   float shade=clamp(lat/max(hw,.001)*vEnd.z*1.25,-1.,1.); // -1 lit side, 1 shaded side
   if(kind>.5&&kind<1.5){
     // Reserve: the paper stays bare, with a breath of wash on the shaded side.
     float veil=smoothstep(.05,.32,shade+(lock-.5)*1.3+(hair-.5)*.7+(paper.r-.5)*.5);
     float den=tone*(.08+veil*1.1)*(.8+.5*paper.r)*(1.+.5*smoothstep(-.03,0.,d));
     float al=body*front*(1.-smoothstep(.1,.8,melt));
+    // A quiet figure keeps its light; only one that leaves altogether lets the ground through.
+    den*=uTone; al*=smoothstep(0.,.3,uTone);
+    if(dry>.01) al*=smoothstep(dry-.09,dry+.07,hold+.12*(1.-dry));
     o=vec4(den*al/${RANGE}.,0.,0.,al);
     return;
   }
-  // Dry brush: ink sits only where hairs and paper tooth meet.
   float dr=dry*(1.+.35*q*q)+load*.2*smoothstep(.1,-.9,shade)*step(.01,dry);
-  float hold=hair*.42+lock*.33+paper.r*.35;
   float streak=dry>.01?smoothstep(dr-.09,dr+.07,hold+.12*(1.-dry)):1.;
   float pool=.72+.5*lock+.12*(hair-.5);
   // A thin wash settles in clouds, not in lines.
   float thin=smoothstep(.8,.3,tone);
-  pool=mix(pool,.62+.62*fbm(gl_FragCoord.xy*uPx*2.6+seed)+.1*(lock-.5),thin);
+  pool=mix(pool,.62+.62*fbm(sheet()/uScale*2.6+seed)+.1*(lock-.5),thin);
   // Pigment is carried to the wet edge and dries there.
   float rim=wet*.75*smoothstep(-min(.05,hw*.6),-.002,d);
   float loaded=mix(1.-load,1.12,smoothstep(-.55,.3,shade+(lock-.5)*1.7+(hair-.5)*1.1+(paper.r-.5)*.5));
@@ -119,13 +144,13 @@ void main(){
   // Bleeding follows the fibres outside the stroke.
   if(wet>0.||melt>0.){
     float reach=.012+wet*.03+melt*.09;
-    float fib=smoothstep(.35,.75,noise(gl_FragCoord.xy*uPx*vec2(26.,19.)+seed)*.6+paper.g*.6);
+    float fib=smoothstep(.35,.75,noise(sheet()/uScale*vec2(26.,19.)+seed)*.6+paper.g*.6);
     ink+=tone*(1.-body)*(wet+melt)*.5*exp(-max(d,0.)/reach)*mix(.15,1.,fib)*streak;
   }
   ink*=front*uTone*(1.-smoothstep(.25,1.,melt));
   if(kind>1.5){
     // The seal: paste, pressed; it misses the hollows of the paper.
-    float press=smoothstep(.12,.34,paper.r*.6+noise(gl_FragCoord.xy*uPx*9.+seed)*.6);
+    float press=smoothstep(.12,.34,paper.r*.6+noise(sheet()/uScale*9.+seed)*.6);
     o=vec4(0.,tone*body*press*front*uTone/${RANGE}.,0.,0.);
     return;
   }
@@ -135,19 +160,19 @@ void main(){
 
 /** Water on ink: a stain whose front creeps through the fibres. A closed function of age, so it can be replayed. */
 export const BLOOM_VS = `
-uniform vec2 uView, uAt; uniform float uSize;
+uniform vec2 uView, uAt; uniform float uSize, uFlat; uniform vec4 uCam;
 out vec2 vP;
 void main(){
   vec2 c=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
   vP=c*1.7;
-  gl_Position=vec4((uAt+vP*uSize)/uView*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+  vec2 at=uAt+vP*uSize*vec2(1.,uFlat); gl_Position=vec4((vec2(at.x,uView.y-at.y)*uCam.z+uCam.xy)/uView*2.-1.,0.,1.);
 }`;
 export const BLOOM_FS = `${COMMON}
 in vec2 vP; out vec4 o;
-uniform float uAge, uDryness, uSeed, uTone, uPx, uGrain; uniform vec3 uRun; // direction and strength of the run
+uniform float uAge, uDryness, uSeed, uTone, uPx; uniform vec3 uRun; // direction and strength of the run
 uniform sampler2D uPaper;
 void main(){
-  vec4 paper=texture(uPaper,gl_FragCoord.xy*uGrain);
+  vec4 paper=texture(uPaper,sheet()/512.);
   vec2 p=vP;
   float along=dot(p,uRun.xy), across=dot(p,vec2(-uRun.y,uRun.x));
   if(uRun.z>0.){ along-=uRun.z*.22*max(0.,along)*uAge; p=uRun.xy*along*(1.-.12*uRun.z)+vec2(-uRun.y,uRun.x)*across*(1.+uRun.z*.4); }
@@ -183,28 +208,35 @@ void main(){
 
 /** Far land: mountains that stand on mist, and a moon left out of the cloud. Closed functions of age as well. */
 export const LAND_VS = `
-uniform vec2 uView, uAt, uBox; // left foot and size in CSS pixels
+uniform vec4 uCam; uniform vec2 uView, uAt, uBox; // left foot and size in CSS pixels
 out vec2 vP;
 void main(){
   vP=vec2(gl_VertexID&1,gl_VertexID>>1)*vec2(1.,1.3)-vec2(0.,.15);
-  gl_Position=vec4((uAt+vec2(vP.x,-vP.y)*uBox)/uView*vec2(2.,-2.)+vec2(-1.,1.),0.,1.);
+  vec2 at=uAt+vec2(vP.x,-vP.y)*uBox; gl_Position=vec4((vec2(at.x,uView.y-at.y)*uCam.z+uCam.xy)/uView*2.-1.,0.,1.);
 }`;
 export const LAND_FS = `${COMMON}
 in vec2 vP; out vec4 o;
-uniform vec2 uBox; uniform float uUnit, uAge, uSeed, uTone, uPx, uGrain;
+uniform vec2 uBox; uniform float uUnit, uAge, uSeed, uTone, uPx;
 uniform vec4 uShape; // kind (0 hill, 1 moon), peak, steepness, broken off
 uniform sampler2D uPaper;
 float crest(float x){
+  if(uShape.z<0.){
+    // The range the old painter meant: a first hill, the great one he never reached, and its shoulder.
+    float b=uShape.y, X=x*uBox.x/uUnit;
+    float e=max(max(.52*exp(-pow((x-b*.52)/(b*.36),2.)),exp(-pow(abs(x-b-(1.-b)*.36)/((1.-b)*.2),1.35))),.5*exp(-pow((x-b-(1.-b)*.8)/((1.-b)*.13),2.)));
+    e=max(e,.17*smoothstep(0.,.06,x)*smoothstep(1.,.9,x));
+    return e*(.86+.28*noise(vec2(X*1.1+uSeed,1.)))+((noise(vec2(X*3.1+uSeed*3.,7.))-.5)*.13+(noise(vec2(X*8.,3.))-.5)*.05)*smoothstep(.05,.3,e);
+  }
   float w=uBox.x/uUnit, X=x*w;
   float side=x<uShape.y?(uShape.y-x)/max(uShape.y,.01):(x-uShape.y)/max(1.-uShape.y,.01);
   float peak=mix(pow(cos(min(side,1.)*1.5708),1.5),pow(max(0.,1.-side),.85+.7*fract(uSeed*.71))*(1.-.10*step(.5,fract(uSeed*.53))*smoothstep(.12,.0,side)),uShape.z);
   float n=noise(vec2(X*1.1+uSeed*5.,1.))-.5, m=noise(vec2(X*3.1+uSeed*3.,7.))-.5, k=noise(vec2(X*8.+uSeed,3.))-.5;
-  float rough=mix(.5,1.,uShape.z);
+  float rough=mix(.5,1.,abs(uShape.z));
   float second=.42*pow(max(0.,cos(clamp((x-uShape.y-.27*(fract(uSeed*.37)>.5?1.:-1.))*7.,-1.57,1.57))),1.4);
   return max(peak,second)*(.8+n*.5)+(m*.2+k*.075)*rough*smoothstep(0.,.2,peak+second);
 }
 void main(){
-  vec4 paper=texture(uPaper,gl_FragCoord.xy*uGrain);
+  vec4 paper=texture(uPaper,sheet()/512.);
   vec2 p=vP; vec2 u=p*uBox/uUnit; // squares
   float tall=uBox.y/uUnit;
   float aa=uPx;
@@ -228,16 +260,18 @@ void main(){
     float cloud=fbm(c*vec2(1.5,2.6)+uSeed)*.7+fbm(c*vec2(.8,1.7)+uSeed+30.)*.5;
     float reach=.75+cloud*.7;
     float disc=smoothstep(-aa,aa*1.5,r-R+(noise(c*5.+uSeed)-.5)*.03);
-    float seep=smoothstep(0.,.25,uAge*2.4-(r-R)-(atan(c.y,-c.x)/6.283+.5)*.9);
-    float den=disc*seep*(exp(-(r-R)/.3)*.8+.5*smoothstep(1.2,0.,(r-R)/reach)*smoothstep(.35,.75,cloud))*smoothstep(1.55,1.,length(c*vec2(.8,1.05)));
+    // Touched, it wanes: the cloud comes in from one side.
+    if(uShape.w<1.) disc=max(disc,.8*smoothstep(aa*2.,-aa*2.,length(c-vec2(uShape.w*2.3*R,.05))-R));
+    float seep=smoothstep(0.,.25,uAge*2.4-max(r-R,0.)-(atan(c.y,-c.x)/6.283+.5)*.9);
+    float den=disc*seep*(exp(-max(r-R,0.)/.3)*.8+.5*smoothstep(1.2,0.,(r-R)/reach)*smoothstep(.35,.75,cloud))*smoothstep(1.55,1.,length(c*vec2(.8,1.05)));
     den*=uTone*(.7+.6*cloud)*(1.+.7*(paper.r-.5));
     o=vec4(den/${RANGE}.,0.,0.,0.); return;
   }
   float h=crest(p.x)*tall;
   float slope=(crest(p.x+.012)*tall-h)/(.012*uBox.x/uUnit);
   float d=(h-u.y)/sqrt(1.+slope*slope*.7); // depth under the crest
-  float gone=smoothstep(uShape.w-.16,uShape.w+.05,p.x+(noise(u*4.)-.5)*.2);
-  float lineEnd=smoothstep(uShape.w+.2,uShape.w+.1,p.x+(noise(u*vec2(9.,30.))-.5)*.1);
+  float gone=smoothstep(uShape.w-.13,uShape.w+.02,p.x+(noise(u*4.)-.5)*.2);
+  float lineEnd=smoothstep(uShape.w+.05,uShape.w,p.x+(noise(u*vec2(9.,30.))-.5)*.1);
   float drawn=smoothstep(0.,.05,uAge*2.1-p.x-(noise(u*vec2(3.,26.))-.5)*.06);
   float inside=smoothstep(-aa,aa,d+(noise(u*vec2(19.,19.))-.5)*.012);
   // The first line: pressure changes along the crest, and it breaks where the brush flew.
@@ -246,7 +280,7 @@ void main(){
   float line=inside*smoothstep(press+aa,press-aa,d)*smoothstep(.26,.4,hold+.12*noise(vec2(u.x*1.3,2.)))*drawn*lineEnd;
   // Wash laid under it, thinning into mist before it reaches the ground.
   float seep=clamp(uAge*2.4-.5-p.x*.7,0.,1.);
-  float fade=(.16+.26*fbm(vec2(u.x*.9+uSeed*2.,u.y*.8)))*mix(1.2,1.9,uShape.z)*seep;
+  float fade=(.16+.26*fbm(vec2(u.x*.9+uSeed*2.,u.y*.8)))*mix(1.2,1.9,abs(uShape.z))*seep;
   float mist=smoothstep(.02,.45,u.y/tall-.12+(fbm(u*vec2(.9,2.2)+uSeed)-.5)*.55);
   float wash=inside*exp(-max(d,0.)/max(fade,.01))*seep*mist*(.75+.5*fbm(u*2.+uSeed))*(1.-gone);
   // Texture strokes with the side of the brush, falling with the slope.
@@ -254,8 +288,13 @@ void main(){
   vec2 g=vec2(u.x+dirn*d*.42,d);
   float cut=noise(vec2(g.x*9.+uSeed,g.y*1.6))*.55+noise(vec2(g.x*27.+uSeed,g.y*3.))*.3+paper.r*.3;
   float when=smoothstep(.55,.95,uAge);
-  float cun=inside*smoothstep(.60,.72,cut+.16*exp(-max(d,0.)*2.4)-.1*(1.-uShape.z)-.25*(1.-when))*exp(-max(d,0.)/(.3+.5*uShape.z))*mist*(1.-gone)*step(.001,when);
-  float den=uTone*(line*1.9+wash*.62+cun*mix(.45,1.1,uShape.z)*(slope<0.?1.:.55))*(1.+.7*(paper.r-.5));
+  float cun=inside*smoothstep(.60,.72,cut+.16*exp(-max(d,0.)*2.4)-.1*(1.-abs(uShape.z))-.25*(1.-when))*exp(-max(d,0.)/(.3+.5*abs(uShape.z)))*mist*(1.-gone)*step(.001,when);
+  float den=uTone*(line*1.9+wash*.62+cun*mix(.45,1.1,abs(uShape.z))*(slope<0.?1.:.55))*(1.+.7*(paper.r-.5));
+  if(uShape.z<0.){
+    // Beyond the break only his plan is there: a breath of charcoal, more pause than line.
+    float plan=smoothstep(.016+aa,.004,abs(d-.01))*smoothstep(.5,.62,noise(vec2(u.x*3.4+3.,1.))*.8+paper.r*.25)*(1.-lineEnd)*drawn;
+    o=vec4((den+plan*.42)/${RANGE}.,0.,0.,0.); return;
+  }
   // A nearer hill hides what lies behind it, down to where the mist begins.
   float cover=inside*smoothstep(0.,.4,seep)*exp(-max(d,0.)/.45)*(1.-gone)*.92*drawn*smoothstep(.0,.35,mist)*smoothstep(0.,.1,vP.x)*smoothstep(1.,.9,vP.x);
   o=vec4(den/${RANGE}.,0.,0.,cover);
@@ -281,18 +320,19 @@ void main(){
 
 export const SHOW_FS = `${COMMON}
 uniform sampler2D uStill, uLive, uPaper;
-uniform vec2 uView; uniform float uDpr, uGrain, uAcross;
+uniform vec2 uView; uniform float uDpr, uAcross;
 uniform vec4 uSheet, uBoard; uniform vec4 uRoll; // where the two rolls lie (start, end) and their radii
+uniform vec4 uAir, uBlind;
 uniform vec4 uDamp[4];  // x, y, radius, strength: wet paper swells
 out vec4 o;
 float roll(float x,float r){ return x/r; }
 void main(){
-  vec2 p=vec2(gl_FragCoord.x,uView.y*uDpr-gl_FragCoord.y)/uDpr;
+  vec2 p=sheet(); p.y=uView.y-p.y;
   ivec2 ip=ivec2(gl_FragCoord.xy);
-  vec4 pap=texture(uPaper,gl_FragCoord.xy*uGrain);
+  vec4 pap=texture(uPaper,sheet()/512.);
   float along=uAcross>.5?p.x:p.y;
   // The desk: grey felt, in shade.
-  float weave=noise(gl_FragCoord.xy/uDpr*1.3)*.5+noise(gl_FragCoord.xy/uDpr*vec2(.35,.9))*.5;
+  float weave=noise(sheet()*1.3)*.5+noise(sheet()*vec2(.35,.9))*.5;
   vec3 desk=vec3(.315,.318,.30)*(.88+.2*weave);
   float light=mix(1.05,.9,smoothstep(0.,1.,(p.x/uView.x*.45+p.y/uView.y*.75)));
   // Panes of a tall window, far away and very soft.
@@ -314,7 +354,7 @@ void main(){
     // Old traces inside the board may gather, but never as dark as a living figure.
     vec2 in2=min(p-uBoard.xy,uBoard.zw-p); float inb=smoothstep(-6.,2.,min(in2.x,in2.y));
     float lim=s<.16?s:.16+.26*(1.-exp(-(s-.16)/.26));
-    s=mix(s,lim,inb)+st.b*${RANGE}.;
+    s=mix(s,lim,inb)*(1.-uAir.y*.35*inb)+st.b*${RANGE}.*uAir.x;
     float ink=s*(1.-lv.a)+lv.r*${RANGE}.;
     float red=(st.g*(1.-lv.a)+lv.g)*${RANGE}.;
     float wet=lv.b;
@@ -326,6 +366,13 @@ void main(){
       if(r<1.6){ vec2 n=v/max(r,.01);
         float h=cos(r*7.+noise(n*1.7+9.+float(i))*7.+n.x*n.y*1.5);
         relief+=uDamp[i].w*.075*h*smoothstep(1.6,.5,r)*smoothstep(0.,.35,r)*(v.x*.6+v.y*.8)/max(r,.2); }
+    }
+    if(uBlind.w>0.){
+      // Pressed without ink: only the light finds it.
+      vec2 q=(p-uBlind.xy)/uBlind.z; vec2 aq=abs(q); float m=max(aq.x,aq.y);
+      vec2 cell=step(0.,q); float in1=smoothstep(.37,.34,m);
+      #define H(v) (smoothstep(.5,.46,max(abs((v).x),abs((v).y)))-smoothstep(.40,.36,max(abs((v).x),abs((v).y)))+smoothstep(.31,.27,max(abs((v).x),abs((v).y)))*step(.0,(v).x*(v).y))
+      float e2=.012; relief+=uBlind.w*.5*((H(q+vec2(e2,0.))-H(q-vec2(e2,0.)))+(H(q+vec2(0.,e2))-H(q-vec2(0.,e2))))*.35;
     }
     vec3 paper=vec3(.945,.927,.884);
     paper*=.975+.05*pap.b;

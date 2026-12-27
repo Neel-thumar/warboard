@@ -12,6 +12,7 @@
     "@chess/core": "^0.0.0",
     "@chess/engine": "^0.0.0",
     "@fontsource-variable/alegreya": "^6.0.1",
+    "@fontsource/fondamento": "^6.0.0",
     "@fontsource/young-serif": "^6.0.1",
     "@types/three": "^0.188.0",
     "chess.js": "^1.4.0",

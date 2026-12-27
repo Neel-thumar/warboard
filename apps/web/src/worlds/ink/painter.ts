@@ -4,7 +4,7 @@ import type { Mesh } from './brush';
 import { freeLayer, layer, program, type GL, type Layer, type Program } from './gl';
 import { BLOOM_FS, BLOOM_VS, BRUSH_FS, BRUSH_VS, LAND_FS, LAND_VS, PAPER_FS, SCREEN_VS, SHOW_FS } from './shaders';
 
-/** Points in CSS pixels, y down. */
+/** A cubic in CSS pixels, y down. */
 export type Path = [number, number, number, number, number, number, number, number];
 export type Print = {
   mesh: Mesh;
@@ -22,10 +22,20 @@ export type Print = {
   stretch?: number;
   turn?: number;
   melt?: number;
-  /** Travelling as a stroke. */
-  run?: { k: number; tail: number; head: number; wide: number; path: Path; blunt: number };
+  /** Drained so far, 0..1, in painting order. */
+  gone?: number;
+  /** Twist, ripple, phase of the ripple. */
+  warp?: [number, number, number];
+  /** Only one side of a line is shown: normal, offset (figure units), side (+1 or -1). */
+  cut?: [number, number, number, number];
+  /** In flight: the mesh holds hairs, not a figure. */
+  flight?: Flight;
 };
+/** 24 points along the way in CSS pixels, its length, and the part of it that is covered. */
+export type Flight = { points: Float32Array; length: number; tail: number; head: number; wide: number; leave: number; land: number };
 export type Bloom = {
+  /** Height against width; for stains seen on a plain that lies back. */
+  flat?: number;
   x: number; y: number; r: number; seed: number; tone: number; age: number; dryness: number;
   /** Direction (unit) and strength of a push. */
   run: [number, number, number];
@@ -43,7 +53,12 @@ export type Sheet = {
   sheet: [number, number, number, number];
   board: [number, number, number, number];
   roll: [number, number, number, number];
+  /** How strongly the squares are inked, mist over the board, how far the evening has come, unused. */
+  air: [number, number, number, number];
+  /** A seal pressed without ink: centre, size, strength. */
+  blind: [number, number, number, number];
 };
+export type Camera = { x: number; y: number; z: number };
 
 export class Painter {
   readonly gl: GL;
@@ -59,7 +74,8 @@ export class Painter {
   private w = 1;
   private h = 1;
   private dpr = 1;
-  private zero = new Float32Array(8);
+  /** Offset, zoom, device pixels per CSS pixel. */
+  private cam: [number, number, number, number] = [0, 0, 1, 1];
 
   constructor(readonly canvas: HTMLCanvasElement) {
     const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: 'low-power' });
@@ -156,6 +172,7 @@ export class Painter {
     const gl = this.gl;
     const [pw, ph] = [Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr))];
     [this.w, this.h, this.dpr] = [w, h, dpr];
+    this.cam = [0, 0, 1, dpr];
     this.canvas.width = pw;
     this.canvas.height = ph;
     freeLayer(gl, this.still);
@@ -186,11 +203,17 @@ export class Painter {
     }
   }
 
+  /** Looks closer at a point; the edge of the scroll never comes into the picture from inside. */
+  look(c: Camera) {
+    const at = (size: number, focus: number) => Math.min(0, Math.max(size - size * c.z, size / 2 - focus * c.z));
+    this.cam = [at(this.w, c.x), at(this.h, this.h - c.y), c.z, this.dpr];
+  }
   private common(p: Program) {
     p.use();
     this.gl.uniform2f(p.at('uView'), this.w, this.h);
-    this.gl.uniform1f(p.at('uGrain'), 1 / (512 * this.dpr));
+    this.gl.uniform4f(p.at('uCam'), ...this.cam);
   }
+  private get px() { return this.dpr * this.cam[2]; }
 
   prints(list: Iterable<Print>, ground = false) {
     const gl = this.gl;
@@ -208,15 +231,19 @@ export class Painter {
       gl.uniform1f(p.at('uTone'), s.tone ?? 1);
       gl.uniform1f(p.at('uWet'), s.wet ?? 0);
       gl.uniform1f(p.at('uDryUp'), s.dry ?? 0);
-      gl.uniform1f(p.at('uPx'), 1 / (s.scale * this.dpr));
-      const r = s.run;
-      gl.uniform1f(p.at('uK'), r?.k ?? 0);
-      if (r) {
-        gl.uniform2f(p.at('uSpan'), r.tail, r.head);
-        gl.uniform1f(p.at('uWide'), r.wide);
-        gl.uniform1f(p.at('uBlunt'), r.blunt);
-        this.zero.set(r.path);
-        gl.uniform2fv(p.at('uPath'), this.zero);
+      gl.uniform1f(p.at('uPx'), 1 / (s.scale * this.px));
+      gl.uniform1f(p.at('uGone'), s.gone ?? 0);
+      const warp = s.warp;
+      gl.uniform4f(p.at('uWarp'), warp?.[0] ?? 0, warp?.[1] ?? 0, warp?.[2] ?? 0, 0);
+      const cut = s.cut;
+      gl.uniform4f(p.at('uCut'), cut?.[0] ?? 0, cut?.[1] ?? 0, cut?.[2] ?? 0, cut?.[3] ?? 0);
+      const f = s.flight;
+      gl.uniform1f(p.at('uRun'), f ? 1 : 0);
+      if (f) {
+        gl.uniform3f(p.at('uSpan'), f.tail, f.head, f.length);
+        gl.uniform1f(p.at('uWide'), f.wide);
+        gl.uniform2f(p.at('uJoint'), f.leave, f.land);
+        gl.uniform2fv(p.at('uPath'), f.points);
       }
       gl.bindVertexArray(s.mesh.vao);
       gl.drawElements(gl.TRIANGLES, s.mesh.count, gl.UNSIGNED_SHORT, 0);
@@ -232,11 +259,12 @@ export class Painter {
       if (b.age <= 0) continue;
       gl.uniform2f(p.at('uAt'), b.x, b.y);
       gl.uniform1f(p.at('uSize'), b.r);
+      gl.uniform1f(p.at('uFlat'), b.flat ?? 1);
       gl.uniform1f(p.at('uAge'), b.age);
       gl.uniform1f(p.at('uDryness'), b.dryness);
       gl.uniform1f(p.at('uSeed'), b.seed);
       gl.uniform1f(p.at('uTone'), b.tone);
-      gl.uniform1f(p.at('uPx'), 1 / (b.r * this.dpr));
+      gl.uniform1f(p.at('uPx'), 1 / (b.r * this.px));
       gl.uniform3f(p.at('uRun'), ...b.run);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -254,7 +282,7 @@ export class Painter {
       gl.uniform1f(p.at('uAge'), b.age);
       gl.uniform1f(p.at('uSeed'), b.seed);
       gl.uniform1f(p.at('uTone'), b.tone);
-      gl.uniform1f(p.at('uPx'), 1 / (b.unit * this.dpr));
+      gl.uniform1f(p.at('uPx'), 1 / (b.unit * this.px));
       gl.uniform4f(p.at('uShape'), ...b.shape);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
@@ -276,6 +304,8 @@ export class Painter {
     gl.uniform4f(p.at('uSheet'), ...s.sheet);
     gl.uniform4f(p.at('uBoard'), ...s.board);
     gl.uniform4f(p.at('uRoll'), ...s.roll);
+    gl.uniform4f(p.at('uAir'), ...s.air);
+    gl.uniform4f(p.at('uBlind'), ...s.blind);
     const d = new Float32Array(16);
     damp.slice(-4).forEach((v, i) => d.set([v.x, v.y, v.r, v.s], i * 4));
     gl.uniform4fv(p.at('uDamp'), d);

@@ -1,25 +1,30 @@
-import type { PieceSymbol } from '@chess/core';
 import type { WorldModule } from '../types';
+import { InkHud, InkPromotion } from './Hud';
+import '@fontsource/fondamento/latin-400.css';
+import './ink.css';
+import { caption, character, epilogue, narrate, opening, SIDES, WORD } from './voice';
 import { InkWorld } from './world';
-
-const NAMES: Record<PieceSymbol, string> = {
-  p: 'the walker', n: 'the horse', b: 'the heron priest', r: 'the old wall', q: 'the dancer', k: 'the old man',
-};
 
 const ink: WorldModule = {
   id: 'ink',
   title: 'The Unfinished Scroll',
-  sides: { w: 'the Pale', b: 'the Dark' },
-  character: (id, type) => `${NAMES[type]} of the ${id[2]} file`,
-  pieceWord: { p: 'walker', n: 'horse', b: 'heron priest', r: 'wall', q: 'dancer', k: 'old man' },
-  narrate: () => '',
-  opening: () => 'He left the brush wet.',
-  epilogue: (result) => ({ title: 'The scroll is finished', text: result.winner ? `It was finished by ${result.winner === 'w' ? 'the Pale' : 'the Dark'}.` : 'Nobody wanted the last stroke.' }),
-  caption: () => '',
+  sides: SIDES,
+  character,
+  pieceWord: WORD,
+  narrate,
+  opening,
+  epilogue,
+  caption,
   create: (host) => new InkWorld(host),
-  Hud: () => null,
-  Promotion: () => null,
+  Hud: InkHud,
+  Promotion: InkPromotion,
   skin: 'skin-ink',
-  secrets: {},
+  secrets: {
+    bird: 'What flies can fly.',
+    moon: 'It does not have to be full.',
+    line: 'Somebody stopped in the middle of a hill. One could help.',
+    seal: 'Its place is kept, below on the right.',
+    reed: 'One drop, and then nothing for a while.',
+  },
 };
 export default ink;

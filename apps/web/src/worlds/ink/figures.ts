@@ -10,11 +10,21 @@ const CONTOUR = 0.026;
 
 type Extra = Omit<Stroke, 'p' | 'kind'>;
 class Sheet {
+  private sketch: Stroke[] = [];
   private under: Stroke[] = [];
   private over: Stroke[] = [];
   private step = 0;
   constructor(readonly pale: boolean) {}
 
+  /** First come the lines that say what it is: back, neck, hem. The first of them is where a flying stroke lands. */
+  line(p: number[], w = 0.016) {
+    const n = p.length / 2;
+    const touches: number[] = [];
+    for (let i = 0; i < n; i++) touches.push(p[i * 2]!, p[i * 2 + 1]!, w * (0.6 + 0.8 * Math.sin((Math.PI * (i + 0.6)) / n)) + 0.003);
+    const k = this.sketch.length;
+    this.sketch.push({ p: touches, tone: 2.8, fade: 2.2, dry: 0.1, dryEnd: 0.42, wet: 0.15, when: [k * 0.045, 0.26 + k * 0.045] });
+    return this;
+  }
   /** A mass: one loaded stroke. */
   body(p: number[], o: Extra = {}, line = CONTOUR) {
     const step = this.step++;
@@ -47,13 +57,21 @@ class Sheet {
   }
   done(): Stroke[] {
     // All contours go down before any paper is reserved, so overlapping masses share one outline.
-    return [...this.under, ...this.over].map((s, i) => ({ ...s, seed: s.seed ?? i + 1 }));
+    // The masses follow the sketch closely one upon the other: at no moment is there half a figure.
+    const n = Math.max(1, this.step);
+    const strokes = [...this.sketch, ...this.under, ...this.over];
+    return strokes.map((s, i) => {
+      const at = 0.3 + 0.44 * ((s.step ?? 0) / n);
+      return { ...s, seed: s.seed ?? i + 1, when: s.when ?? [at, at + 0.25] };
+    });
   }
 }
 
 const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
   /** The walker: a round head and one comma of a coat, leaning into the wind; a scarf always a little behind. */
   p: (s) => s
+    .line([-0.24, 0.03, -0.1, 0.18, 0.0, 0.42, -0.04, 0.54, 0.06, 0.65, 0.16, 0.56])
+    .line([0.08, 0.03, 0.12, 0.25, 0.09, 0.43], 0.012)
     .body([0.045, 0.43, 0.05, 0.03, 0.3, 0.1, -0.015, 0.16, 0.15, -0.075, 0.045, 0.17], { flat: [0, 1], dryEnd: 0.46 })
     .body([0.055, 0.55, 0.098, 0.082, 0.553, 0.1], { dry: 0, dryEnd: 0.08, load: 0.6 })
     .flick([0.07, 0.425, 0.03, -0.09, 0.44, 0.034, -0.21, 0.39, 0.016, -0.31, 0.41, 0.003])
@@ -61,6 +79,10 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
 
   /** The horse, rearing: rump to chest to neck in one bow, the mane thrown by a dry brush. */
   n: (s) => s
+    .line([-0.46, 0.14, -0.42, 0.4, -0.27, 0.45, -0.08, 0.53, 0.02, 0.7, 0.1, 0.87, 0.24, 0.8, 0.38, 0.65], 0.019)
+    .line([0.3, 0.6, 0.19, 0.6, 0.13, 0.42, -0.05, 0.28, -0.25, 0.22], 0.013)
+    .line([0.08, 0.47, 0.26, 0.5, 0.32, 0.39, 0.28, 0.32], 0.012)
+    .line([-0.28, 0.3, -0.15, 0.19, -0.25, 0.09, -0.21, 0.01], 0.012)
     .body([-0.22, 0.33, 0.13, -0.09, 0.4, 0.135, 0.03, 0.52, 0.13, 0.11, 0.68, 0.095, 0.155, 0.8, 0.065], { slow: 1.2, dryEnd: 0.2 })
     .body([0.13, 0.83, 0.066, 0.24, 0.765, 0.064, 0.36, 0.65, 0.04], { dryEnd: 0.1 })
     .limb([0.115, 0.89, 0.022, 0.095, 0.96, 0.016, 0.085, 1.0, 0.003], { dry: 0 })
@@ -76,6 +98,8 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
 
   /** The pilgrim: a tall hood bowed over a crooked staff. The open hood is a slash of bare paper. */
   b: (s) => s
+    .line([-0.23, 0.03, -0.14, 0.25, -0.08, 0.5, -0.09, 0.72, -0.03, 0.95])
+    .line([-0.03, 0.95, 0.09, 0.8, 0.13, 0.65, 0.05, 0.5, 0.06, 0.2, 0.07, 0.03], 0.012)
     .body([0.02, 0.56, 0.06, 0.0, 0.4, 0.1, -0.035, 0.2, 0.135, -0.08, 0.045, 0.165], { flat: [0, 1], dryEnd: 0.46, slow: 1.1 })
     .body([-0.03, 0.94, 0.008, -0.02, 0.85, 0.05, 0.02, 0.73, 0.105, 0.035, 0.63, 0.098, 0.025, 0.56, 0.06], { dry: 0, dryEnd: 0.12 })
     .limb([0.02, 0.47, 0.05, 0.12, 0.42, 0.038, 0.215, 0.46, 0.026], { dryEnd: 0.1 })
@@ -85,6 +109,9 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
 
   /** The old wall: pulls of the widest brush, set down and never hurried, on a foot of rock. */
   r: (s) => s
+    .line([-0.22, 0.08, -0.19, 0.35, -0.2, 0.68, -0.27, 0.72, -0.26, 0.88, -0.05, 0.86, 0.26, 0.89], 0.018)
+    .line([0.27, 0.88, 0.26, 0.7, 0.2, 0.62, 0.19, 0.3, 0.23, 0.08], 0.014)
+    .line([-0.3, 0.05, 0.0, 0.1, 0.32, 0.05], 0.014)
     .body([0.005, 0.7, 0.2, 0.0, 0.45, 0.195, -0.005, 0.16, 0.225], { flat: [1, 1], slow: 1.3, dry: 0.16, dryEnd: 0.44 })
     .body([-0.27, 0.03, 0.03, -0.24, 0.13, 0.06, -0.1, 0.12, 0.09, 0.08, 0.1, 0.1, 0.24, 0.12, 0.06, 0.3, 0.03, 0.03], { dryEnd: 0.4 })
     .flick([-0.36, 0.0, 0.004, -0.1, -0.015, 0.018, 0.38, 0.0, 0.004], { dry: 0.35, dryEnd: 0.55 })
@@ -97,6 +124,9 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
 
   /** The dancer: one turn of the skirt, one long sleeve, a crown of five reeds. */
   q: (s) => s
+    .line([-0.28, 0.04, -0.14, 0.22, -0.05, 0.42, -0.05, 0.6, -0.08, 0.72, -0.27, 0.88])
+    .line([0.18, 0.04, 0.08, 0.3, 0.05, 0.5, 0.08, 0.7, 0.31, 0.87], 0.013)
+    .line([0.0, 0.54, -0.13, 0.46, -0.27, 0.5, -0.35, 0.35, -0.37, 0.18], 0.014)
     .body([0.01, 0.52, 0.06, 0.0, 0.4, 0.07, -0.01, 0.24, 0.13, -0.05, 0.05, 0.235], { flat: [0, 1], slow: 1.1, dryEnd: 0.44 })
     .flick([0.12, 0.09, 0.05, 0.25, 0.045, 0.04, 0.4, 0.1, 0.004], { dry: 0.25, dryEnd: 0.6 })
     .limb([0.0, 0.535, 0.055, -0.13, 0.46, 0.04, -0.27, 0.5, 0.045, -0.35, 0.35, 0.035, -0.37, 0.2, 0.008], { dryEnd: 0.5 })
@@ -112,6 +142,9 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
 
   /** The old man in the heavy coat: a hill with a head, under two crossed strokes, the first thing anyone paints. */
   k: (s) => s
+    .line([-0.33, 0.04, -0.25, 0.25, -0.24, 0.5, -0.08, 0.6, 0.0, 0.76, 0.0, 1.04], 0.018)
+    .line([0.33, 0.04, 0.25, 0.25, 0.24, 0.5, 0.08, 0.6], 0.014)
+    .line([-0.13, 0.94, 0.13, 0.95], 0.018)
     .body([-0.06, 0.52, 0.07, -0.13, 0.4, 0.09, -0.15, 0.22, 0.12, -0.19, 0.045, 0.14], { flat: [0, 1], slow: 1.2, dryEnd: 0.42 })
     .body([0.06, 0.52, 0.07, 0.13, 0.4, 0.09, 0.15, 0.22, 0.12, 0.19, 0.045, 0.14], { flat: [0, 1], slow: 1.2, dryEnd: 0.42 })
     .body([-0.235, 0.5, 0.05, 0.0, 0.54, 0.075, 0.235, 0.5, 0.05], { dryEnd: 0.2 })
@@ -124,7 +157,69 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
     .cut([-0.2, 0.41, 0.003, -0.165, 0.31, 0.01, -0.19, 0.2, 0.004]),
 };
 
-export const figure = (type: PieceSymbol, color: Color): Stroke[] => cast[type](new Sheet(color === 'w')).done();
+const made = new Map<string, Stroke[]>();
+export function figure(type: PieceSymbol, color: Color): Stroke[] {
+  let s = made.get(color + type);
+  if (!s) made.set(color + type, (s = cast[type](new Sheet(color === 'w')).done()));
+  return s;
+}
+/** The line a stroke lands on, feet first: x, y pairs in figure units. */
+export function spine(type: PieceSymbol, face: number): [number, number][] {
+  const p = figure(type, 'b')[0]!.p;
+  return Array.from({ length: p.length / 3 }, (_, i) => [p[i * 3]! * face, p[i * 3 + 1]!]);
+}
+
+/**
+ * The same figure in flight: hairs of one brush, u along the way (1 = tip), widths in brush widths.
+ * Nothing closes into an outline: a pale stroke is dry bare paper between a few stray lines.
+ */
+export function flight(type: PieceSymbol, color: Color): Stroke[] {
+  const way = (w: number[]) => w.flatMap((v, i) => [i / (w.length - 1), 0, v]);
+  const hair = (lane: number, from: number, to: number, w: number[], o: Partial<Stroke>): Stroke =>
+    ({ p: way(w), hair: { lane, from, to }, when: [0, 0.001], tone: 3, wet: 0.1, ...o });
+  const wide = type === 'r';
+  const flat: Partial<Stroke> = wide ? { flat: [1, 1] } : {};
+  if (color === 'b') {
+    const mass = wide
+      ? [hair(-0.05, 0, 1, [0.95, 0.98, 1, 0.98], { tone: 2.9, fade: 3.6, dry: 0.62, dryEnd: 0.3, load: 0.5, ...flat })]
+      : [hair(0, 0.04, 1, [0.12, 0.62, 0.72, 0.3], { tone: 2.6, fade: 4, dry: 0.66, dryEnd: 0.12, wet: 0.3, load: 0.55 })];
+    return [
+      ...mass,
+      hair(-0.95, 0.0, 0.62, [0.02, 0.09, 0.07, 0.01], { tone: 2.2, dry: 0.4, dryEnd: 0.5 }),
+      hair(0.8, 0.16, 0.86, [0.01, 0.12, 0.09, 0.02], { tone: 2.6, dry: 0.3, dryEnd: 0.55 }),
+      hair(1.25, 0.05, 0.4, [0.01, 0.05, 0.04, 0.01], { tone: 1.8, dry: 0.45 }),
+    ].map((s, i) => ({ ...s, ...flat, seed: i * 3 + 2 }));
+  }
+  return [
+    hair(0.05, 0.08, 1, wide ? [0.9, 0.95, 0.95, 0.95] : [0.2, 0.75, 0.8, 0.35], { kind: 'bare', tone: 0.16, dry: 0.56, dryEnd: 0.26, ...flat }),
+    hair(0.35, 0.3, 0.97, [0.05, 0.4, 0.42, 0.12], { tone: 0.5, fade: 0.8, dry: 0.5, dryEnd: 0.34 }),
+    hair(-0.85, 0.0, 0.94, [0.015, 0.12, 0.17, 0.05], { tone: 2.6, fade: 3.4, dry: 0.5, dryEnd: 0.12 }),
+    hair(0.9, 0.24, 1.0, [0.01, 0.1, 0.15, 0.09], { tone: 2.8, fade: 3.6, dry: 0.36, dryEnd: 0.16 }),
+    hair(0.3, 0.02, 0.44, [0.01, 0.07, 0.05, 0.01], { tone: 1.7, dry: 0.42, dryEnd: 0.6 }),
+    ...(wide ? [] : [hair(-0.1, 0.72, 1.0, [0.02, 0.1, 0.18, 0.12], { tone: 1.6, fade: 3, dry: 0.4, dryEnd: 0.1 })]),
+  ].map((s, i) => ({ ...s, ...flat, seed: i * 5 + 3 }));
+}
+
+/** Kept by a walker that became someone else: the scarf, tied where the new figure has its neck. */
+const NECK: Record<PieceSymbol, [number, number]> = { p: [0.07, 0.425], n: [0.07, 0.62], b: [0.03, 0.555], r: [0.1, 0.63], q: [0.02, 0.56], k: [0.0, 0.585] };
+export function scarf(type: PieceSymbol): Stroke[] {
+  const [x, y] = NECK[type];
+  return [
+    { p: [x + 0.09, y - 0.02, 0.012, x, y - 0.03, 0.03, x - 0.14, y - 0.005, 0.036, x - 0.28, y - 0.06, 0.022, x - 0.42, y - 0.02, 0.003], kind: 'bare', tone: 0.1, when: [0, 0.8], seed: 4 },
+    { p: [x + 0.08, y - 0.005, 0.012, x - 0.02, y + 0.0, 0.02, x - 0.16, y + 0.022, 0.016, x - 0.3, y - 0.035, 0.012, x - 0.45, y + 0.0, 0.002], tone: 3.2, dry: 0.1, dryEnd: 0.5, when: [0, 0.8], seed: 5 },
+    { p: [x + 0.06, y - 0.05, 0.012, x - 0.05, y - 0.06, 0.015, x - 0.18, y - 0.04, 0.012, x - 0.34, y - 0.1, 0.002], tone: 2.4, dry: 0.2, dryEnd: 0.6, when: [0.2, 1], seed: 6 },
+  ];
+}
+/** Three have fallen to this one: a sash, torn at the end. Bare paper across black, ink across pale. */
+export function sash(type: PieceSymbol, color: Color): Stroke[] {
+  const h = { p: 0.26, n: 0.42, b: 0.34, r: 0.5, q: 0.29, k: 0.34 }[type];
+  const w = { p: 0.11, n: 0.13, b: 0.13, r: 0.2, q: 0.13, k: 0.23 }[type];
+  const o = color === 'w' ? { tone: 3.2, dry: 0.08, dryEnd: 0.4, wet: 0.1 } : { kind: 'bare' as const, tone: 0.03 };
+  return [
+    { p: [-w, h + w * 0.62, 0.02, 0, h, 0.027, w, h - w * 0.5, 0.022], ...o, when: [0, 0.6], seed: 7 },
+    { p: [w, h - w * 0.5, 0.018, w + 0.07, h - w * 0.5 - 0.1, 0.02, w + 0.05, h - w * 0.5 - 0.22, 0.004], tone: 2.8, dry: 0.2, dryEnd: 0.6, wet: 0.1, when: [0.5, 1], seed: 8 },
+  ];
+}
 
 /** How each of them travels: the character of its stroke. Lengths in squares, times in ms. */
 export type Gait = {
@@ -139,6 +234,8 @@ export type Gait = {
   /** Trace left on the paper. */
   trace: { w: number; tone: number; dry: number };
 };
+/** How large each stands in its square. */
+export const SIZE: Record<PieceSymbol, number> = { p: 0.98, n: 0.95, b: 0.97, r: 0.98, q: 0.94, k: 0.85 };
 export const GAIT: Record<PieceSymbol, Gait> = {
   p: { wide: 0.12, ms: 560, more: 70, dry: 0.12, rise: 0, sway: 0.07, trace: { w: 0.034, tone: 0.17, dry: 0.36 } },
   n: { wide: 0.16, ms: 720, more: 30, dry: 0.3, rise: 1.0, sway: 0, trace: { w: 0.05, tone: 0.18, dry: 0.44 } },

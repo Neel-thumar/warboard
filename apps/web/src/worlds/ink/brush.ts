@@ -28,6 +28,10 @@ export type Stroke = {
   /** How long it takes compared with its length. */
   slow?: number;
   seed?: number;
+  /** When it is painted inside the whole, 0..1. Overrides `step`. */
+  when?: [number, number];
+  /** Flight only: which hairs of the brush this is. p is then (0, 0, w), and so on along the way, w in brush widths. */
+  hair?: { lane: number; from: number; to: number };
   /** Keep every touch as a corner instead of a curve. */
   straight?: boolean;
 };
@@ -47,7 +51,7 @@ function sample(s: Stroke): Touch[] {
   for (let i = 0; i < n - 1; i++) {
     const [a, b, c, d] = [at(i - 1), at(i), at(i + 1), at(i + 2)];
     const len = Math.hypot(c.x - b.x, c.y - b.y);
-    const steps = Math.min(24, Math.max(n < 4 ? 7 : 4, Math.ceil(len / 0.05)));
+    const steps = s.hair ? 16 : Math.min(24, Math.max(n < 4 ? 7 : 4, Math.ceil(len / 0.05)));
     for (let j = 0; j < steps; j++) {
       const t = j / steps;
       out.push(s.straight
@@ -81,7 +85,6 @@ export function mesh(gl: GL, strokes: Stroke[]): Mesh {
     span.set(step, need);
     clock += need * 1.12;
   }
-  const top = Math.max(0.001, ...sampled.flat().map((p) => p.y));
 
   strokes.forEach((s, k) => {
     const pts = sampled[k]!;
@@ -95,17 +98,16 @@ export function mesh(gl: GL, strokes: Stroke[]): Mesh {
     const flat = s.flat ?? [0, 0];
     const loaded = kind + Math.min(0.95, s.load ?? 0);
     const seed = s.seed ?? k + 1;
-    const t0 = start.get(steps[k]!)! / clock;
-    const t1 = (start.get(steps[k]!)! + span.get(steps[k]!)! ) / clock;
-    const mid = pts[pts.length >> 1]!;
-    const lane = Math.max(-1, Math.min(1, mid.x * 3.2 + (((seed * 37) % 11) / 11 - 0.5) * 0.5));
+    const [t0, t1] = s.when ?? [start.get(steps[k]!)! / clock, (start.get(steps[k]!)! + span.get(steps[k]!)!) / clock];
+    const lane = s.hair?.lane ?? 0;
+    const [u0, u1] = s.hair ? [s.hair.from, s.hair.to] : [0, 1];
     const pad = 0.12;
     const base = verts.length / FLOATS;
     let arc = 0;
     const push = (p: Touch, nx: number, ny: number, a: number, u: number, ext: number) => {
       for (const side of [-1, 1])
         verts.push(p.x, p.y, nx, ny, a, len, side, p.w, tone + (fade - tone) * u, dry + (dryEnd - dry) * u, wet, loaded,
-          t0 + (t1 - t0) * u, seed, Math.min(1, Math.max(0, p.y / top)), lane, u, ext, flat[0], flat[1]);
+          t0 + (t1 - t0) * u, seed, u1 - u0, lane, u0 + (u1 - u0) * u, ext, flat[0], flat[1]);
     };
     pts.forEach((p, i) => {
       const a = pts[Math.max(0, i - 1)]!;

@@ -16,6 +16,10 @@ export type Layout = {
   sheet: Sheet['sheet'];
   /** Resting place of both rolls and their radii. */
   roll: Sheet['roll'];
+  /** Where the lower margin with the writing begins (phone). */
+  low: number;
+  /** For the finished picture: the board is a plain that lies back. Height of the plain against its width. */
+  plain?: number;
 };
 
 export function layout(w: number, h: number, i: Insets, flipped: boolean): Layout {
@@ -23,21 +27,41 @@ export function layout(w: number, h: number, i: Insets, flipped: boolean): Layou
   const frame = across ? 16 : 0;
   const room = { x: i.left, y: Math.max(i.top, frame), w: w - i.left - i.right, h: h - Math.max(i.top, frame) - Math.max(i.bottom, frame) };
   const s = Math.max(20, Math.floor(Math.min(room.w, room.h) / 8 * 2) / 2);
-  const y = room.y + (room.h - s * 8) * (across ? 0.5 : 0.62);
+  const y = room.y + (room.h - s * 8) * 0.5;
   return {
     w, h, s, flipped, across,
     x: Math.round(room.x + (room.w - s * 8) / 2), y: Math.round(y),
+    low: h - i.bottom,
     sheet: across ? [0, frame, w, h - frame] : [-9, 0, w + 9, h],
     roll: across ? [13, w - 13, 12, 12] : [-1, h - 6, 5, 9],
   };
 }
 
 const FILES = 'abcdefgh';
+/** How large things are on this square: 1, but smaller far away in the finished picture. */
+export function depth(l: Layout, sq: Square) {
+  if (!l.plain) return 1;
+  const r = Number(sq[1]) - 1;
+  return near(l, (l.flipped ? r : 7 - r) + 0.5);
+}
+/** For the finished picture: how wide a square of this row is, and how much flatter than wide. */
+export function furrow(l: Layout, row: number) {
+  const [a, b] = [place(l, 0, row), place(l, 0, row + 1)];
+  const scale = l.s * near(l, row + 0.5);
+  return { x: place(l, 0, row + 0.5).x, y: a.y, scale, flat: (b.y - a.y) / scale };
+}
+const near = (l: Layout, row: number) => (l.plain ? 0.62 + 0.38 * (row / 8) : 1);
+/** A point of the board, in squares from its upper left corner. */
+export function place(l: Layout, col: number, row: number) {
+  if (!l.plain) return { x: l.x + col * l.s, y: l.y + row * l.s };
+  const v = row / 8;
+  return { x: l.x + 4 * l.s + (col - 4) * l.s * near(l, row), y: l.y + l.s * 8 * l.plain * (0.72 * v + 0.28 * v * v) };
+}
 export function centre(l: Layout, sq: Square) {
   const f = FILES.indexOf(sq[0]!);
   const r = Number(sq[1]) - 1;
   const [c, d] = l.flipped ? [7 - f, r] : [f, 7 - r];
-  return { x: l.x + (c + 0.5) * l.s, y: l.y + (d + 0.5) * l.s };
+  return place(l, c + 0.5, d + 0.5);
 }
 export function squareAt(l: Layout, x: number, y: number): Square | null {
   let c = Math.floor((x - l.x) / l.s);
@@ -69,11 +93,36 @@ export function rowOfSquares(row: number): Stroke[] {
 
 export type Growth = { strokes: Stroke[]; x: number; y: number; scale: number } | { land: Land };
 
-/** What the old painter finished: one far range, broken off in the middle of a line. */
-export function unfinished(l: Layout): Growth[] {
+/** Where his line stops, as a share of the whole range. */
+export const breakAt = (l: Layout) => (l.across && !l.plain ? Math.max(0.12, (l.x - 40) / (l.w - 40)) : 0.4);
+
+/** What the old painter left: one range across the whole scroll, broken off in the middle of a line. `done` 0..1. */
+export function range(l: Layout, done: number): Land {
   const s = l.s;
-  const at = l.across ? { x: 26, y: l.h * 0.36, w: l.x - 26 - s * 0.1, h: s * 1.7 } : { x: -s * 0.6, y: l.y + s * 0.1, w: s * 6.4, h: s * 1.75 };
-  return [{ land: { ...at, unit: s, seed: 2.4, tone: 0.5, age: 1, shape: [0, 0.36, 0.25, 0.62] } }];
+  const b = breakAt(l);
+  const at = l.plain ? { x: -10, y: l.y + s * 0.25, w: l.w + 20, h: l.h * 0.34 }
+    : l.across ? { x: 20, y: l.h * 0.38, w: l.w - 40, h: s * 2.5 }
+    : { x: -s * 0.5, y: l.y + s * 0.15, w: l.w + s, h: Math.min(s * 2.6, l.y * 0.62) };
+  return { ...at, unit: s, seed: 2.4, tone: 0.62, age: 1, shape: [0, b, -0.35, b + (1.2 - b) * done] };
+}
+/** The shore below, laid in the arrival: the lower paper is water before it is anything else. */
+export function shore(l: Layout): Growth[] {
+  const y = l.y + l.s * 8;
+  if (l.across || l.low - y < l.s * 0.8) return [];
+  const s = Math.min(l.s, (l.low - y) / 1.5);
+  const k = l.w / 8.1 / s;
+  const wave = (a: number, b: number, h: number, w: number): number[] => [a * k, h, 0.002, (a + (b - a) * 0.3) * k, h + 0.03, w, (a + (b - a) * 0.7) * k, h - 0.02, w * 0.7, b * k, h + 0.01, 0.002];
+  return [{
+    x: 0, y: l.low - s * 0.05, scale: s,
+    strokes: [
+      { p: wave(4.4, 8.1, 0.12, 0.022), tone: 0.42, dry: 0.42, dryEnd: 0.6, wet: 0.1, step: 0 },
+      { p: wave(5.3, 7.4, -0.12, 0.016), tone: 0.36, dry: 0.44, dryEnd: 0.62, wet: 0.1, step: 1 },
+      { p: wave(0.3, 1.9, -0.35, 0.018), tone: 0.36, dry: 0.42, dryEnd: 0.62, wet: 0.1, step: 1 },
+      // One reed, and its first bend. The others will come.
+      { p: [7.0 * k, 0.05, 0.01, 7.0 * k + 0.06, 0.6, 0.02, 7.0 * k + 0.2, 1.05, 0.014, 7.0 * k + 0.5, 1.3, 0.003], tone: 1.0, dry: 0.12, dryEnd: 0.5, wet: 0.2, step: 2 },
+      { p: [7.0 * k + 0.09, 0.68, 0.008, 7.0 * k + 0.28, 0.8, 0.02, 7.0 * k + 0.55, 0.66, 0.003], tone: 0.8, dry: 0.2, dryEnd: 0.55, wet: 0.2, step: 3 },
+    ],
+  }];
 }
 
 function reeds(seed: string, tone: number, n: number): Stroke[] {
@@ -121,6 +170,7 @@ function heron(seed: string, tone: number, z: number): Stroke[] {
  * Where a fallen piece goes. Pawns become reeds, now and then a small bird; horses a ridge; herons fly;
  * walls a crag; the first queen the moon, the second its light on the water. The file decides left or right, the colour how dark it is.
  */
+/** Everything that grows is drawn at the scale of the land, which is not that of the board in the finished picture. */
 export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, square: Square, n: number, moon?: { square: Square; n: number }): Growth {
   const r = rng(`${id}${square}${n}`);
   const twin = type === 'q' && moon;
@@ -133,7 +183,15 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
   let x: number;
   let y: number;
   let scale = l.s;
-  if (l.across) {
+  if (l.plain) {
+    scale = l.w / 9.5;
+    x = l.w * (0.06 + 0.88 * u);
+    const foot = l.y + l.s * 0.3;
+    y = type === 'b' || (type === 'p' && high) ? l.h * (0.1 + r() * 0.13) : type === 'q' ? (twin ? l.h * 0.93 : l.h * 0.15)
+      : type === 'n' ? foot - r() * scale * 0.3 : type === 'r' ? foot + scale * 0.1 : l.h * (0.955 + r() * 0.03);
+    // Reeds keep to the sides of the water, so the path stays open.
+    if (type === 'p' && !high) x = u < 0.5 ? l.w * (0.03 + u * 0.44) : l.w * (0.97 - (1 - u) * 0.44);
+  } else if (l.across) {
     const left = u < 0.5;
     const [a, b] = left ? [60, l.x - l.s * 0.9] : [l.x + l.s * 8.9, l.w - 60];
     x = a + (b - a) * (left ? u * 2 : (u - 0.5) * 2);
@@ -142,13 +200,15 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
   } else {
     x = l.w * (0.06 + 0.88 * u);
     const top = l.y;
-    y = high ? (type === 'b' || type === 'p' ? top * (0.4 + r() * 0.25) : type === 'q' ? top * 0.48 : top - l.s * (type === 'r' ? 0.02 : 0.12))
-      : l.y + l.s * 8 + l.s * (1.6 + r() * 1.1);
+    y = high ? (type === 'b' || type === 'p' ? top * (0.4 + r() * 0.25) : type === 'q' ? top * 0.48 : top - l.s * (type === 'r' ? 0.22 : 0.2))
+      : l.low + l.s * (r() * 0.3 - 0.12);
+    // The reeds are as tall as the strip of water allows.
+    if (!high) scale = Math.min(l.s, Math.max(l.s * 0.55, (l.low - l.y - l.s * 8) / 1.5));
   }
   if (twin) {
     const [w, h] = [(l.across ? 3.5 : 4.6) * scale, 1.9 * scale];
-    if (l.across) x = x < l.w / 2 ? Math.min(x, l.x - w / 2 - 4) : Math.max(x, l.x + 8 * l.s + w / 2 + 4);
-    return { land: { x: x - w / 2, y: (l.across ? y : y - l.s * 0.2) + h / 2, w, h, unit: scale, seed: 1 + r() * 20, tone: tone * 0.5, age: 1, shape: [2, 0.5, 0, 2] } };
+    if (l.across && !l.plain) x = x < l.w / 2 ? Math.min(x, l.x - w / 2 - 4) : Math.max(x, l.x + 8 * l.s + w / 2 + 4);
+    return { land: { x: x - w / 2, y: (l.across || l.plain ? y : (l.low + l.y + l.s * 8) / 2) + h / 2, w, h, unit: scale, seed: 1 + r() * 20, tone: tone * 0.5, age: 1, shape: [2, 0.5, 0, 2] } };
   }
   if (type === 'n' || type === 'r' || type === 'q') {
     const s = scale;
@@ -157,8 +217,8 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
     const peak = 0.28 + r() * 0.44;
     // On a wide table the land stays beside the board.
     const side = l.x - 30;
-    const w = l.across && type !== 'q' ? Math.min(w0, side) : w0;
-    if (l.across && type !== 'q') {
+    const w = l.across && !l.plain && type !== 'q' ? Math.min(w0, side) : w0;
+    if (l.across && !l.plain && type !== 'q') {
       const lo = x < l.w / 2 ? 22 : l.x + 8 * l.s + 8;
       x = Math.min(lo + side - w * (1 - peak), Math.max(lo + w * peak, x));
     }
@@ -196,20 +256,4 @@ export function pathTrace(l: Layout, type: PieceSymbol, path: Path, seed: number
     p.push((at(0) - path[0]) / l.s, -(at(1) - path[1]) / l.s, t.w * (type === 'r' ? 1 : 0.5 + 0.7 * Math.sin(Math.PI * Math.min(1, u * 1.15))));
   }
   return [{ p, tone: t.tone, fade: t.tone * 0.6, dry: t.dry, dryEnd: t.dry + 0.16, wet: 0.15, flat: type === 'r' ? [1, 1] : [0, 0], seed }];
-}
-
-/** Drops thrown by a blow, in the direction it came from. Origin: the point of contact. */
-export function splash(seed: string, dir: { x: number; y: number }, tone: number, n: number): Stroke[] {
-  const r = rng(seed);
-  const a0 = Math.atan2(-dir.y, dir.x);
-  const out: Stroke[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = a0 + (r() - 0.5) * (r() < 0.25 ? 5 : 1.9);
-    const d = 0.42 + r() ** 1.6 * 1.25;
-    const w = 0.012 + 0.034 * r() ** 2.5 * (1.7 - d * 0.6);
-    const tail = 0.02 + r() * 0.09 * d;
-    const [x, y] = [Math.cos(a) * d, Math.sin(a) * d];
-    out.push({ p: [x, y, w * 0.45, x + Math.cos(a) * tail, y + Math.sin(a) * tail, w], tone: tone * (0.5 + r() * 0.8), wet: 0.5, step: Math.floor(d * 4), seed: i + 1 });
-  }
-  return out;
 }
