@@ -132,7 +132,7 @@ export const playEnd = {
 
     if (c.kind === 'mate' && k) {
       const at = { x: k.x, y: k.y - 0.4 * s };
-      if (pace !== 'brisk') w.gaze(sc, 0, 1000, { ...at, z: pace === 'film' ? 2 : 1.75 });
+      if (pace !== 'brisk') w.gaze(sc, 0, 900, { ...at, z: pace === 'film' ? 2 : 1.75 });
       // From everyone who holds him, one thread.
       const from = w.past.at(-1)?.check?.from ?? [];
       from.forEach((q, i) => {
@@ -158,11 +158,11 @@ export const playEnd = {
       } else sc.tween(2000, 900, (u) => lie(w, k, u), inOut);
       w.gaze(sc, 3250, 1300, { ...at, z: 1 });
       recede(3300, 1600, 1);
-      leave(k, 3950, (u) => { k.tone = 1 - 0.45 * u; });
-      sc.tween(4900, 500, (u) => { k.tone = 0.55 + 0.45 * u; });
-      complete(4450, 2100);
+      leave(k, 3750, (u) => { k.tone = 1 - 0.45 * u; });
+      sc.tween(4700, 500, (u) => { k.tone = 0.55 + 0.45 * u; });
+      complete(4250, 2000);
       sc.effect(3300, () => w.sound.bow(0, 5, 0.05));
-      last(7000);
+      last(6450);
     } else if (c.kind === 'resign' && k) {
       const f = w.faceOf(k.id, 'k');
       sc.tween(0, 700, (u) => { k.lean = 0.3 * f * u; k.stretch = 1 - 0.1 * u; }, inOut);

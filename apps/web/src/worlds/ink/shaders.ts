@@ -26,7 +26,7 @@ layout(location=4) in vec4 aEnd;  // u, extension, flat start, flat end
 uniform vec2 uView; uniform vec4 uCam; uniform vec2 uOrg; uniform float uScale; uniform float uFace;
 uniform vec4 uPose;               // lean, stretch, turn, melt
 uniform vec4 uWarp;               // twist, ripple, phase, slide
-uniform float uRun; uniform vec3 uSpan; uniform vec2 uJoint; uniform float uWide; uniform vec2 uPath[24];
+uniform float uRun; uniform vec3 uSpan; uniform vec2 uJoint; uniform float uWide; uniform float uTwist; uniform vec2 uPath[24];
 uniform float uSeed;
 uniform sampler2D uNoise;
 out vec4 vArc; out vec4 vInk; out vec4 vWhen; out vec3 vEnd; out vec2 vAt;
@@ -46,9 +46,11 @@ void main(){
     full*=mix(.3,1.,smoothstep(uJoint.x*.55,uJoint.x*1.2+.02,t)*(1.-smoothstep(uJoint.y-.12,uJoint.y+.02,t)));
     float fan=mix(1.25,aEnd.z>.5?.95:.35,smoothstep(.35,1.,aEnd.x));
     float stray=(texture(uNoise,vec2(aEnd.x*5.+uSpan.x*3.+uSeed,aWhen.y*1.7+.5)/256.).r-.5)*.5;
-    hw*=uWide*full;
+    // A sleeve turns over as it goes: its threads change sides, and it is narrow where one sees the edge.
+    float roll=uTwist>0.?cos(uTwist*t*uSpan.z/uScale+uSeed):1.;
+    hw*=uWide*full*mix(.22,1.,abs(roll));
     pad=.02+aInk.z*.04;
-    float side=(aWhen.w*fan+stray*(1.-abs(aWhen.w)*.3))*uWide*full+aArc.z*(hw+pad);
+    float side=(aWhen.w*fan*roll+stray*(1.-abs(aWhen.w)*.3))*uWide*full+aArc.z*(hw+pad);
     float ext=aEnd.y==0.?0.:sign(aEnd.y)*(aEnd.y<0.?(aEnd.z>.5?0.:hw)+pad:(aEnd.w>.5?0.:hw)+pad);
     // In a tight bend the inner hairs gather instead of folding over.
     vec2 d1=c-way(t-.035), d2=way(t+.035)-c; float bend=atan(d1.x*d2.y-d1.y*d2.x,dot(d1,d2));
@@ -217,6 +219,7 @@ void main(){
 export const LAND_FS = `${COMMON}
 in vec2 vP; out vec4 o;
 uniform vec2 uBox; uniform float uUnit, uAge, uSeed, uTone, uPx;
+uniform vec3 uMoon; // where the moon stands before the plan of the range, in squares
 uniform vec4 uShape; // kind (0 hill, 1 moon), peak, steepness, broken off
 uniform sampler2D uPaper;
 float crest(float x){
@@ -293,6 +296,7 @@ void main(){
   if(uShape.z<0.){
     // Beyond the break only his plan is there: a breath of charcoal, more pause than line.
     float plan=smoothstep(.016+aa,.004,abs(d-.01))*smoothstep(.5,.62,noise(vec2(u.x*3.4+3.,1.))*.8+paper.r*.25)*(1.-lineEnd)*drawn;
+    if(uMoon.z>0.) plan*=smoothstep(uMoon.z*1.1,uMoon.z*1.8,distance(u,uMoon.xy));
     o=vec4((den+plan*.42)/${RANGE}.,0.,0.,0.); return;
   }
   // A nearer hill hides what lies behind it, down to where the mist begins.

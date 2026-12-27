@@ -6,7 +6,7 @@ import {
 import type { Host, Marks, Pace, World } from '../types';
 import { actFor, heft, type Ctx } from './acts';
 import { freeMesh, mesh, type Mesh, type Stroke } from './brush';
-import { figure, flight, GAIT, sash, scarf, SIZE } from './figures';
+import { figure, flight, GAIT, leap, sash, scarf, SIZE } from './figures';
 import { playEnd, type Close } from './finale';
 import { Life } from './life';
 import { Painter, type Bloom, type Camera, type Damp, type Land, type Path, type Print, type Sheet } from './painter';
@@ -36,7 +36,9 @@ export type Mark = {
   /** How it ages, when it was made, and where (screen), so that a crowded place grows quieter. */
   fades?: 'line' | 'stain'; ply?: number; cx?: number; cy?: number;
   /** What it is, for touches. */
-  key?: string; what?: 'bird' | 'moon' | 'water';
+  key?: string; what?: 'bird' | 'moon' | 'water' | 'hill';
+  /** Where a finger finds it, if that is not where it was painted from. */
+  at?: [number, number];
   /** Its place in the pile, whatever dried first: 0 the ground, then every beat, then what a reader left. */
   ord?: number;
   /** On the move just now, so not part of the dry layer. */
@@ -89,6 +91,8 @@ export class InkWorld implements World {
   close?: Close;
   private waiting?: { result: Result; pace: Pace };
   cam: Camera = { x: 0, y: 0, z: 1 };
+  /** Too quick for camera work. */
+  private steady = false;
   private camDrawn = '';
   private nextShot?: { kind: 'wide' | 'close' | 'follow' | 'last'; squares: Square[] };
   dirty = true;
@@ -139,7 +143,13 @@ export class InkWorld implements World {
     });
     return Array.from({ length: 8 }, (_, row) => ({ ...this.print(rowOfSquares(row), x, y + row * s, s, row), ground: true }));
   }
-  private shore(): Mark[] { return shore(this.lay).map((g) => ({ ...this.grown(g, 60), what: 'water' as const })); }
+  private shore(): Mark[] {
+    return shore(this.lay).map((g) => {
+      const m: Mark = { ...this.grown(g, 60), what: 'water', at: [this.lay.w * 0.88, 'land' in g ? 0 : g.y] };
+      this.life.remember(m);
+      return m;
+    });
+  }
 
   private ctx(beat: Beat, path: Path): Ctx {
     const c = centre(this.lay, beat.capture!.square);
@@ -164,7 +174,7 @@ export class InkWorld implements World {
       parts.push(...actFor(beat, before).marks(this.ctx(beat, path)));
       const type = beat.victim?.type ?? beat.capture.type;
       const g = growth(lay, beat.capture.id, type, beat.capture.id[0] as Color, beat.capture.square, nth, this.moon(before));
-      grows = { ...this.grown(g, nth + 50), key: beat.capture.id, what: type === 'q' && 'land' in g && g.land.shape[0] === 1 ? 'moon' : 'land' in g ? undefined : g.y < lay.y ? 'bird' : 'water' };
+      grows = { ...this.grown(g, nth + 50), key: beat.capture.id, what: type === 'q' && 'land' in g && g.land.shape[0] === 1 ? 'moon' : 'land' in g ? (type === 'q' ? undefined : 'hill') : g.y < lay.y ? 'bird' : 'water' };
       this.life.remember(grows);
     }
     const extra: Mark[] = [];
@@ -302,6 +312,7 @@ export class InkWorld implements World {
 
   /** The figure becomes a stroke, crosses the paper and is painted again. Returns when it stands. */
   fly(sc: Scene, a: Actor, to: Square, path: Path, at: number, o: FlyOptions) {
+    if (o.piece === 'k') return this.walk(sc, a, to, at, Math.max(480, o.hit + (o.gather ?? 400) * 0.45));
     const g = GAIT[o.piece];
     const go = o.go ?? at + o.hit;
     const land = at + (o.go === undefined ? o.hit : o.hit);
@@ -310,6 +321,8 @@ export class InkWorld implements World {
       ({ ...this.foot(sq), ...(x !== undefined && { x, y: y! }), type: t, face: this.faceOf(a.id, t), size: this.s * a.size * SIZE[t] });
     const way = wayOf(stand(a.square, a.type, a.x, a.y), path, stand(to, type), o.extra);
     way.wide = g.wide;
+    way.joint = way.land;
+    if (o.piece === 'q') way.twist = 2.3;
     const f = Math.sign(path[6] - path[0]) || (a.seed > 4 ? 1 : -1);
     const reach = way.land * (o.reach ?? 1);
     // As long as it is only on its way, or waits before the other, it keeps its full width.
@@ -343,6 +356,28 @@ export class InkWorld implements World {
     if (heavy) sc.effect(go + gather * 0.6, () => this.sound.knock(0.8));
     sc.tween(go + gather * 0.8, 260, (u) => void (a.wet = 1 - u));
     return go + gather + 40;
+  }
+  /** The old man is the only one who never lets go of his figure. He walks, coat and all, and one hears it. */
+  private walk(sc: Scene, a: Actor, to: Square, at: number, dur: number) {
+    const from = { x: a.x, y: a.y };
+    const home = this.foot(to);
+    const steps = 1 + Math.max(1, Math.round(Math.hypot(home.x - from.x, home.y - from.y) / this.s));
+    const f = Math.sign(home.x - from.x) || (a.seed > 4 ? 1 : -1);
+    sc.tween(at, dur, (_, v) => {
+      const i = Math.min(steps - 1, Math.floor(v * steps));
+      const q = v * steps - i;
+      const u = (i + inOut(Math.min(1, q * 1.3))) / steps;
+      const up = Math.sin(Math.PI * Math.min(1, q * 1.3));
+      a.x = mix(from.x, home.x, u);
+      a.y = mix(from.y, home.y, u) - up * 0.055 * this.s;
+      a.lean = 0.09 * f * up;
+      a.turn = (i % 2 ? 0.075 : -0.075) * up;
+      a.stretch = 1 + 0.04 * up;
+    }, linear);
+    for (let i = 0; i < steps; i++) sc.effect(at + (dur * (i + 0.75)) / steps, () => { this.sound.knock(0.22 + 0.1 * i); this.sound.brush(0.07, 160); });
+    sc.call(at + dur, () => void Object.assign(a, home, { square: to, lean: 0, turn: 0 }));
+    sc.tween(at + dur, 280, (v) => void (a.stretch = 1 - 0.05 * v), ring(1, 3));
+    return at + dur + 40;
   }
   /** Somebody is swept away as a stroke, and does not arrive. */
   stream(sc: Scene, a: Actor, path: Path, at: number, wide: number) {
@@ -384,7 +419,7 @@ export class InkWorld implements World {
   }
   /** Moves the eye. Always comes back through `cast`. */
   gaze(sc: Scene, at: number, dur: number, to: { x: number; y: number; z: number }, ease: Ease = inOut) {
-    if (this.calm) return;
+    if (this.calm || this.steady) return;
     let from: Camera | undefined;
     sc.tween(at, dur, (u) => {
       from ??= { ...this.cam, ...(this.cam.z <= 1.001 && { x: to.x, y: to.y }) };
@@ -414,6 +449,7 @@ export class InkWorld implements World {
     const sc = this.scenes.start();
     const victim = beat.capture && this.actors.get(beat.capture.id);
     const film = pace === 'film';
+    this.steady = pace === 'brisk' || pace === 'instant';
     // In the film the eye is there first.
     const lead = film && shot && shot.kind !== 'wide' && !this.calm ? 620 : 0;
     if (lead) {
@@ -423,13 +459,26 @@ export class InkWorld implements World {
     }
     if (lead) inner.time = -lead;
     this.act(inner, beat, before, hero, victim, t, pace);
-    if (lead) {
+    const mate = beat.end?.kind === 'checkmate';
+    if (lead && !mate) {
       // Look a little longer, then step back.
       const home = centre(this.lay, beat.to);
       this.gaze(sc, inner.end + lead + 350, 900, { ...home, z: 1 });
     }
+    // After a mate the eye stays there for the ending. If none is asked for, it steps back.
+    if (mate && !this.calm && !this.steady) {
+      let z = 1;
+      sc.tween(inner.end + lead - 500, 500, (u) => {
+        if (!u) z = this.cam.z;
+        if (!this.waiting) this.cam = { ...this.cam, z: mix(z, 1, u) };
+      });
+    }
     const end = Math.max(inner.end + lead, sc.end);
-    sc.call(end, () => this.cast(after));
+    sc.call(end, () => {
+      const { cam } = this;
+      this.cast(after);
+      if (mate && this.waiting && !this.steady) this.cam = cam;
+    });
     const limit = pace === 'brisk' ? (beat.end ? BUDGET.big : beat.promotion || beat.facts.includes('firstQueenFall') ? BUDGET.big : beat.capture ? BUDGET.capture : BUDGET.quiet) : Infinity;
     sc.speed = inner.speed = Math.max(1, end / limit);
     if (pace === 'instant') this.scenes.skip();
@@ -461,11 +510,20 @@ export class InkWorld implements World {
       const queen = beat.facts.includes('firstQueenFall');
       this.paintIn(sc, t.line, Math.max(0, times.grows - 300), 500, inOut, 2.4);
       const grow = queen ? 2100 : 1000;
-      if (queen) this.mourn(sc, times.grows - 250, victim.id);
+      if (queen) {
+        this.mourn(sc, times.grows - 250, victim.id);
+        if (!beat.promotion && !beat.end) {
+          // Down here first; then one slow look up, to where she is now.
+          const sky = t.grows!.land!;
+          if (pace !== 'film') this.gaze(sc, 60, 620, { x: c.x, y: c.y, z: 1.7 });
+          this.gaze(sc, times.grows - 180, 1350, { x: sky.x + sky.w / 2, y: sky.y - sky.h / 2, z: 1.55 });
+          if (pace !== 'film') this.gaze(sc, times.grows + 1900, 800, { x: c.x, y: c.y, z: 1 });
+        }
+      }
       this.paintIn(sc, t.grows!, times.grows, grow);
       sc.effect(times.grows, () => this.sound.brush(0.25, grow * 0.7));
       sc.call(times.grows, () => void this.actors.delete(victim.id));
-      if (beat.facts.includes('firstBlood') && pace === 'full') {
+      if (beat.facts.includes('firstBlood') && pace === 'full' && !queen && !beat.end && !beat.promotion) {
         const at = { x: c.x, y: c.y };
         this.gaze(sc, 0, 480, { ...at, z: 1.16 });
         this.gaze(sc, times.grows, 900, { ...at, z: 1 });
@@ -486,6 +544,13 @@ export class InkWorld implements World {
       this.paintIn(sc, t.line, dur * 0.3, dur * 0.46, inOut, 2.4, 260);
       this.stir(sc, beat.to, dur * 0.72, beat.piece === 'r' ? 0.05 : 0.018, [beat.id]);
     }
+    if (beat.end?.kind === 'checkmate' && pace === 'full' && !beat.promotion) {
+      // The last move has its own shot: who comes, and to whom.
+      const k = this.pieces.find((p) => p.type === 'k' && p.color !== beat.color);
+      const [a, b] = [centre(this.lay, beat.to), centre(this.lay, k?.square ?? beat.to)];
+      const far = Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y)) / this.s;
+      this.gaze(sc, 0, 620, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, z: clamp(Math.min(this.lay.w, this.lay.h) / this.s / (far + 3), 1.2, 1.9) });
+    }
     if (beat.castle && !this.calm) {
       // The wall goes round behind him and shuts like a door.
       const rook = this.actors.get(beat.castle.rookId);
@@ -503,7 +568,7 @@ export class InkWorld implements World {
       this.paintIn(sc, m, stands - 80, beat.facts.includes('kingAlone') ? 1500 : 420, inOut, 1.6);
       sc.effect(stands - 80, () => this.sound.brush(0.15, 700));
     });
-    if (beat.promotion) stands = this.transfigure(sc, beat, hero, stands + 120);
+    if (beat.promotion) stands = this.transfigure(sc, beat, hero, stands - (this.calm ? -120 : 160));
     sc.call(stands + 40, () => this.speak());
     sc.effect(stands + 60, () => this.sound.phrase(beat.tension));
     return stands;
@@ -545,10 +610,15 @@ export class InkWorld implements World {
     for (const a of this.actors.values()) {
       if (a === hero) continue;
       sc.tween(at, 450, (u) => void (a.tone = 1 - 0.62 * u));
-      sc.tween(at + 2900 + a.seed * 20, 600, (u) => void (a.tone = 0.38 + 0.62 * u));
+      sc.tween(at + 2500 + a.seed * 20, 600, (u) => void (a.tone = 0.38 + 0.62 * u));
     }
     const home = centre(this.lay, beat.to);
-    this.gaze(sc, at, 900, { x: home.x, y: home.y, z: 1.7 });
+    // As close as one looks at a face. On a file at the edge the board keeps a third of the picture.
+    const { lay } = this;
+    const z = clamp((0.36 * Math.min(lay.w, lay.h)) / s, 1.8, 2.9);
+    const side = Math.sign(lay.x + 4 * s - home.x) * 0.3 * s;
+    const close = { x: home.x + side, y: home.y - 0.12 * s, z };
+    this.gaze(sc, at + 260, 780, close);
     // The way it came. Where it stood still, the line gathers.
     const steps = beat.hero.path.map((q) => centre(this.lay, q));
     const p: number[] = [];
@@ -557,20 +627,20 @@ export class InkWorld implements World {
       const n = steps[i + 1];
       if (n) p.push(((c.x + n.x) / 2 - home.x) / s + (i % 2 ? 0.13 : -0.13), -((c.y + n.y) / 2 - home.y) / s - 0.1 + (i % 2 ? 0.1 : -0.1), 0.02);
     });
-    const trail = this.overlay(sc, [{ p, tone: 2.4, fade: 3.4, dry: 0.42, dryEnd: 0.16, wet: 0.6, when: [0, 1] }], home.x, home.y, at + 300, 700, inOut);
-    sc.effect(at + 300, () => this.sound.brush(0.2, 700));
-    sc.tween(at + 1000, 420, (u) => void (trail.gone = u), inOut);
-    sc.call(at + 1430, () => this.lift(trail));
-    sc.tween(at + 850, 300, (u) => { hero.wet = u; hero.stretch = 1 + 0.12 * u; }, outCubic);
+    const trail = this.overlay(sc, [{ p, tone: 2.4, fade: 3.4, dry: 0.42, dryEnd: 0.16, wet: 0.6, when: [0, 1] }], home.x, home.y, at + 40, 600, inOut);
+    sc.effect(at + 40, () => this.sound.brush(0.2, 600));
+    sc.tween(at + 640, 380, (u) => void (trail.gone = u), inOut);
+    sc.call(at + 1030, () => this.lift(trail));
+    sc.tween(at + 640, 260, (u) => { hero.wet = u; hero.stretch = 1 + 0.12 * u; }, outCubic);
     // Two of them stand on one square for a while: the walker, and who it is.
-    const t0 = at + 1200;
+    const t0 = at + 900;
     const born = this.actor({ id: hero.id, color: hero.color, type, square: beat.to });
     Object.assign(born, { prog: 0, swell: 1.42, wet: 1, scarf: 0, sash: 0 });
     sc.call(t0, () => void this.extras.push(born));
     sc.tween(t0, 1300, (u) => void (born.prog = u), linear);
     [0, 0.2, 0.42, 0.62, 0.8].forEach((u, i) => sc.effect(t0 + u * 1300, () => this.sound.brush(i < 1 ? 0.15 : 0.55, 280)));
     sc.tween(t0 + 480, 700, (u) => void (hero.gone = u), linear);
-    const down = t0 + 1400;
+    const down = t0 + 1360;
     sc.tween(down, 260, (u) => void (born.swell = 1.42 - 0.42 * u), outBack(1.4));
     const damp: Damp = { x: home.x, y: home.y, r: s, s: 0 };
     sc.call(down + 130, () => void this.damp.push(damp));
@@ -578,15 +648,15 @@ export class InkWorld implements World {
     sc.tween(down + 130, 1100, (u, v) => { damp.r = s * (0.8 + 2.4 * u); damp.s = Math.sin(Math.PI * v); }, outCubic);
     this.stir(sc, beat.to, down + 130, 0.12, [hero.id], 9);
     // Last of all the scarf, as if it had been forgotten.
-    sc.call(down + 420, () => void (born.scarf = 0.001));
-    sc.tween(down + 420, 460, (u) => void (born.scarf = Math.max(0.001, u)), inOut);
-    sc.effect(down + 420, () => this.sound.brush(0.05, 420));
-    this.gaze(sc, down + 560, 760, { x: home.x, y: home.y, z: 1 });
-    sc.call(down + 1340, () => {
+    sc.call(down + 260, () => void (born.scarf = 0.001));
+    sc.tween(down + 260, 420, (u) => void (born.scarf = Math.max(0.001, u)), inOut);
+    sc.effect(down + 260, () => this.sound.brush(0.05, 420));
+    if (!beat.end) this.gaze(sc, down + 600, 480, { ...close, z: 1 });
+    sc.call(down + 1100, () => {
       Object.assign(hero, { type, gone: 0, prog: 1, scarf: 1, stretch: 1, wet: 0 });
       this.extras = [];
     });
-    return down + 1340;
+    return down + 1100;
   }
 
   /** Calm: one figure fades into wet paper while the brush paints it again elsewhere. */
@@ -616,6 +686,7 @@ export class InkWorld implements World {
     const { calm } = this;
     this.free(this.dry);
     this.dry = [];
+    this.life.forget();
     this.repaint = true;
     this.open = calm ? 1 : 0;
     if (!calm) {
@@ -656,7 +727,11 @@ export class InkWorld implements World {
     this.waiting = undefined;
     this.scenes.skip(true);
     this.close = undefined;
+    const { cam } = this;
+    this.steady = pace === 'brisk' || pace === 'instant';
     playEnd.scene(this, result, pace);
+    // The eye is still where the last blow fell.
+    if (!this.calm && !this.steady) this.cam = cam;
     if (pace === 'instant') this.scenes.skip();
   }
   skip() {
@@ -831,7 +906,18 @@ export class InkWorld implements World {
   }
   private flights(a: Actor): Print[] {
     if (!a.way || a.way.head - a.way.tail < 0.004) return [];
-    return [{ mesh: this.keep(`${a.color}${a.type}flight`, () => flight(a.type, a.color)), x: 0, y: 0, scale: this.s, seed: a.seed, prog: 1, tone: a.tone, wet: 0.7, flight: a.way }];
+    const out: Print[] = [];
+    if (a.type === 'n' && a.way.joint !== undefined) {
+      // In the arc, and only there, one sees that it is a horse.
+      const { points, head, joint } = a.way;
+      const at = (t: number) => { const u = clamp(t) * 23; const i = Math.min(22, Math.floor(u)); return [0, 1].map((o) => mix(points[i * 2 + o]!, points[i * 2 + 2 + o]!, u - i)) as [number, number]; };
+      const t = Math.min(head, joint) - 0.05;
+      const [[x, y], [x0, y0], [x1, y1]] = [at(t), at(t - 0.07), at(t + 0.07)];
+      const f = x1 < x0 ? -1 : 1;
+      const tone = clamp((a.gone - 0.25) * 2.4) * clamp(1 - ((head - joint) / (1 - joint)) * 1.6);
+      if (tone > 0.01) out.push({ mesh: this.keep(`${a.color}leap`, () => leap(a.color)), x, y, scale: this.s * 0.92, seed: a.seed, face: f, turn: clamp(Math.atan2(f * (y0 - y1), f * (x1 - x0)), -1, 1) * f * f, tone: a.tone * tone, wet: 0.6 });
+    }
+    return [...out, { mesh: this.keep(`${a.color}${a.type}flight`, () => flight(a.type, a.color)), x: 0, y: 0, scale: this.s, seed: a.seed, prog: 1, tone: a.tone, wet: 0.7, flight: a.way }];
   }
 
   /** Lines pale as others are laid over them; a square where many have fallen keeps the last two clearly. */
@@ -907,6 +993,8 @@ export class InkWorld implements World {
     }
     this.toDry = [];
     painter.onto('live', true);
+    const moon = [...this.dry, ...this.wet].find((m) => m.what === 'moon')?.land;
+    this.range.moon = moon && moon.age > 0 ? [moon.x + moon.w / 2, moon.y - moon.h / 2, 0.46 * moon.unit * Math.min(1, moon.age * 2.5)] : undefined;
     painter.lands([this.range]);
     const air = this.dry.filter((m) => m.air);
     if (air.length) this.paint(air);

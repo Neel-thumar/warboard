@@ -32,7 +32,11 @@ export type Print = {
   flight?: Flight;
 };
 /** 24 points along the way in CSS pixels, its length, and the part of it that is covered. */
-export type Flight = { points: Float32Array; length: number; tail: number; head: number; wide: number; leave: number; land: number };
+export type Flight = { points: Float32Array; length: number; tail: number; head: number; wide: number; leave: number; land: number;
+  /** How often a sleeve turns over on its way, per square; 0 for everybody else. */
+  twist?: number;
+  /** Where it reaches the second figure, whatever `land` says while it waits. */
+  joint?: number };
 export type Bloom = {
   /** Height against width; for stains seen on a plain that lies back. */
   flat?: number;
@@ -46,6 +50,8 @@ export type Land = {
   seed: number; tone: number; age: number;
   /** Kind (0 hill, 1 moon), peak 0..1, steepness 0..1, where it breaks off (2 = never). */
   shape: [number, number, number, number];
+  /** The plan of the range is not drawn across the moon: centre and radius in CSS pixels. */
+  moon?: [number, number, number];
 };
 export type Damp = { x: number; y: number; r: number; s: number };
 export type Sheet = {
@@ -203,10 +209,12 @@ export class Painter {
     }
   }
 
-  /** Looks closer at a point; the edge of the scroll never comes into the picture from inside. */
+  /** Looks closer at a point. Close up it may look a little past the picture: there is paper, or the desk behind its edge. */
   look(c: Camera) {
-    const at = (size: number, focus: number) => Math.min(0, Math.max(size - size * c.z, size / 2 - focus * c.z));
-    this.cam = [at(this.w, c.x), at(this.h, this.h - c.y), c.z, this.dpr];
+    const near = Math.min(1, Math.max(0, c.z - 1));
+    const at = (size: number, focus: number, over: number) => Math.min(over * size * near, Math.max(size - size * c.z - over * size * near, size / 2 - focus * c.z));
+    const wide = this.w > this.h * 1.05;
+    this.cam = [at(this.w, c.x, wide ? 0 : 0.42), at(this.h, this.h - c.y, wide ? 0.06 : 0), c.z, this.dpr];
   }
   private common(p: Program) {
     p.use();
@@ -242,6 +250,7 @@ export class Painter {
       if (f) {
         gl.uniform3f(p.at('uSpan'), f.tail, f.head, f.length);
         gl.uniform1f(p.at('uWide'), f.wide);
+        gl.uniform1f(p.at('uTwist'), f.twist ?? 0);
         gl.uniform2f(p.at('uJoint'), f.leave, f.land);
         gl.uniform2fv(p.at('uPath'), f.points);
       }
@@ -284,6 +293,8 @@ export class Painter {
       gl.uniform1f(p.at('uTone'), b.tone);
       gl.uniform1f(p.at('uPx'), 1 / (b.unit * this.px));
       gl.uniform4f(p.at('uShape'), ...b.shape);
+      const m = b.moon;
+      gl.uniform3f(p.at('uMoon'), m ? (m[0] - b.x) / b.unit : 0, m ? (b.y - m[1]) / b.unit : 0, m ? m[2] / b.unit : 0);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
   }

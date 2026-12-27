@@ -136,7 +136,13 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
     .body([0.085, 0.7, 0.05, 0.21, 0.785, 0.034, 0.31, 0.865, 0.005], { dry: 0, dryEnd: 0.1, load: 0.4 }, 0.02)
     .body([0.06, 0.71, 0.05, 0.12, 0.83, 0.036, 0.175, 0.955, 0.005], { dry: 0, dryEnd: 0.1, load: 0.4 }, 0.02)
     .body([0.01, 0.71, 0.05, 0.02, 0.86, 0.036, 0.027, 1.01, 0.005], { dry: 0, dryEnd: 0.1, load: 0.4 }, 0.02)
-    .cut([-0.11, 0.735, 0.005, 0.01, 0.69, 0.014, 0.13, 0.73, 0.005])
+    // A bead on every point and a band under them: a crown, as on any queen.
+    .body([-0.27, 0.875, 0.026, -0.266, 0.875, 0.026], { dry: 0, dryEnd: 0, load: 0.2 }, 0.014)
+    .body([-0.125, 0.955, 0.026, -0.121, 0.955, 0.026], { dry: 0, dryEnd: 0, load: 0.2 }, 0.014)
+    .body([0.027, 1.0, 0.026, 0.031, 1.0, 0.026], { dry: 0, dryEnd: 0, load: 0.2 }, 0.014)
+    .body([0.175, 0.95, 0.026, 0.179, 0.95, 0.026], { dry: 0, dryEnd: 0, load: 0.2 }, 0.014)
+    .body([0.31, 0.865, 0.026, 0.314, 0.865, 0.026], { dry: 0, dryEnd: 0, load: 0.2 }, 0.014)
+    .cut([-0.12, 0.735, 0.009, 0.01, 0.695, 0.02, 0.14, 0.73, 0.009])
     .cut([-0.07, 0.4, 0.004, 0.01, 0.385, 0.013, 0.085, 0.405, 0.004])
     .cut([0.02, 0.34, 0.003, 0.0, 0.2, 0.012, 0.02, 0.06, 0.008]),
 
@@ -149,8 +155,8 @@ const cast: Record<PieceSymbol, (s: Sheet) => Sheet> = {
     .body([0.06, 0.52, 0.07, 0.13, 0.4, 0.09, 0.15, 0.22, 0.12, 0.19, 0.045, 0.14], { flat: [0, 1], slow: 1.2, dryEnd: 0.42 })
     .body([-0.235, 0.5, 0.05, 0.0, 0.54, 0.075, 0.235, 0.5, 0.05], { dryEnd: 0.2 })
     .body([-0.005, 0.68, 0.092, 0.01, 0.68, 0.092], { dry: 0, dryEnd: 0, load: 0.4 })
-    .limb([0.0, 1.07, 0.034, 0.004, 0.8, 0.036], { flat: [1, 0], dry: 0, dryEnd: 0.05 })
-    .limb([-0.13, 0.94, 0.036, 0.135, 0.952, 0.036], { flat: [1, 1], dry: 0, dryEnd: 0.15 })
+    .limb([0.0, 1.09, 0.037, 0.004, 0.8, 0.037], { flat: [1, 0], dry: 0, dryEnd: 0.05 })
+    .limb([-0.155, 0.945, 0.039, 0.16, 0.955, 0.039], { flat: [1, 1], dry: 0, dryEnd: 0.15 })
     .cut(s.pale ? [-0.05, 0.63, 0.004, 0.0, 0.53, 0.012, 0.015, 0.4, 0.003] : [0.005, 0.615, 0.045, 0.005, 0.52, 0.036, 0.015, 0.4, 0.004])
     .cut(s.pale ? [0.055, 0.63, 0.004, 0.03, 0.53, 0.012, 0.015, 0.4, 0.003] : [0.01, 0.4, 0.004, 0.015, 0.39, 0.004])
     .cut([0.012, 0.36, 0.004, 0.018, 0.22, 0.016, 0.005, 0.03, 0.013])
@@ -177,6 +183,33 @@ export function flight(type: PieceSymbol, color: Color): Stroke[] {
   const way = (w: number[]) => w.flatMap((v, i) => [i / (w.length - 1), 0, v]);
   const hair = (lane: number, from: number, to: number, w: number[], o: Partial<Stroke>): Stroke =>
     ({ p: way(w), hair: { lane, from, to }, when: [0, 0.001], tone: 3, wet: 0.1, ...o });
+  const dark = color === 'b';
+  if (type === 'b') {
+    // The pilgrim is one taut line, with a second one so thin that it may be a mistake.
+    return [
+      hair(0, 0, 1, [0.03, 0.3, 0.42, 0.34], dark ? { tone: 3.4, dry: 0.06, dryEnd: 0.05, wet: 0.3 } : { tone: 3, dry: 0.1, dryEnd: 0.05 }),
+      ...(dark ? [] : [hair(0.06, 0.45, 0.98, [0.02, 0.2, 0.24, 0.16], { kind: 'bare', tone: 0.06 })]),
+      hair(1.9, 0.1, 0.86, [0.01, 0.07, 0.06, 0.01], { tone: 1.7, dry: 0.3, dryEnd: 0.5 }),
+    ].map((s, i) => ({ ...s, seed: i * 7 + 1 }));
+  }
+  if (type === 'q') {
+    // The dancer is a sleeve that turns over and over: a band between two hems, and threads that come loose.
+    return [
+      hair(0, 0.05, 0.97, [0.3, 0.95, 1, 0.5], dark ? { tone: 1.1, fade: 1.8, dry: 0.5, dryEnd: 0.3, wet: 0.2 } : { kind: 'bare', tone: 0.14, dry: 0.3, dryEnd: 0.16 }),
+      hair(-1.0, 0, 1, [0.04, 0.12, 0.17, 0.08], { tone: 3.2, dry: 0.16, dryEnd: 0.1 }),
+      hair(1.0, 0.04, 1, [0.04, 0.12, 0.17, 0.08], { tone: 3.2, dry: 0.2, dryEnd: 0.1 }),
+      hair(1.7, 0.02, 0.6, [0.01, 0.06, 0.05, 0.01], { tone: 1.8, dry: 0.4, dryEnd: 0.5 }),
+      hair(-1.6, 0.0, 0.45, [0.01, 0.06, 0.05, 0.01], { tone: 1.6, dry: 0.4, dryEnd: 0.5 }),
+    ].map((s, i) => ({ ...s, seed: i * 4 + 3 }));
+  }
+  if (type === 'n') {
+    // Only what a horse leaves in the air: the horse itself is `leap`.
+    return [
+      hair(-0.7, 0, 0.8, [0.01, 0.16, 0.2, 0.04], { tone: 2.2, fade: 2.8, dry: 0.4, dryEnd: 0.3 }),
+      hair(0.1, 0.1, 0.92, [0.02, 0.24, 0.3, 0.05], dark ? { tone: 2.4, fade: 3, dry: 0.5, dryEnd: 0.3 } : { tone: 0.7, fade: 1.2, dry: 0.5, dryEnd: 0.4 }),
+      hair(0.95, 0.05, 0.7, [0.01, 0.11, 0.1, 0.02], { tone: 1.8, dry: 0.42, dryEnd: 0.5 }),
+    ].map((s, i) => ({ ...s, seed: i * 5 + 2 }));
+  }
   const wide = type === 'r';
   const flat: Partial<Stroke> = wide ? { flat: [1, 1] } : {};
   if (color === 'b') {
@@ -198,6 +231,23 @@ export function flight(type: PieceSymbol, color: Color): Stroke[] {
     hair(0.3, 0.02, 0.44, [0.01, 0.07, 0.05, 0.01], { tone: 1.7, dry: 0.42, dryEnd: 0.6 }),
     ...(wide ? [] : [hair(-0.1, 0.72, 1.0, [0.02, 0.1, 0.18, 0.12], { tone: 1.6, fade: 3, dry: 0.4, dryEnd: 0.1 })]),
   ].map((s, i) => ({ ...s, ...flat, seed: i * 5 + 3 }));
+}
+
+/** The horse in the middle of its arc: stretched from the hooves behind to the nose, the mane still where it was. Origin: its heart. */
+export function leap(color: Color): Stroke[] {
+  const s = new Sheet(color === 'w');
+  s.body([-0.42, 0.0, 0.1, -0.2, 0.07, 0.125, 0.04, 0.05, 0.12, 0.24, 0.13, 0.1, 0.38, 0.27, 0.06], { slow: 1.2, dryEnd: 0.2 })
+    .body([0.36, 0.3, 0.06, 0.48, 0.255, 0.052, 0.6, 0.17, 0.032], { dryEnd: 0.1 })
+    .limb([0.36, 0.33, 0.02, 0.35, 0.42, 0.004], { dry: 0 })
+    .limb([-0.4, -0.02, 0.09, -0.58, -0.12, 0.045, -0.76, -0.13, 0.024, -0.88, -0.2, 0.018], { dryEnd: 0.3 })
+    .limb([-0.34, -0.06, 0.07, -0.5, -0.2, 0.036, -0.68, -0.24, 0.02, -0.76, -0.31, 0.016], { dryEnd: 0.3 })
+    .limb([0.2, 0.04, 0.07, 0.42, 0.0, 0.036, 0.5, -0.1, 0.022, 0.62, -0.12, 0.02], { dryEnd: 0.2 })
+    .limb([0.14, 0.0, 0.06, 0.32, -0.09, 0.034, 0.36, -0.2, 0.022, 0.47, -0.24, 0.018], { dryEnd: 0.2 })
+    .flick([-0.48, 0.05, 0.03, -0.66, 0.1, 0.045, -0.86, 0.05, 0.02, -1.0, 0.08, 0.003], { dry: 0.25 })
+    .flick([0.34, 0.37, 0.022, 0.2, 0.38, 0.036, 0.04, 0.32, 0.003])
+    .flick([0.28, 0.28, 0.022, 0.12, 0.29, 0.036, -0.06, 0.22, 0.003])
+    .cut([0.43, 0.305, 0.011, 0.445, 0.298, 0.01]);
+  return s.done();
 }
 
 /** Kept by a walker that became someone else: the scarf, tied where the new figure has its neck. */
@@ -238,9 +288,9 @@ export type Gait = {
 export const SIZE: Record<PieceSymbol, number> = { p: 0.98, n: 0.95, b: 0.97, r: 0.98, q: 0.94, k: 0.85 };
 export const GAIT: Record<PieceSymbol, Gait> = {
   p: { wide: 0.12, ms: 560, more: 70, dry: 0.12, rise: 0, sway: 0.07, trace: { w: 0.034, tone: 0.17, dry: 0.36 } },
-  n: { wide: 0.16, ms: 720, more: 30, dry: 0.3, rise: 1.0, sway: 0, trace: { w: 0.05, tone: 0.18, dry: 0.44 } },
-  b: { wide: 0.1, ms: 560, more: 28, dry: 0.25, rise: 0, sway: -0.16, trace: { w: 0.026, tone: 0.18, dry: 0.4 } },
+  n: { wide: 0.15, ms: 720, more: 30, dry: 0.3, rise: 1.0, sway: 0, trace: { w: 0.05, tone: 0.18, dry: 0.44 } },
+  b: { wide: 0.075, ms: 560, more: 28, dry: 0.25, rise: 0, sway: -0.16, trace: { w: 0.026, tone: 0.18, dry: 0.4 } },
   r: { wide: 0.27, ms: 760, more: 45, dry: 0.3, rise: 0, sway: 0, trace: { w: 0.24, tone: 0.085, dry: 0.46 } },
-  q: { wide: 0.17, ms: 640, more: 32, dry: 0.2, rise: 0, sway: 0.5, trace: { w: 0.04, tone: 0.18, dry: 0.42 } },
+  q: { wide: 0.2, ms: 640, more: 32, dry: 0.2, rise: 0, sway: 0.75, trace: { w: 0.04, tone: 0.18, dry: 0.42 } },
   k: { wide: 0.2, ms: 720, more: 0, dry: 0.1, rise: 0.05, sway: 0.03, trace: { w: 0.07, tone: 0.12, dry: 0.38 } },
 };

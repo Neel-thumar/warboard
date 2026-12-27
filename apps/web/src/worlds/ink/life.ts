@@ -21,6 +21,7 @@ export class Life {
   private chance = rng('idle');
   private turn = 0;
   private corner = 0;
+  private wetted = 0;
 
   constructor(private readonly w: InkWorld) {}
 
@@ -51,14 +52,47 @@ export class Life {
   private sprout(d: Drop, i: number): Mark {
     const f = i % 2 ? 1 : -1;
     const p = this.at(d);
-    return { ord: 1e6 + i * 2 + 1, ...this.w.print([
+    const m: Mark = { ord: 1e6 + i * 2 + 1, what: 'water', ...this.w.print([
       { p: [0, 0, 0.012, 0.03 * f, 0.3, 0.02, 0.1 * f, 0.55, 0.013, 0.26 * f, 0.72, 0.003], tone: 1.5, dry: 0.08, dryEnd: 0.45, wet: 0.3 },
       { p: [0.03 * f, 0.27, 0.007, 0.16 * f, 0.36, 0.02, 0.34 * f, 0.28, 0.003], tone: 1.2, dry: 0.15, dryEnd: 0.5, wet: 0.3 },
     ], p.x, p.y, this.w.s, 7 + i) };
+    this.grown.push(m);
+    return m;
   }
 
   // ---- Touch -----------------------------------------------------------------------------------
 
+  /** What is answering a finger just now, so that a second one does not start from a changed picture. */
+  private answering = new Set<object>();
+  /** A reed bends under the finger; a hill grows dark and pale again, as if a cloud went over it. */
+  private answer(what: { tone?: number; lean?: number }, bend: number) {
+    if (this.answering.has(what)) return;
+    this.answering.add(what);
+    const { w } = this;
+    const sc = w.scenes.start(true);
+    const tone = what.tone ?? 1;
+    if (bend) sc.tween(0, 1100, (v) => { what.lean = bend * v * (w.calm ? 0.4 : 1); w.again(); }, ring(1.6, 2.2));
+    else sc.tween(0, 1300, (u) => { what.tone = tone * (1 + 0.75 * u); w.again(); }, thereAndBack);
+    sc.call(bend ? 1100 : 1300, () => { if (bend) what.lean = 0; else what.tone = tone; this.answering.delete(what); w.again(); });
+    w.sound.brush(bend ? 0.04 : 0.2, bend ? 260 : 700);
+  }
+  private land(x: number, y: number) {
+    const { s, range } = this.w;
+    const under = (b: { x: number; y: number; w: number; h: number }, peak: number, wide: number) => {
+      const u = (x - b.x) / b.w;
+      return u > 0 && u < 1 && y < b.y + s * 0.12 && b.y - y < b.h * Math.max(0.12, 1 - Math.abs(u - peak) / wide);
+    };
+    for (const m of [...this.grown].reverse()) {
+      const p = m.print;
+      if (m.what === 'water' && p) {
+        const [cx, cy] = m.at ?? [p.x, p.y];
+        if (Math.abs(x - cx) < Math.max(22, p.scale * 0.7) && cy - y < p.scale * 1.45 && y - cy < 14) return () => this.answer(p, x < cx ? 0.16 : -0.16);
+      }
+      if (m.what === 'hill' && m.land && under(m.land, m.land.shape[1], 0.5)) return () => this.answer(m.land!, 0);
+    }
+    if (!this.w.close && under(range, range.shape[1] * 0.5, 0.2)) return () => this.answer(range, 0);
+    return null;
+  }
   private near(x: number, y: number) {
     const { s } = this.w;
     return [...this.grown].reverse().find((m) => !m.air && (m.what === 'bird' && m.print ? Math.hypot(m.print.x - x, m.print.y - y) < Math.max(24, s * 0.65)
@@ -96,7 +130,7 @@ export class Life {
       const p = m.print;
       const from = [p.x, p.y] as const;
       const side = p.x < w.lay.w / 2 ? 0.62 : 0.12;
-      const to = [w.lay.w * (side + this.chance() * 0.26), Math.max(24, p.y * (0.7 + this.chance() * 0.5))] as const;
+      const to = [w.lay.w * (side + this.chance() * (w.lay.across ? 0.26 : 0.18)), Math.max(24, p.y * (0.7 + this.chance() * 0.5))] as const;
       this.flown.set(m.key!, [to[0] / w.lay.w, to[1] / w.lay.h]);
       m.air = true;
       w.again();
@@ -150,7 +184,26 @@ export class Life {
       w.host.found('seal');
       return true;
     }
-    // A drop of water from the brush. It stays.
+    const land = this.land(x, y);
+    if (land) { land(); return true; }
+    const { x: bx, y: by } = w.lay;
+    if (x > bx && x < bx + s * 8 && y > by && y < by + s * 8) {
+      // On the board it dries away: the squares belong to the game.
+      const i = this.wetted++;
+      const m = this.blot({ x: (x - bx) / s, y: (y - by) / s, ms: 0, reed: false }, i);
+      const drop = m.bloom!;
+      const { tone } = drop;
+      drop.age = 0;
+      w.wet.push(m);
+      const t = sc();
+      t.tween(0, 700, (u) => void (drop.age = u), linear);
+      t.tween(500, 900, (u) => void (drop.dryness = u));
+      t.tween(1100, 1900, (u) => void (drop.tone = tone * (1 - u)));
+      t.call(3010, () => void (w.wet = w.wet.filter((o) => o !== m)));
+      w.sound.drop(0.3);
+      return true;
+    }
+    // A drop of water from the brush. In the margins it stays.
     if (this.drops.length >= 24 || (w.lay.across && (y < w.lay.sheet[1] || y > w.lay.sheet[3]))) return false;
     const d: Drop = { x: (x - w.lay.x) / s, y: (y - w.lay.y) / s, ms: 0, reed: false };
     this.drops.push(d);
@@ -165,7 +218,7 @@ export class Life {
     return [x, y, size, this.corner * 0.55];
   }
   hover(x: number, y: number) {
-    return this.near(x, y) || this.atTip(x, y) ? 'pointer' : '';
+    return this.near(x, y) || this.atTip(x, y) || this.land(x, y) ? 'pointer' : '';
   }
 
   // ---- Time --------------------------------------------------------------------------------------
@@ -261,10 +314,12 @@ export function sealPlace(w: InkWorld): [number, number, number] {
   const s = l.s;
   if (l.plain) return [l.w * 0.9, l.h * 0.9, l.w * 0.075];
   if (l.across) {
-    const room = l.w - (l.x + 8 * s);
-    const size = Math.min(s * 0.95, room * 0.4);
-    return [l.x + 8 * s + Math.min(room / 2, s * 1.1), l.y + 7.3 * s, size];
+    // In the left margin beside the board, above the lower name: the card of the ending comes from the right.
+    const size = Math.min(s * 0.95, l.x * 0.28);
+    return [l.x - size * 0.5 - 22, l.h - (l.h < 520 ? 128 : 158) - size * 0.5, size];
   }
-  const below = l.low - (l.y + 8 * s);
-  return below > s * 1.1 ? [l.w - s * 0.8, l.y + 8 * s + s * 0.62, s * 0.9] : [l.w - s * 0.8, l.y - s * 0.7, s * 0.8];
+  // In the corner of the sky: the card comes from below, the film darkens the top, and the tools end at `high`.
+  const top = Math.max(l.high, l.h * 0.095);
+  const size = Math.max(20, Math.min(s * 0.8, (l.y - top) * 0.88));
+  return [l.w - size * 0.5 - 8, Math.min(top + size * 0.62, l.y - size * 0.55), size];
 }

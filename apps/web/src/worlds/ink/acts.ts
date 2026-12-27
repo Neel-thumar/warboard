@@ -434,7 +434,7 @@ const fan: Act = {
         const a = a0 + k * 0.38;
         const l = 1.0 - Math.abs(k) * 0.11;
         const [x, y] = [Math.cos(a), Math.sin(a)];
-        return { p: [-x * 0.18, -y * 0.18, 0.008, x * l * 0.4, y * l * 0.4, 0.04, x * l, y * l, 0.003], tone: t, fade: t * 0.4, dry: 0.26, dryEnd: 0.62, wet: 0.3, step: 0, seed: i + 1 };
+        return { p: [x * 0.36, y * 0.36, 0.006, x * l * 0.7, y * l * 0.7, 0.034, x * l * 1.1, y * l * 1.1, 0.003], tone: t * 0.75, fade: t * 0.3, dry: 0.26, dryEnd: 0.62, wet: 0.3, step: 0, seed: i + 1 };
       })),
     ];
   },
@@ -515,19 +515,23 @@ const bow: Act = {
   marks: (c) => {
     const v = c.beat.victim?.type ?? c.beat.capture!.type;
     const face = c.w.faceOf(c.beat.capture!.id, v);
-    const ghost = figure(v, 'b').filter((s) => s.kind !== 'bare').map((s): Stroke => ({ ...s, tone: 0.3, fade: 0.2, load: 0, dry: 0.3, dryEnd: 0.5, wet: 0.2 }));
-    const m = ink(c, ghost, { y: c.y + 0.43 * c.s });
+    // It lies as a shadow lies, long and flat along the ground: nobody should take it for somebody who still stands there.
+    const ghost = figure(v, 'b').filter((s) => s.kind !== 'bare').map((s): Stroke => ({
+      ...s, p: s.p.map((n, i) => (i % 3 === 0 ? s.p[i + 1]! * 1.0 - 0.5 : i % 3 === 1 ? -0.34 - s.p[i - 1]! * 0.3 : n * 0.55)), tone: 0.17, fade: 0.08, load: 0, dry: 0.36, dryEnd: 0.6, wet: 0.5,
+    }));
+    const m = ink(c, ghost);
     m.print!.face = face;
-    return [m];
+    return [stain(c, { size: 0.5, tone: 0.45, dy: 0.22 }), m];
   },
-  play(sc, c, [ghost], { hero, victim }) {
+  play(sc, c, [damp, ghost], { hero, victim }) {
     const { w } = c;
     const f = Math.sign(c.dx) || 1;
     sc.tween(60, 420, (u) => { hero.lean = 0.3 * f * u; hero.stretch = 1 - 0.1 * u; }, inOut);
     sc.tween(420, 420, (u) => { victim.lean = -0.3 * f * u; victim.stretch = 1 - 0.1 * u; }, inOut);
     const go = 840 + HOLD * 2 + c.held;
     sc.tween(go, 620, (u) => { victim.tone = 1 - u; victim.dry = 0.4 * u; }, inOut);
-    w.paintIn(sc, ghost!, go, 200, linear);
+    w.paintIn(sc, ghost!, go, 500, linear);
+    w.paintIn(sc, damp!, go + 100, 700, linear);
     sc.tween(go + 420, 300, (u) => { hero.lean = 0.3 * f * (1 - u); hero.stretch = 0.9 + 0.1 * u; }, inOut);
     sc.effect(go, () => w.sound.bow(3, 2.2, 0.02));
     const stands = w.fly(sc, hero, c.beat.to, c.path, go + 640, { piece: 'k', hit: 380 });

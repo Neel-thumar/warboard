@@ -18,6 +18,8 @@ export type Layout = {
   roll: Sheet['roll'];
   /** Where the lower margin with the writing begins (phone). */
   low: number;
+  /** Where the upper margin with the writing ends (phone). */
+  high: number;
   /** For the finished picture: the board is a plain that lies back. Height of the plain against its width. */
   plain?: number;
 };
@@ -31,8 +33,9 @@ export function layout(w: number, h: number, i: Insets, flipped: boolean): Layou
   return {
     w, h, s, flipped, across,
     x: Math.round(room.x + (room.w - s * 8) / 2), y: Math.round(y),
-    low: h - i.bottom,
-    sheet: across ? [0, frame, w, h - frame] : [-9, 0, w + 9, h],
+    low: h - i.bottom, high: i.top,
+    // The paper of a hanging scroll goes on beside the picture, so that a close look at the a- or h-file finds paper.
+    sheet: across ? [0, frame, w, h - frame] : [-w, 0, w * 2, h],
     roll: across ? [13, w - 13, 12, 12] : [-1, h - 6, 5, 9],
   };
 }
@@ -94,16 +97,19 @@ export function rowOfSquares(row: number): Stroke[] {
 export type Growth = { strokes: Stroke[]; x: number; y: number; scale: number } | { land: Land };
 
 /** Where his line stops, as a share of the whole range. */
-export const breakAt = (l: Layout) => (l.across && !l.plain ? Math.max(0.12, (l.x - 40) / (l.w - 40)) : 0.4);
+const BREAK = 0.4;
+/** On a wide table the names stand in the corners of the left margin: the land lies between them. */
+const corner = (l: Layout) => (l.h < 520 ? 126 : 150);
 
-/** What the old painter left: one range across the whole scroll, broken off in the middle of a line. `done` 0..1. */
+/** What the old painter left: one range, broken off in the middle of a line. It never touches the board: above it, or in the left margin. `done` 0..1. */
 export function range(l: Layout, done: number): Land {
   const s = l.s;
-  const b = breakAt(l);
-  const at = l.plain ? { x: -10, y: l.y + s * 0.25, w: l.w + 20, h: l.h * 0.34 }
-    : l.across ? { x: 20, y: l.h * 0.38, w: l.w - 40, h: s * 2.5 }
-    : { x: -s * 0.5, y: l.y + s * 0.15, w: l.w + s, h: Math.min(s * 2.6, l.y * 0.62) };
-  return { ...at, unit: s, seed: 2.4, tone: 0.62, age: 1, shape: [0, b, -0.35, b + (1.2 - b) * done] };
+  const w = l.x - 34;
+  const tall = Math.min(w * 0.5, l.h * 0.2);
+  const at = l.plain ? { x: -10, y: l.y + s * 0.25, w: l.w + 20, h: l.h * 0.34, unit: s }
+    : l.across ? { x: 24, y: Math.max(l.h * 0.38, corner(l) + tall * 1.12), w, h: tall, unit: w / 7.5 }
+    : { x: -s * 0.5, y: l.y + s * 0.15, w: l.w + s, h: Math.min(s * 2.6, l.y * 0.62, (l.y + s * 0.15 - l.high) / 1.08), unit: s };
+  return { ...at, seed: 2.4, tone: 0.62, age: 1, shape: [0, BREAK, -0.35, BREAK + (1.2 - BREAK) * done] };
 }
 /** The shore below, laid in the arrival: the lower paper is water before it is anything else. */
 export function shore(l: Layout): Growth[] {
@@ -192,18 +198,29 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
     // Reeds keep to the sides of the water, so the path stays open.
     if (type === 'p' && !high) x = u < 0.5 ? l.w * (0.03 + u * 0.44) : l.w * (0.97 - (1 - u) * 0.44);
   } else if (l.across) {
-    const left = u < 0.5;
-    const [a, b] = left ? [60, l.x - l.s * 0.9] : [l.x + l.s * 8.9, l.w - 60];
-    x = a + (b - a) * (left ? u * 2 : (u - 0.5) * 2);
-    y = l.h * (type === 'b' || (type === 'p' && high) ? 0.12 + r() * 0.16 : type === 'q' ? (twin ? 0.76 : 0.2) : type === 'n' ? 0.4 + r() * 0.1 : type === 'r' ? 0.5 + r() * 0.1 : 0.8 + r() * 0.13);
-    scale *= type === 'p' && !high ? 1.25 : 1.1;
+    // Everything has its own place, so that no bird sits on the moon and no mountain hides the peak that is still missing:
+    // the moon far right, birds beside it or over the first hill, reeds above the writing and beside the seal.
+    const reed = type === 'p' && !high;
+    const bird = type === 'b' || (type === 'p' && high);
+    const left = u < (bird ? 0.3 : 0.5) && type !== 'q';
+    const share = left ? u / (bird ? 0.3 : 0.5) : bird ? (u - 0.3) / 0.7 : (u - 0.5) * 2;
+    const [a, b] = left ? [60, l.x - l.s * (reed ? 2.2 : 0.9)] : [l.x + l.s * 8.9, l.w - 60];
+    x = a + Math.max(0, b - a) * (type === 'q' ? 0.6 + 0.4 * u : bird ? share * 0.36 : share);
+    const far = range(l, 0);
+    y = bird ? (left ? corner(l) + l.h * r() * 0.05 : l.h * (0.14 + r() * 0.2)) : type === 'q' ? l.h * (twin ? 0.7 : 0.2)
+      : type === 'n' ? far.y + l.h * ((left ? 0.11 : 0.06) + r() * 0.08) : type === 'r' ? far.y + l.h * ((left ? 0.15 : 0.12) + r() * 0.08) : l.h - corner(l) - l.h * (0.02 + r() * 0.05);
+    scale *= reed ? 1 : 1.1;
   } else {
     x = l.w * (0.06 + 0.88 * u);
     const top = l.y;
-    y = high ? (type === 'b' || type === 'p' ? top * (0.4 + r() * 0.25) : type === 'q' ? top * 0.48 : top - l.s * (type === 'r' ? 0.22 : 0.2))
-      : l.low + l.s * (r() * 0.3 - 0.12);
+    // The sky is what the names leave of it, and its right corner belongs to the seal.
+    const sky = top - l.high;
+    if (high && type !== 'n' && type !== 'r') x = Math.min(x, l.w - l.s * 2);
+    if (type === 'q') scale = Math.min(l.s, sky / 1.5);
+    y = high ? (type === 'b' || type === 'p' ? l.high + sky * (0.18 + r() * 0.28) : type === 'q' ? l.high + sky * 0.36 : top - l.s * (type === 'r' ? 0.22 : 0.2))
+      : l.low - l.s * (0.06 + r() * 0.24);
     // The reeds are as tall as the strip of water allows.
-    if (!high) scale = Math.min(l.s, Math.max(l.s * 0.55, (l.low - l.y - l.s * 8) / 1.5));
+    if (!high) scale = Math.min(l.s, Math.max(l.s * 0.4, (l.low - l.y - l.s * 8) / 1.5));
   }
   if (twin) {
     const [w, h] = [(l.across ? 3.5 : 4.6) * scale, 1.9 * scale];
@@ -212,7 +229,10 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
   }
   if (type === 'n' || type === 'r' || type === 'q') {
     const s = scale;
-    const [w0, h] = type === 'q' ? [3.4 * s, 2.7 * s] : type === 'n' ? [(4.4 + r() * 1.6) * s, (1.15 + r() * 0.4) * s] : [(2.5 + r() * 0.7) * s, (1.35 + r() * 1.15) * s];
+    const [w0, h0] = type === 'q' ? [3.4 * s, 2.7 * s] : type === 'n' ? [(4.4 + r() * 1.6) * s, (1.15 + r() * 0.4) * s] : [(2.5 + r() * 0.7) * s, (1.35 + r() * 1.15) * s];
+    // Under a low sky the mountains are low.
+    const far = l.across && !l.plain && x < l.w / 2 ? range(l, 0) : null;
+    const h = far && type !== 'q' ? Math.min(h0, Math.max(0.6 * s, y - far.y + far.h * 0.15)) : type === 'q' || l.across ? h0 : Math.min(h0, Math.max(0.7 * s, (y - l.high) / 1.15));
     const seed = 1 + r() * 20;
     const peak = 0.28 + r() * 0.44;
     // On a wide table the land stays beside the board.

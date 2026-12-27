@@ -23,7 +23,7 @@ const ink: WorldModule = {
     bird: 'What flies can fly.',
     moon: 'It does not have to be full.',
     line: 'Somebody stopped in the middle of a hill. One could help.',
-    seal: 'Its place is kept, below on the right.',
+    seal: 'Its place is kept. Nothing else grows there.',
     reed: 'One drop, and then nothing for a while.',
   },
 };

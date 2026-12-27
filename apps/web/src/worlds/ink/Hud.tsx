@@ -3,7 +3,7 @@ import type { PieceSymbol, PromotionPiece } from '@chess/core';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionButton } from '../../ui/ActionButton';
 import { formatTime } from '../../ui/format';
-import type { HudProps, HudSide, PromotionProps } from '../types';
+import type { HudAction, HudProps, HudSide, PromotionProps } from '../types';
 
 /** The figures as they would be noted in the margin, 24 units high. */
 const SIGNS: Record<PieceSymbol, string> = {
@@ -32,17 +32,31 @@ const Stroke = ({ className }: { className: string }) => (
   </svg>
 );
 
-/** The scroll opens sideways on anything wide: then the margins are left and right. */
-function useAcross() {
-  const query = '(min-aspect-ratio: 105/100)';
-  const [across, set] = useState(() => matchMedia(query).matches);
+/** The scroll opens sideways on anything wide: then the margins are left and right. `room` is how long a line of actions may be. */
+function useMargins() {
+  const measure = () => {
+    const [w, h] = [innerWidth, innerHeight];
+    const across = w >= h * 1.05;
+    return { across, room: across ? Math.max(128, Math.min(236, (w - h) / 2 - 26)) : w - 28, letter: w <= 380 ? 8.4 : 8.9 };
+  };
+  const [margins, set] = useState(measure);
   useEffect(() => {
-    const m = matchMedia(query);
-    const on = () => set(m.matches);
-    m.addEventListener('change', on);
-    return () => m.removeEventListener('change', on);
+    const on = () => set((old) => { const next = measure(); return JSON.stringify(next) === JSON.stringify(old) ? old : next; });
+    addEventListener('resize', on);
+    return () => removeEventListener('resize', on);
   }, []);
-  return across;
+  return margins;
+}
+/** What is wanted most stands in the margin; the rest waits behind one mark. */
+const RANK = ['ending', 'return', 'back', 'pause', 'draw', 'resign', 'flip', 'leave'];
+function share(actions: HudAction[], room: number, letter: number, signs: boolean) {
+  const all = [...actions].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || RANK.indexOf(a.id) - RANK.indexOf(b.id));
+  const long = (a: HudAction) => Math.max(44, a.label.length * letter + 6) + 16;
+  if (!signs && all.length <= 3 && all.reduce((s, a) => s + long(a), -16) <= room) return { shown: all, rest: [] };
+  let left = room - 44;
+  let n = 0;
+  while (n < 3 && n < all.length && (left -= long(all[n]!)) >= 0) n++;
+  return { shown: all.slice(0, Math.max(1, n)), rest: all.slice(Math.max(1, n)) };
 }
 
 const NAMES: Record<PieceSymbol, string> = { p: 'walker', n: 'horse', b: 'pilgrim', r: 'wall', q: 'dancer', k: 'old man' };
@@ -51,22 +65,20 @@ function Side({ side, edge, place }: { side: HudSide; edge: string; place: 'far'
   const taken = [...side.taken].sort((a, b) => 'qrbnp'.indexOf(a.type) - 'qrbnp'.indexOf(b.type));
   const words = [...new Set(taken.map((t) => t.type))].map((t) => { const n = taken.filter((o) => o.type === t).length; return `${n} ${NAMES[t]}${n > 1 ? 's' : ''}`; });
   return (
-    <section data-edge={edge} className={`ink-side ${place} ${side.active ? 'active' : ''}`} aria-label={side.name}>
+    <section data-edge={edge} className={`ink-side ${place} ${side.face ? 'faced' : ''} ${side.active ? 'active' : ''}`} aria-label={side.name}>
       {side.face && <div className="ink-face">{side.face}</div>}
-      <div className="ink-who">
-        <p className="ink-name">
-          <span>{side.name}</span>
-          <Stroke className="ink-turn" />
-        </p>
-        <p className="ink-taken" aria-label={taken.length ? `Has taken ${words.join(', ')}` : undefined}>
-          {side.check && <b className="ink-check">check</b>}
-          {side.status ? <em>{side.status}</em> : null}
-          {taken.map((t, i) => (
-            <Sign key={t.id} className={`${t.id[0] === 'w' ? 'pale' : 'dark'} ${i && taken[i - 1]!.type !== t.type ? 'next' : ''}`}><path d={SIGNS[t.type]} /></Sign>
-          ))}
-        </p>
-      </div>
+      <p className={`ink-name ${side.name.length > 15 ? 'long' : ''}`}>
+        <span>{side.name}</span>
+        <Stroke className="ink-turn" />
+      </p>
+      <p className="ink-taken" aria-label={taken.length ? `Has taken ${words.join(', ')}` : undefined}>
+        {side.check && <b className="ink-check">check</b>}
+        {taken.map((t, i) => (
+          <Sign key={t.id} className={`${t.id[0] === 'w' ? 'pale' : 'dark'} ${i && taken[i - 1]!.type !== t.type ? 'next' : ''}`}><path d={SIGNS[t.type]} /></Sign>
+        ))}
+      </p>
       {side.time !== null && <p className={`ink-clock ${low ? 'low' : ''}`} role="timer">{formatTime(side.time)}</p>}
+      {side.status && <p className="ink-status" key={side.status}>{side.status}</p>}
     </section>
   );
 }
@@ -80,11 +92,19 @@ const SIGN_OF: Record<string, string> = {
 };
 
 export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory, notice }: HudProps) {
-  const across = useAcross();
+  const { across, room, letter } = useMargins();
   const [open, setOpen] = useState(false);
-  // With an opponent there are four signs; they fold away behind one.
-  const signs = !!gestures?.length;
-  useEffect(() => { if (!signs) setOpen(false); }, [signs]);
+  const foldRef = useRef<HTMLDivElement>(null);
+  const { shown, rest } = share(actions, room, letter, !!gestures?.length);
+  const folded = rest.length > 0 || !!gestures?.length;
+  useEffect(() => { if (!folded) setOpen(false); }, [folded]);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => { if (e instanceof KeyboardEvent ? e.key === 'Escape' : !foldRef.current?.contains(e.target as Node)) setOpen(false); };
+    addEventListener('pointerdown', away);
+    addEventListener('keydown', away);
+    return () => { removeEventListener('pointerdown', away); removeEventListener('keydown', away); };
+  }, [open]);
   const toolbar = (
     <nav className="ink-tools" aria-label="Tools">
       {tools.map((a) => <ActionButton key={a.id} action={a} className="ink-tool"><Sign>{TOOLS[a.id] ?? <path d="M12 5v14M5 12h14" />}</Sign></ActionButton>)}
@@ -97,18 +117,28 @@ export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory,
   );
   const foot = (
     <div className="ink-actions">
-      {signs && (
-        <button type="button" className={`action ink-tool ink-more ${open ? 'open' : ''}`} aria-expanded={open} aria-label="Signs" onClick={() => setOpen(!open)}>
-          <Sign><path d={SIGN_OF.salute} /></Sign>
-        </button>
-      )}
-      {open && gestures
-        ? gestures.map((g) => (
-          <button key={g.id} type="button" className="action ink-gesture" aria-label={g.label} title={g.label} onClick={() => { g.run(); setOpen(false); }}>
-            <Sign><path d={SIGN_OF[g.id]} /></Sign><small>{g.label}</small>
+      {shown.map((a) => <ActionButton key={a.id} action={a} className="ink-action"><span>{a.label}</span><Stroke className="ink-under" /></ActionButton>)}
+      {folded && (
+        <div className="ink-fold" ref={foldRef}>
+          <button type="button" className={`action ink-tool ink-more ${open ? 'open' : ''}`} aria-expanded={open} aria-label="More" onClick={() => setOpen(!open)}>
+            <Sign><path d="M4 7.600c5-1 10-.8 16 0M4 12.600c5-.8 9-.6 12.600.2M4 17.400c3-.6 5.600-.4 8.400.2" /></Sign>
           </button>
-        ))
-        : actions.map((a) => <ActionButton key={a.id} action={a} className="ink-action"><span>{a.label}</span><Stroke className="ink-under" /></ActionButton>)}
+          {open && (
+            <div className="ink-rest">
+              {!!gestures?.length && (
+                <div className="ink-gestures">
+                  {gestures.map((g) => (
+                    <button key={g.id} type="button" className="action ink-gesture" aria-label={g.label} onClick={() => { g.run(); setOpen(false); }}>
+                      <Sign><path d={SIGN_OF[g.id]} /></Sign><small>{g.label}</small>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {rest.map((a) => <ActionButton key={a.id} action={{ ...a, run: () => { setOpen(false); a.run(); } }} className="ink-action"><span>{a.label}</span></ActionButton>)}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
   if (across) return (

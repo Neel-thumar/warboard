@@ -9,7 +9,7 @@ export async function composePoster(w: InkWorld): Promise<HTMLCanvasElement> {
   const s = 47;
   const plain: Layout = {
     w: W, h: H, s, x: (W - s * 8) / 2, y: 268, flipped: home.flipped, across: true, plain: 0.66,
-    low: H, sheet: [-40, -40, W + 40, H + 40], roll: [-60, W + 60, 5, 5],
+    low: H, high: 0, sheet: [-40, -40, W + 40, H + 40], roll: [-60, W + 60, 5, 5],
   };
   const out = document.createElement('canvas');
   out.width = 1200;
