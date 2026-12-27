@@ -19,10 +19,9 @@ export function OnlineGame({ code, state }: { code: string; state: SavedState })
   const [joined, setJoined] = useState(() => hasJoined(code));
   if (joined) return <Connected code={code} name={name} state={state} />;
   return (
-    <main className="lobby">
-      <h1>Someone is waiting for you</h1>
-      <p>A friend has set up a board and kept a chair free.</p>
+    <main className="post">
       <form
+        className="letter"
         onSubmit={(e) => {
           e.preventDefault();
           state.update({ wish: { ...state.saved.wish, names: { ...state.saved.wish.names, w: cleanPlayer({ name }).name } } });
@@ -30,11 +29,18 @@ export function OnlineGame({ code, state }: { code: string; state: SavedState })
           setJoined(true);
         }}
       >
-        <label>Your name <input value={name} maxLength={28} placeholder="if you like" autoComplete="nickname" onChange={(e) => setName(e.target.value)} /></label>
+        <h1>Come and sit down</h1>
+        <p>There is a chessboard on the table, and the chair across from me is still empty. Bring nothing. I have kept your side warm.</p>
+        <p>We play by the usual rules. The pieces take them personally.</p>
+        <label>I will come. My name is <input value={name} maxLength={28} placeholder="nobody’s business" autoComplete="nickname" onChange={(e) => setName(e.target.value)} /></label>
         <div className="actions">
           <button type="button" className="action" onClick={leaveRoom}>Not now</button>
           <button type="submit" className="action primary">Sit down</button>
         </div>
+        <svg className="wax" viewBox="0 0 60 60" aria-hidden="true">
+          <path d="M31 3c9-1 13 5 18 9 6 5 8 11 7 19-1 9-3 15-10 20-6 5-12 7-20 6-9-1-15-5-19-12C3 38 2 31 5 23 8 13 13 9 20 6c4-2 7-3 11-3z" />
+          <path className="cut" d="M18 18h24v24H18zM18 18h12v12H18zM30 30h12v12H30z" />
+        </svg>
       </form>
     </main>
   );
