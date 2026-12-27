@@ -88,6 +88,8 @@ button:disabled { cursor: default; }
 }
 .sheet::backdrop { background: #0a0806a0; }
 .sheet-body { padding: 24px 24px 34px; }
+/* The buttons stay in sight however long the sheet is. */
+.sheet .actions { position: sticky; bottom: 0; z-index: 2; margin: 14px -24px -34px; padding: 10px 24px 24px; background: var(--sheet); }
 .sheet h2 { font-size: 27px; margin-bottom: 14px; }
 .sheet fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0; }
 .sheet legend { padding: 0 10px 0 0; color: var(--soft); font-size: 15px; }
@@ -101,7 +103,7 @@ button:disabled { cursor: default; }
 .story li button { width: 100%; min-height: 40px; display: flex; gap: 14px; text-align: left; padding: 7px 8px; background: none; border: 0; border-left: 3px solid transparent; }
 .story li button:hover { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .story li [aria-current] { border-left-color: var(--accent); }
-.story li b { flex: 0 0 5.2em; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
+.story li b { flex: 0 0 4.4em; font-weight: 500; color: var(--soft); font-variant-numeric: tabular-nums; }
 .poster { width: min(560px, calc(100vw - 24px)); }
 .poster img { display: block; max-width: 100%; max-height: 58dvh; margin: 0 auto; box-shadow: 0 6px 24px #0006; }
 .poster-empty { height: 50dvh; }
@@ -123,8 +125,7 @@ button:disabled { cursor: default; }
 /* ----- the film ----- */
 .film { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; justify-content: space-between; }
 .film-bar { background: #0b0908; min-height: 9dvh; animation: bars .7s cubic-bezier(.3,.7,.2,1); }
-.film-bar:first-child { transform-origin: top; }
-.film-bar + .film-bar { min-height: 21dvh; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 16px 24px max(16px, env(safe-area-inset-bottom)); transform-origin: bottom; }
+.film-bar + .film-bar { min-height: 21dvh; display: grid; align-content: center; justify-items: center; gap: 14px; padding: 16px 24px max(16px, env(safe-area-inset-bottom)); }
 .film p { color: #f0e8d8; text-align: center; max-width: 34em; animation: words .8s ease-out; }
 .film-title { font: 400 clamp(30px, 8vw, 52px)/1.1 var(--font-title); }
 .film-text { font-size: clamp(18px, 4.6vw, 23px); }
@@ -132,7 +133,7 @@ button:disabled { cursor: default; }
 .film-progress i { width: 18px; height: 2px; background: #f0e8d8; opacity: .25; transition: opacity .5s; }
 .film-progress .on { opacity: .9; }
 .film-skip { position: absolute; top: max(0px, env(safe-area-inset-top)); right: 8px; min-height: 44px; padding: 0 12px; background: none; border: 0; color: #f0e8d8; opacity: .75; }
-@keyframes bars { from { transform: scaleY(0); } }
+@keyframes bars { from { clip-path: inset(50% 0); } }
 @keyframes words { from { opacity: 0; } }
 
 /* ----- the sentence ----- */
@@ -165,8 +166,10 @@ input.word-value { outline-offset: 1px; }
 .word-options button { min-height: 44px; padding: 8px 14px; text-align: left; background: none; border: 0; }
 .word-options button:hover, .word-options button:focus-visible { background: color-mix(in srgb, var(--ink) 10%, transparent); outline-offset: -2px; }
 .word-options [aria-selected=true] { color: var(--accent); }
-.begin { font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; }
-.begin-bar { position: sticky; bottom: 0; z-index: 3; margin-inline: -6px; padding: 10px 6px max(16px, env(safe-area-inset-bottom)); background: var(--sheet); }
+.begin { flex: none; font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; }
+.begin-with { display: none; min-height: 44px; padding: 0; text-align: left; line-height: 1.2; color: var(--soft); background: none; border: 0; text-decoration: underline; text-underline-offset: 4px; }
+@media (max-height: 700px) { .begin-with { display: block; } }
+.begin-bar { display: flex; gap: 16px; align-items: center; position: sticky; bottom: 0; z-index: 3; margin-inline: -6px; padding: 10px 6px max(16px, env(safe-area-inset-bottom)); background: var(--sheet); }
 
 .chapters { background: #14110ef2; }
 .chapters > * { max-width: 620px; margin-inline: auto; }

@@ -12,6 +12,7 @@ export function Sheet({ title, className = '', onClose, children }: Props) {
       opener.current = document.activeElement as HTMLElement | null;
       dialog.showModal();
       dialog.querySelector<HTMLElement>('[data-autofocus]')?.focus();
+      dialog.scrollTop = 0;
     }
     return () => {
       // React removes the dialog without closing it, which would drop focus on <body>.

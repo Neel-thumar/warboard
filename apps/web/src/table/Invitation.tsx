@@ -82,6 +82,7 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   const known = [...OPPONENTS.map((o) => o.id), 'beside', ...(ONLINE ? ['far'] : [])];
   const [w, setWish] = useState<Wish>({ ...wish, against: known.includes(wish.against) ? wish.against : OPPONENTS[0]!.id });
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const sentence = useRef<HTMLParagraphElement>(null);
   const change = (patch: Partial<Wish>) => setWish((old) => ({ ...old, ...patch }));
   const opponent = OPPONENTS.find((o) => o.id === w.against);
   const sides = mod?.sides ?? { w: 'White', b: 'Black' };
@@ -149,7 +150,7 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
           )}
         </div>
         <p className="who">{opponent ? <>{opponent.intro} <em>{opponent.plays}</em></> : w.against === 'far' ? 'You get a link to send. The game waits until they sit down.' : 'One table, two chairs, one device.'}</p>
-        <p className="sentence">
+        <p className="sentence" ref={sentence}>
           {w.against === 'beside'
             ? <>{name('w', 'Name of the first player')} leads {sides.w}, {name('b', 'Name of the second player')} leads {sides.b}, and we have {clock}.</>
             : <>I lead {lead}, against {opponent?.name ?? 'a friend far away'}, and we have {clock}.</>}
@@ -159,7 +160,12 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
         {failed && <p role="alert">This world could not be fetched. <button type="button" className="action" onClick={onRetry}>Try again</button></p>}
         <div className="begin-bar"><button type="submit" className="action primary begin" autoFocus disabled={!mod || state === 'busy'}>
           {w.against === 'far' ? 'Write the invitation' : 'Begin'}
-        </button></div>
+        </button>
+          {/* On low screens the sentence starts below the edge; this says what it holds and leads there. */}
+          <button type="button" className="begin-with" onClick={() => sentence.current?.scrollIntoView({ block: 'center' })}>
+            {w.against === 'beside' ? `${w.names.w || 'Somebody'} and ${w.names.b || 'somebody else'}` : opponent?.name ?? 'A friend far away'}, {timeWords(w.timeControl)}
+          </button>
+        </div>
       </div>
     </form>
   );

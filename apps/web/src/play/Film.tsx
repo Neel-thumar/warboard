@@ -59,13 +59,14 @@ export function Film({ stage, mod, beats, result, onDone }: Props) {
         const shot = shotFor(m, beat);
         setScene(i);
         setCard(false);
-        setText(words);
+        setText('');
         stage.current?.film.show(m.ply - 1);
-        await wait(words ? Math.min(1400, reading(words) * 0.45) : 350);
+        await wait(700); // look at the place first; the words must not tell what is about to happen
         if (stopped) return;
+        setText(words);
         stage.current?.film.play(m.ply, shot.squares, shot.kind);
         if (m.why === 'ending') stage.current?.film.end(result);
-        await Promise.all([stage.current?.idle(), wait(words ? reading(words) * 0.6 : 500)]);
+        await Promise.all([stage.current?.idle(), wait(words ? reading(words) : 500)]);
         if (stopped) return;
         await wait(m.why === 'ending' ? 1600 : 500);
       }
@@ -84,8 +85,8 @@ export function Film({ stage, mod, beats, result, onDone }: Props) {
 
   return (
     <div className="film">
-      <div className="film-bar" />
-      <div className="film-bar">
+      <div className="film-bar" data-edge="top" />
+      <div className="film-bar" data-edge="bottom">
         <p key={text} className={card ? 'film-title' : 'film-text'} role="status">{text}</p>
         <div className="film-progress" aria-hidden="true">
           {moments.map((m, i) => <i key={m.ply} className={i <= scene ? 'on' : ''} />)}

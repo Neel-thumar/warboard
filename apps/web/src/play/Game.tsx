@@ -268,7 +268,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }, [status]);
 
   // ----- the interface -----
-  const insets = useInsets(shell, !!match.result || film, `${mod.id}${plain}`);
+  const insets = useInsets(shell, !!match.result && !film, `${mod.id}${plain}${film}`);
   const bottom: Color = flipped ? 'b' : 'w';
   const side = (color: Color): HudSide => {
     const isRival = you !== null && color !== you;
