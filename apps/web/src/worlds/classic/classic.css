@@ -24,10 +24,9 @@
 .cl-name b { flex: none; font-size: 15px; color: #f0a08f; }
 .cl-status { color: var(--soft); font-size: 15px; line-height: 1.15; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .cl-taken { display: flex; gap: 5px; height: 17px; overflow: hidden; }
-.cl-taken span { display: flex; }
-.cl-taken .icon { width: 17px; height: 17px; flex: none; }
-.cl-taken .icon + .icon { margin-left: -8px; }
-.cl-taken .icon.b path { stroke: #b3a794; stroke-width: 5; }
+.cl-taken span { display: flex; padding: 0 3px; border-radius: 3px; background: #b98a5b; }
+.cl-taken .cl-piece { width: 17px; height: 17px; flex: none; }
+.cl-taken .cl-piece + .cl-piece { margin-left: -8px; }
 .cl-clock { flex: none; min-width: 4.1ch; padding: 5px 9px 4px; text-align: right; font-size: 25px; line-height: 1; font-weight: 600; color: var(--soft); border: 1px solid var(--line); border-radius: var(--round); }
 .active .cl-clock { background: #efe7da; color: #1b1511; border-color: #efe7da; }
 .cl-clock.low { color: #f0a08f; border-color: #c4503f; }
@@ -86,7 +85,7 @@
   .wide .cl-panel { padding: 18px 24px 14px; }
   .wide .cl-name { font-size: 21px; } .wide .cl-clock { font-size: 34px; padding: 7px 12px 5px; }
   .wide .cl-player { min-height: 62px; } .wide .cl-face { width: 54px; height: 54px; }
-  .wide .cl-taken { height: 21px; } .wide .cl-taken .icon { width: 21px; height: 21px; }
+  .wide .cl-taken { height: 21px; } .wide .cl-taken .cl-piece { width: 21px; height: 21px; }
   .cl.wide .action { font-size: 18px; min-height: 48px; } .cl.wide .cl-tool { font-size: 14px; }
 }
 @media (max-height: 460px) {
@@ -103,6 +102,7 @@
 .cl-choice h2 { font-size: 22px; margin-bottom: 10px; }
 .cl-four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
 .cl-four button { display: grid; gap: 6px; padding: 0; background: none; border: 0; font-size: 17px; }
-.cl-four i { display: block; aspect-ratio: 1 / 1.06; background: #b98a57; background-size: 600% 200%; border-radius: 3px; }
+.cl-four i { display: block; aspect-ratio: 1; background: #b98a5b; border-radius: 3px; }
+.cl-four .cl-piece { display: block; width: 100%; height: 100%; }
 .cl-four button:hover i, .cl-four button:focus-visible i { box-shadow: 0 0 0 3px var(--accent); }
 .cl-choice .action { width: 100%; }

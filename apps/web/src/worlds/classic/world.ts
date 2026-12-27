@@ -11,8 +11,6 @@ const DEEP = '#2c6a49';
 export class ClassicWorld implements World {
   private readonly ground = document.createElement('canvas');
   private readonly play_ = document.createElement('canvas');
-  /** Shade at the edges of the lamp's light; it moves a little with the pointer. */
-  private readonly lamp = document.createElement('div');
   private readonly scenes = new Scenes();
   private readonly sound: Sound;
   private actors = new Map<string, Actor>();
@@ -30,13 +28,11 @@ export class ClassicWorld implements World {
   private held: { id: string; x: number; y: number } | null = null;
   /** Where the hand let go: a move that follows at once starts from here. */
   private let_: { id: string; file: number; rank: number; age: number } | null = null;
-  private sway = { x: 0, y: 0, tx: 0, ty: 0 };
   private frames = 0;
 
   constructor(private readonly host: Host) {
     for (const c of [this.ground, this.play_]) c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
-    this.lamp.style.cssText = 'position:absolute;inset:-60px;pointer-events:none;background:radial-gradient(75% 70% at 42% 38%,transparent 45%,rgba(14,6,2,.42) 100%)';
-    host.root.append(this.ground, this.play_, this.lamp);
+    host.root.append(this.ground, this.play_);
     host.root.style.overflow = 'hidden';
     this.sound = new Sound(host);
   }
@@ -85,13 +81,6 @@ export class ClassicWorld implements World {
       this.raised.set(id, next);
       alive = this.dirty = true;
     }
-    const s = this.sway, dx = s.tx - s.x, dy = s.ty - s.y;
-    if (Math.abs(dx) + Math.abs(dy) > 0.3) {
-      const k = Math.min(1, dt / 260);
-      s.x += dx * k; s.y += dy * k;
-      this.lamp.style.transform = `translate(${s.x.toFixed(1)}px,${s.y.toFixed(1)}px)`;
-      alive = true;
-    }
     if (moving || this.dirty || this.stale) this.draw();
     return alive ? 0 : Infinity;
   }
@@ -107,20 +96,20 @@ export class ClassicWorld implements World {
     g.clearRect(0, 0, this.play_.width, this.play_.height);
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     if (this.marks && !this.over) this.paintMarks(g, this.marks);
-    this.paintArmy(g, this.place, this.pic);
+    this.paintArmy(g, this.place);
     if (this.dim > 0) { g.fillStyle = `rgba(16,7,3,${0.34 * this.dim})`; g.fillRect(0, 0, this.W, this.H); }
     this.stale = this.dirty = false;
   }
-  private paintArmy(g: CanvasRenderingContext2D, place: Place, pic: Pictures | null) {
+  private paintArmy(g: CanvasRenderingContext2D, place: Place) {
     const list = [...this.actors.values()].sort((a, b) => Number(a.lift > 0.25) - Number(b.lift > 0.25) || centre(place, 0, a.rank).y - centre(place, 0, b.rank).y);
     const held = this.held;
     for (const a of list) {
       if (a.id === held?.id) continue;
       const up = this.raised.get(a.id);
-      paintPiece(g, place, up ? { ...a, lift: a.lift + (up * 4) / place.cell } : a, pic);
+      paintPiece(g, place, up ? { ...a, lift: a.lift + (up * 4) / place.cell } : a);
     }
     const h = held && this.actors.get(held.id);
-    if (h) paintPiece(g, place, { ...h, ...this.toBoard(held!.x, held!.y), lift: 0.55 }, pic);
+    if (h) paintPiece(g, place, { ...h, ...this.toBoard(held!.x, held!.y), lift: 0.55 });
   }
   /** A held piece stands on the pointer, so that a finger does not cover it. */
   private toBoard(x: number, y: number) {
@@ -331,7 +320,6 @@ export class ClassicWorld implements World {
   hover(x: number, y: number) {
     const { x: x0, y: y0, cell } = this.place, inside = x >= x0 && y >= y0 && x < x0 + cell * 8 && y < y0 + cell * 8;
     this.under = inside && this.host.motion() === 'full' ? this.squareAt(x, y) : null;
-    if (this.host.motion() === 'full') { this.sway.tx = (x / Math.max(1, this.W) - 0.5) * 70; this.sway.ty = (y / Math.max(1, this.H) - 0.5) * 50; }
     return inside && this.on(this.squareAt(x, y)!) ? 'pointer' : '';
   }
   gesture(color: Color, _gesture: Gesture) {
@@ -344,7 +332,7 @@ export class ClassicWorld implements World {
     const pic = await pictures(true), cell = 126, place = { x: (W - cell * 8) / 2, y: (H - cell * 8) / 2 - 20, cell, flipped: this.host.flipped() };
     this.scenes.skip(true);
     paintGround(g, W, H, place, pic);
-    this.paintArmy(g, place, pic);
+    this.paintArmy(g, place);
     const l = g.createRadialGradient(W * 0.4, H * 0.36, W * 0.4, W * 0.45, H * 0.45, W * 0.95);
     l.addColorStop(0, 'rgba(14,6,2,0)');
     l.addColorStop(1, 'rgba(14,6,2,.45)');
@@ -355,6 +343,6 @@ export class ClassicWorld implements World {
   dispose() {
     this.gone = true;
     this.sound.dispose();
-    for (const e of [this.ground, this.play_, this.lamp]) e.remove();
+    for (const e of [this.ground, this.play_]) e.remove();
   }
 }

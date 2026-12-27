@@ -1,12 +1,11 @@
 /** What a player at a tournament has at hand: names, clocks, the score of the game, and a few words to say. */
-import type { PieceSymbol, PromotionPiece } from '@chess/core';
+import type { Color, PieceSymbol, PromotionPiece } from '@chess/core';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { PieceIcon } from '../../stage/Board';
 import { ActionButton } from '../../ui/ActionButton';
 import { formatTime } from '../../ui/format';
 import { useWide } from '../../ui/useWide';
 import type { HudAction, HudProps, HudSide, PromotionProps } from '../types';
-import sheet from './pieces-1.webp';
+import { drawPiece } from './set';
 import { WORD } from './words';
 import './classic.css';
 
@@ -21,6 +20,17 @@ const ICON: Record<string, ReactNode> = {
 const SHORT: Record<string, string> = { 'plain-off': 'Plain', 'plain-on': 'Wood', settings: 'Settings' };
 const Icon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" className="cl-icon" aria-hidden="true">{ICON[id] ?? ICON.settings}</svg>;
 
+/** One piece of the set as a small picture. */
+function Piece({ type, color }: { type: PieceSymbol; color: Color }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    const c = ref.current!, g = c.getContext('2d')!, size = (c.width = c.height = Math.max(1, Math.round(c.clientWidth * (devicePixelRatio || 1))));
+    g.scale(size / 100, size / 100);
+    drawPiece(g, type, color);
+  }, [type, color]);
+  return <canvas ref={ref} className="cl-piece" aria-hidden="true" />;
+}
+
 function Player({ side }: { side: HudSide }) {
   const taken = [...side.taken].sort((a, b) => 'qrbnp'.indexOf(a.type) - 'qrbnp'.indexOf(b.type));
   const kinds = [...new Set(taken.map((t) => t.type))];
@@ -32,7 +42,7 @@ function Player({ side }: { side: HudSide }) {
         <p className="cl-name"><span>{side.name}</span>{side.check && <b>Check</b>}</p>
         {side.status ? <p className="cl-status">{side.status}</p> : taken.length > 0 && (
           <p className="cl-taken" role="img" aria-label={`Has taken ${said}`}>
-            {kinds.map((t) => <span key={t}>{taken.filter((o) => o.type === t).map((o) => <PieceIcon key={o.id} type={t} color={o.id[0] as 'w' | 'b'} />)}</span>)}
+            {kinds.map((t) => <span key={t}>{taken.filter((o) => o.type === t).map((o) => <Piece key={o.id} type={t} color={o.id[0] as 'w' | 'b'} />)}</span>)}
           </p>
         )}
       </div>
@@ -90,7 +100,6 @@ export function Hud({ top, bottom, actions, tools, gestures, notice, moves, view
 }
 
 const CHOICE: PromotionPiece[] = ['q', 'r', 'b', 'n'];
-const COLUMN: PieceSymbol[] = ['k', 'q', 'b', 'r', 'p', 'n'];
 export function Promotion({ color, onChoose, onCancel }: PromotionProps) {
   const box = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -113,7 +122,7 @@ export function Promotion({ color, onChoose, onCancel }: PromotionProps) {
         <div className="cl-four">
           {CHOICE.map((t) => (
             <button key={t} type="button" onClick={() => onChoose(t)}>
-              <i style={{ backgroundImage: `url(${sheet})`, backgroundPosition: `${COLUMN.indexOf(t) * 20}% ${color === 'w' ? 0 : 100}%` }} aria-hidden="true" />{WORD[t][0]!.toUpperCase() + WORD[t].slice(1)}
+              <i><Piece type={t} color={color} /></i>{WORD[t][0]!.toUpperCase() + WORD[t].slice(1)}
             </button>
           ))}
         </div>
