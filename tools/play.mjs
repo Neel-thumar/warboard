@@ -42,7 +42,7 @@ try {
     await page.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u, p); if (String(p).includes('vite')) this.close(); } }; });
     page.setDefaultTimeout(9000);
     page.on('pageerror', (e) => errors.push(`page error: ${e.message}`));
-    page.on('console', (m) => (m.type() === 'error' || /cannot be shown/.test(m.text())) && errors.push(m.text().slice(0, 200)));
+    page.on('console', (m) => !m.text().startsWith('[vite]') && (m.type() === 'error' || /cannot be shown/.test(m.text())) && errors.push(m.text().slice(0, 200)));
     page.on('dialog', (d) => d.accept());
     const started = Date.now();
     try {
