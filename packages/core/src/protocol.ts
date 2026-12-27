@@ -3,11 +3,18 @@ import type { Color } from 'chess.js';
 import type { TimeControl } from './clock';
 import type { Move } from './game';
 import type { Match } from './match';
-import { ARMY_IDS, BANNERS, SIGIL_IDS, type ArmyId, type BannerId, type SigilId } from './themes';
 
-export type Player = { name: string; army: ArmyId; banner: BannerId; sigil: SigilId };
+/** The productions a game can be played in. The web app has one folder per id. */
+export const WORLD_IDS = ['breakfast', 'paper', 'ink'] as const;
+export type WorldId = (typeof WORLD_IDS)[number];
 
-export type CreateRoom = { timeControl: TimeControl | null; color: Color | 'random' };
+/** Silent signs between two players far apart. Each world draws or words them in its own way. */
+export const GESTURES = ['greet', 'salute', 'laugh', 'gasp'] as const;
+export type Gesture = (typeof GESTURES)[number];
+
+export type Player = { name: string };
+
+export type CreateRoom = { timeControl: TimeControl | null; color: Color | 'random'; world: WorldId };
 
 export type ClientMessage =
   /** Always first. The token is this device's secret; it gets the same seat back after a reconnect. */
@@ -16,11 +23,14 @@ export type ClientMessage =
   | { type: 'resign' }
   | { type: 'offerDraw' }
   | { type: 'answerDraw'; accept: boolean }
-  | { type: 'rematch' };
+  | { type: 'rematch' }
+  /** Passed on to the other player, never stored. */
+  | { type: 'gesture'; gesture: Gesture };
 
 export type Snapshot = {
   /** Goes up with each rematch. */
   round: number;
+  world: WorldId;
   match: Match;
   players: Partial<Record<Color, Player>>;
   connected: Record<Color, boolean>;
@@ -31,6 +41,7 @@ export type Snapshot = {
 
 export type ServerMessage =
   | { type: 'state'; you: Color; snapshot: Snapshot }
+  | { type: 'gesture'; gesture: Gesture }
   | { type: 'error'; code: 'full' | 'gone' | 'replaced' | 'bad-request' };
 
 /** Keep-alive text answered by the server without waking the room. */
@@ -43,15 +54,12 @@ const oneOf = <T,>(value: unknown, options: readonly T[], fallback: T): T =>
   options.includes(value as T) ? (value as T) : fallback;
 
 /** Anything from the network or storage is untrusted. */
-export function cleanPlayer(value: unknown, fallback: Player): Player {
-  const v = (value ?? {}) as Partial<Record<keyof Player, unknown>>;
-  return {
-    name: typeof v.name === 'string' ? v.name.replace(/\p{C}/gu, '').slice(0, 20) : fallback.name,
-    army: oneOf(v.army, ARMY_IDS, fallback.army),
-    banner: oneOf(v.banner, Object.keys(BANNERS) as BannerId[], fallback.banner),
-    sigil: oneOf(v.sigil, SIGIL_IDS, fallback.sigil),
-  };
+export function cleanPlayer(value: unknown, fallback: Player = { name: '' }): Player {
+  const name = (value as Partial<Player> | null)?.name;
+  return { name: typeof name === 'string' ? name.replace(/\p{C}/gu, '').slice(0, 20) : fallback.name };
 }
+export const cleanWorld = (value: unknown, fallback: WorldId = 'breakfast'): WorldId => oneOf(value, WORLD_IDS, fallback);
+export const cleanGesture = (value: unknown): Gesture | null => oneOf(value, [...GESTURES, null], null);
 
 export function cleanTimeControl(value: unknown): TimeControl | null {
   const v = value as Partial<TimeControl> | null;

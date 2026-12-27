@@ -1,0 +1,456 @@
+/** The game screen: one world on the stage, its interface on top, and the rules of who may do what. */
+import {
+  answerDraw, getPosition, keyMoments, legalTargets, needsPromotion, offerDraw, playMove, resign, setPaused, takeBack,
+  type ClientMessage, type Color, type Gesture, type Match, type Move, type PieceState, type PieceSymbol, type Square,
+} from '@chess/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { Net } from '../online/useRoom';
+import { InviteSheet } from '../online/InviteSheet';
+import { Board } from '../stage/Board';
+import { Stage, type StageHandle } from '../stage/Stage';
+import type { Settings } from '../state/storage';
+import { formatTime, resultFact } from '../ui/format';
+import { Sheet } from '../ui/Sheet';
+import type { HudAction, HudSide, Marks, Pace, WorldModule } from '../worlds/types';
+import { useBot } from './bot';
+import { Ending } from './Ending';
+import { Film } from './Film';
+import { useMatch, type Session } from './session';
+import { PosterSheet, SettingsSheet, StorySheet } from './sheets';
+import { useInsets } from './useInsets';
+
+const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
+const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const WORDS: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const SIDE: Record<Color, string> = { w: 'White', b: 'Black' };
+export const GESTURE_WORDS: Record<Gesture, string> = { greet: 'Greet', salute: 'Well played', laugh: 'Laugh', gasp: 'Gasp' };
+/** Moves that follow each other faster than this are shown briefly. */
+const FAST_MS = 1300;
+
+type Props = {
+  session: Session;
+  mod: WorldModule;
+  settings: Settings;
+  net?: Net | undefined;
+  onSettings(patch: Partial<Settings>): void;
+  onMatch(change: (m: Match) => Match): void;
+  onFlip(flipped: boolean): void;
+  onFound(secret: string): void;
+  /** Another game with the same people, colours swapped. */
+  onAgain(): void;
+  onLeave(): void;
+  /** Story mode: the button after a finished chapter. */
+  next?: { label: string; run(): void } | undefined;
+  /** Story mode: words before and after the chapter. */
+  prologue?: string | undefined;
+};
+
+export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip, onFound, onAgain, onLeave, next, prologue }: Props) {
+  const { match, mode, flipped, names } = session;
+  const { beats, pieces, time } = useMatch(match, !!net, onMatch);
+  const total = beats.length;
+  const position = useMemo(() => getPosition(match.game), [match.game]);
+  const turn = position.turn;
+  const playing = !match.result;
+  const you: Color | null = net ? net.you : mode.kind === 'duo' ? null : mode.you;
+  const mover = you ?? turn;
+  const rival = net && net.state.players[other(net.you)];
+  const canAct = !net || (net.live && !!rival);
+  const paused = playing && !!match.clock?.paused;
+
+  const stage = useRef<StageHandle>(null);
+  const shell = useRef<HTMLDivElement>(null);
+  const [reduced, setReduced] = useState(reducedQuery.matches);
+  useEffect(() => {
+    const change = () => setReduced(reducedQuery.matches);
+    reducedQuery.addEventListener('change', change);
+    return () => reducedQuery.removeEventListener('change', change);
+  }, []);
+  const motion = settings.motion ?? (reduced ? 'calm' : 'full');
+  const [plain, setPlain] = useState(false); // no WebGL
+  const tactical = settings.tactical || plain;
+
+  const [selected, setSelected] = useState<Square | null>(null);
+  const [focus, setFocus] = useState<Square | null>(null);
+  const [promotion, setPromotion] = useState<Pick<Move, 'from' | 'to'> | null>(null);
+  const [review, setReview] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | null>(net && !rival ? 'invite' : null);
+  const [ending, setEnding] = useState(!!match.result);
+  const [film, setFilm] = useState(false);
+  const [poster, setPoster] = useState<HTMLCanvasElement | null>(null);
+  const view = review ?? total;
+  const shown = beats[view - 1];
+
+  // ----- how long scenes may take -----
+  const lastMove = useRef(0);
+  const cut = useRef(0); // scenes the player ended early, in a row
+  const pace: Pace = motion === 'off' || tactical || document.hidden
+    ? 'instant'
+    : review !== null || match.clock?.running || cut.current >= 3
+      ? 'brisk'
+      : 'full';
+  const paceNow = useRef(pace);
+  if (paceNow.current !== pace) paceNow.current = pace;
+
+  // ----- narration -----
+  const [line, setLine] = useState(() => ({ text: total ? '' : (prologue ?? mod.opening()), key: 0 }));
+  const say = (text: string) => setLine((l) => ({ text, key: l.key + 1 }));
+  const told = useRef(total);
+  useEffect(() => {
+    if (total === told.current) return;
+    const grew = total > told.current;
+    told.current = total;
+    say(grew ? mod.narrate(beats) : '');
+  }, [total]);
+
+  // ----- moves -----
+  /** One path for both kinds of game: apply locally, or ask the server and show it at once. */
+  function dispatch(message: ClientMessage, change: (m: Match) => Match) {
+    if (!net) return onMatch(change);
+    if (!canAct) return;
+    net.send(message);
+    net.predict(change(match));
+  }
+  function commit(move: Move) {
+    const now = performance.now();
+    if (now - lastMove.current < FAST_MS) cut.current = Math.max(cut.current, 3);
+    lastMove.current = now;
+    dispatch({ type: 'move', move, ply: total }, (m) => playMove(m, move, Date.now()));
+    setSelected(null);
+    setPromotion(null);
+  }
+  function attempt(from: Square, to: Square) {
+    if (needsPromotion(match.game, from, to)) setPromotion({ from, to });
+    else commit({ from, to });
+  }
+  const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion && !film;
+  const targets = useMemo(() => (selected && playing ? legalTargets(match.game, selected) : []), [match.game, selected, playing]);
+
+  function press(square: Square): 'drag' | 'done' | 'none' {
+    // A touch on the board ends the scene and still counts.
+    if (stage.current?.skip()) cut.current++;
+    else cut.current = 0;
+    if (!interactive) return 'none';
+    const piece = position.pieces.find((p) => p.square === square);
+    if (selected && targets.includes(square)) {
+      attempt(selected, square);
+      return 'done';
+    }
+    if (piece?.color === turn) {
+      if (selected === square) {
+        setSelected(null);
+        return 'done';
+      }
+      setSelected(square);
+      return 'drag';
+    }
+    setSelected(null);
+    return 'none';
+  }
+  const drop = (from: Square, to: Square | null) => {
+    if (interactive && to && to !== from && legalTargets(match.game, from).includes(to)) attempt(from, to);
+  };
+
+  const marks: Marks = useMemo(() => {
+    const at = new Set(position.pieces.map((p) => p.square));
+    return {
+      selected,
+      targets: settings.hints
+        ? targets.map((square) => ({
+            square,
+            capture: at.has(square) || (square[0] !== selected![0] && position.pieces.some((p) => p.square === selected && p.type === 'p')),
+          }))
+        : [],
+      last: shown ? { from: shown.from, to: shown.to } : null,
+      check: shown?.check?.king ?? null,
+      focus,
+    };
+  }, [selected, targets, shown, focus, settings.hints, position]);
+
+  // ----- the computer opponent -----
+  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !film, onMove: commit, onMatch });
+
+  // ----- the end -----
+  const over = useRef(!!match.result);
+  useEffect(() => {
+    if (!match.result) {
+      over.current = false;
+      return;
+    }
+    if (over.current) return;
+    over.current = true;
+    setSelected(null);
+    setPromotion(null);
+    setReview(null);
+    setSheet(null);
+    let gone = false;
+    void stage.current?.idle().then(() => setTimeout(() => !gone && setEnding(true), motion === 'off' ? 100 : 700));
+    return () => {
+      gone = true;
+      over.current = false;
+    };
+  }, [match.result]);
+
+  // Outside the board, a press or key ends only the long scenes: the arrival and the ending.
+  const longScene = useRef(false);
+  longScene.current = (total === 0 || !!match.result) && !film;
+  useEffect(() => {
+    const skip = (e: Event) => {
+      if (e instanceof KeyboardEvent && ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
+      if (longScene.current && !(e.target as Element).closest?.('.stage, .board')) stage.current?.skip();
+    };
+    addEventListener('pointerdown', skip, true);
+    addEventListener('keydown', skip, true);
+    return () => {
+      removeEventListener('pointerdown', skip, true);
+      removeEventListener('keydown', skip, true);
+    };
+  }, []);
+
+  // ----- turning the table -----
+  const canFlip = mode.kind === 'duo' && !net;
+  useEffect(() => {
+    if (!settings.autoFlip || !canFlip || !playing || flipped === (turn === 'b')) return;
+    let gone = false;
+    void stage.current?.idle().then(() => setTimeout(() => !gone && onFlip(turn === 'b'), 250));
+    return () => { gone = true; };
+  }, [turn, settings.autoFlip, playing]);
+
+  // ----- arrow keys walk through the game -----
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (e.key === 'Escape') setSelected(null);
+      if (!step || film || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest('.board, input, dialog')) return;
+      setSelected(null);
+      setReview((r) => {
+        const to = Math.max(0, Math.min(total, (r ?? total) + step));
+        return to === total ? null : to;
+      });
+    };
+    addEventListener('keydown', onKey);
+    return () => removeEventListener('keydown', onKey);
+  }, [total, film]);
+
+  // ----- gestures -----
+  const sent = useRef(0);
+  const [resting, setResting] = useState(false);
+  function gesture(id: Gesture) {
+    if (Date.now() - sent.current < 2500) return;
+    sent.current = Date.now();
+    setResting(true);
+    setTimeout(() => setResting(false), 2500);
+    stage.current?.gesture(mover, id);
+    net?.send({ type: 'gesture', gesture: id });
+    bot?.greeted(id);
+  }
+  useEffect(() => net?.onGesture((id) => {
+    stage.current?.gesture(other(net.you), id);
+    setStatus({ text: GESTURE_WORDS[id], until: Date.now() + 4000 });
+  }), [!!net]);
+  const [status, setStatus] = useState<{ text: string; until: number } | null>(null);
+  useEffect(() => {
+    if (!status) return;
+    const t = setTimeout(() => setStatus(null), Math.max(0, status.until - Date.now()));
+    return () => clearTimeout(t);
+  }, [status]);
+
+  // ----- the interface -----
+  const insets = useInsets(shell, !!match.result || film, `${mod.id}${plain}`);
+  const bottom: Color = flipped ? 'b' : 'w';
+  const side = (color: Color): HudSide => {
+    const isRival = you !== null && color !== you;
+    return {
+      color,
+      name: names[color] || mod.sides[color],
+      time: time(color),
+      active: playing && turn === color,
+      check: shown?.check !== undefined && shown.color !== color,
+      taken: beats.slice(0, view).flatMap((b) => (b.capture && b.color === color ? [{ id: b.capture.id, type: b.victim!.type }] : [])),
+      ...(isRival && bot && { status: bot.status, face: bot.face }),
+      ...(isRival && status && { status: status.text }),
+    };
+  };
+  const [drawTold, setDrawTold] = useState(false);
+  const actions: HudAction[] = [];
+  const add = (id: string, label: string, run: () => void, extra: Partial<HudAction> = {}) => actions.push({ id, label, run, ...extra });
+  if (review !== null) add('return', 'Return to now', () => setReview(null), { primary: true });
+  if (playing) {
+    if (bot?.canTakeBack) add('back', 'Take back', () => { setSelected(null); bot.takeBack(); });
+    add('draw', bot && drawTold ? 'Draw offered' : 'Offer a draw', () => {
+      if (bot) {
+        setDrawTold(true);
+        setTimeout(() => setDrawTold(false), 4000);
+        bot.offerDraw();
+      } else dispatch({ type: 'offerDraw' }, (m) => offerDraw(m, mover));
+    }, { disabled: !canAct || total < 2 || !!match.drawOffer || match.offeredAt[mover] === total || review !== null || drawTold });
+    add('resign', 'Resign', () => dispatch({ type: 'resign' }, (m) => resign(m, mover, Date.now())), { hold: true, disabled: total === 0 || !canAct });
+    if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
+  } else add('ending', 'The end', () => setEnding(true), { primary: true });
+  if (canFlip) add('flip', 'Turn the table', () => onFlip(!flipped));
+  add('leave', 'Leave', () => (playing && total > 1 ? setSheet('leave') : onLeave()));
+
+  const tools: HudAction[] = [
+    { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
+    ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
+    { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
+  ];
+
+  const notice = !net ? null : !net.live ? 'Reconnecting…' : !rival ? (
+    <>Waiting for the other player <button type="button" className="action" onClick={() => setSheet('invite')}>Invite link</button></>
+  ) : !net.state.connected[other(net.you)] ? 'The other player is away' : null;
+
+  const result = match.result;
+  const fullNames = { w: names.w || mod.sides.w, b: names.b || mod.sides.b };
+  const epilogue = useMemo(() => (result ? mod.epilogue(result, beats) : null), [result, beats, mod]);
+  const fact = result ? resultFact(result, fullNames) : '';
+  const again = net?.state.rematch[net.you] ? 'Waiting…' : net?.state.rematch[other(net.you)] ? 'Accept another game' : next ? next.label : 'Again';
+  const endActions: HudAction[] = [];
+  if (result) {
+    if (total > 3 && !plain && motion !== 'off' && keyMoments(beats).length > 2) {
+      endActions.push({ id: 'film', label: 'Watch the film of this game', run: () => { setEnding(false); setFilm(true); } });
+    }
+    if (!plain) endActions.push({ id: 'keep', label: 'Keep the picture', run: () => void stage.current?.poster().then((p) => p && setPoster(p)) });
+    endActions.push({
+      id: 'again', label: again, primary: true, disabled: !!net?.state.rematch[net.you],
+      run: () => (net ? net.send({ type: 'rematch' }) : next ? next.run() : onAgain()),
+    });
+    endActions.push({ id: 'leave', label: 'Back to the table', run: onLeave });
+  }
+
+  const label = (square: Square, piece: PieceState | undefined) => {
+    const state = [
+      selected === square && 'selected',
+      marks.targets.some((t) => t.square === square) && 'can move here',
+      marks.check === square && 'in check',
+    ].filter(Boolean).join(', ');
+    return `${square}${piece ? `, ${SIDE[piece.color]} ${WORDS[piece.type]}` : ', empty'}${state ? `, ${state}` : ''}`;
+  };
+  const latest = beats.at(-1);
+  const said = latest
+    ? `${SIDE[latest.color]} ${WORDS[latest.piece]} ${latest.from} to ${latest.to}` +
+      (latest.capture ? `, takes ${WORDS[latest.victim!.type]}` : '') +
+      (latest.promotion ? `, becomes a ${WORDS[latest.promotion]}` : '') + (latest.check && !result ? ', check' : '')
+    : 'The game begins';
+  const running = match.clock?.running;
+
+  return (
+    <div
+      ref={shell}
+      className={`game ${tactical ? 'is-tactical' : ''} ${film ? 'is-film' : ''} ${ending && result ? 'is-ended' : ''}`}
+      data-motion={motion === 'full' ? undefined : 'calm'}
+    >
+      <Stage
+        ref={stage}
+        mod={mod}
+        gameKey={session.key}
+        beats={beats}
+        pieces={pieces}
+        view={view}
+        result={result}
+        marks={marks}
+        pace={pace}
+        motion={motion === 'full' ? 'full' : 'calm'}
+        flipped={flipped}
+        insets={insets}
+        arrive={session.fresh}
+        onPress={press}
+        onDrop={drop}
+        onHover={() => {}}
+        onSay={say}
+        onFound={onFound}
+        onFail={() => setPlain(true)}
+      />
+      {!film && (
+        <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
+          <Board
+            pieces={pieces[view]!}
+            marks={marks}
+            flipped={flipped}
+            visible={tactical}
+            coords={settings.coords}
+            label={label}
+            onPress={press}
+            onDrop={drop}
+            onFocus={setFocus}
+          />
+        </div>
+      )}
+      {!film && (
+        <mod.Hud
+          top={side(other(bottom))}
+          bottom={side(bottom)}
+          line={line}
+          actions={actions}
+          tools={tools}
+          onHistory={() => setSheet('story')}
+          {...((net ? rival : bot) && playing && {
+            gestures: (Object.keys(GESTURE_WORDS) as Gesture[]).map((id) => ({ id, label: GESTURE_WORDS[id], run: () => !resting && gesture(id) })),
+          })}
+          {...(notice && { notice })}
+        />
+      )}
+      <p className="sr-only" role="status">
+        {said}. {result ? fact : `${SIDE[turn]} to move`}{running ? `, ${formatTime(time(running)!)} left` : ''}
+      </p>
+
+      {promotion && (
+        <mod.Promotion
+          color={turn}
+          onChoose={(piece) => commit({ ...promotion, promotion: piece })}
+          onCancel={() => { setPromotion(null); setSelected(null); }}
+        />
+      )}
+      {paused && !sheet && (
+        <Sheet title="Paused" onClose={() => onMatch((m) => setPaused(m, false, Date.now()))}>
+          <div className="actions">
+            <button type="button" className="action" onClick={onLeave}>Leave</button>
+            <button type="button" className="action primary" data-autofocus onClick={() => onMatch((m) => setPaused(m, false, Date.now()))}>Go on</button>
+          </div>
+        </Sheet>
+      )}
+      {match.drawOffer && playing && match.drawOffer !== you && (
+        <Sheet
+          title={`${fullNames[other(match.drawOffer)]}, will you agree to a draw?`}
+          onClose={() => dispatch({ type: 'answerDraw', accept: false }, (m) => answerDraw(m, false, Date.now()))}
+        >
+          <div className="actions">
+            <button type="button" className="action" onClick={() => dispatch({ type: 'answerDraw', accept: false }, (m) => answerDraw(m, false, Date.now()))}>Play on</button>
+            <button type="button" className="action primary" onClick={() => dispatch({ type: 'answerDraw', accept: true }, (m) => answerDraw(m, true, Date.now()))}>Agree</button>
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'leave' && (
+        <Sheet title="Leave the table?" onClose={() => setSheet(null)}>
+          <p>{net ? 'The other player will be left waiting. You can come back with the same link.' : 'The game stays where it is. You can come back to it.'}</p>
+          <div className="actions">
+            <button type="button" className="action" onClick={() => setSheet(null)}>Stay</button>
+            <button type="button" className="action primary" data-autofocus onClick={onLeave}>Leave</button>
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'invite' && net && !rival && <InviteSheet code={net.code} onClose={() => setSheet(null)} />}
+      {sheet === 'settings' && <SettingsSheet settings={settings} reduced={reduced} onChange={onSettings} onClose={() => setSheet(null)} />}
+      {sheet === 'story' && (
+        <StorySheet
+          mod={mod}
+          beats={beats}
+          view={view}
+          onClose={() => setSheet(null)}
+          onView={(ply) => { setSelected(null); setReview(ply === total ? null : ply); setSheet(null); setEnding(false); }}
+        />
+      )}
+      {ending && result && epilogue && !film && review === null && (
+        <Ending title={epilogue.title} text={epilogue.text} fact={fact} actions={endActions} onClose={() => setEnding(false)} />
+      )}
+      {film && result && <Film stage={stage} mod={mod} beats={beats} result={result} onDone={() => { setFilm(false); setEnding(true); }} />}
+      {poster && epilogue && (
+        <PosterSheet
+          picture={poster}
+          text={{ title: epilogue.title, names: `${fullNames.w} and ${fullNames.b}`, fact, moves: Math.ceil(total / 2) }}
+          onClose={() => setPoster(null)}
+        />
+      )}
+    </div>
+  );
+}

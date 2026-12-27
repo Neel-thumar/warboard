@@ -141,7 +141,7 @@ export function tellStory({ events, pieces }: Timeline): Beat[] {
 
 /** Lines the piece up with the position before the beat, e.g. for the replay. */
 export const careerAt = (beats: readonly Beat[], id: string): Career | undefined =>
-  beats.findLast((b) => b.hero.id === id)?.hero;
+  [...beats].reverse().find((b) => b.hero.id === id)?.hero;
 
 export type Moment = { ply: number; why: Fact | 'opening' | 'castle' | 'promotion' | 'check' | 'capture' | 'offering' | 'journey' | 'ending'; weight: number };
 

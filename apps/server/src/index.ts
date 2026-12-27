@@ -1,4 +1,4 @@
-import { ROOM_CODE, cleanTimeControl, newRoom, type CreateRoom } from '@chess/core';
+import { ROOM_CODE, cleanTimeControl, cleanWorld, newRoom, type CreateRoom } from '@chess/core';
 import { Room, type Env } from './room';
 
 export { Room };
@@ -21,7 +21,7 @@ export default {
       if (!body) return json({ error: 'bad request' }, 400);
       const code = roomCode();
       const color = body.color === 'w' || body.color === 'b' ? body.color : 'random';
-      await env.ROOMS.getByName(code).create(newRoom({ timeControl: cleanTimeControl(body.timeControl), color }));
+      await env.ROOMS.getByName(code).create(newRoom({ timeControl: cleanTimeControl(body.timeControl), color, world: cleanWorld(body.world) }));
       return json({ code });
     }
 

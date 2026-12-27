@@ -105,3 +105,10 @@ export function setPaused(match: Match, paused: boolean, now: number): Match {
   if (match.result || !match.clock || match.clock.paused === paused) return match;
   return { ...match, clock: paused ? pauseClock(match.clock, now) : resumeClock(match.clock, now) };
 }
+
+/** Undoes moves, for games without a clock against the computer. Returns the same object if not possible. */
+export function takeBack(match: Match, plies: number): Match {
+  const { moves } = match.game;
+  if (match.clock || match.result || plies < 1 || moves.length < plies) return match;
+  return { ...match, game: { ...match.game, moves: moves.slice(0, -plies) }, drawOffer: null, offeredAt: {} };
+}

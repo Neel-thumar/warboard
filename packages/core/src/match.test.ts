@@ -2,8 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { timeLeft } from './clock';
 import { getTimeline } from './events';
 import { makeMove, newGame, type GameState, type Move, type Piece } from './game';
-import { canMate, checkFlag, newMatch, offerDraw, playMove, resign } from './match';
-import { BATTLEFIELDS, SIDE_METAL } from './themes';
+import { canMate, checkFlag, newMatch, offerDraw, playMove, resign, takeBack } from './match';
 
 const uci = (s: string) => ({ from: s.slice(0, 2), to: s.slice(2, 4), ...(s[4] && { promotion: s[4] }) }) as Move;
 const play = (moves: string): GameState =>
@@ -68,20 +67,14 @@ describe('match', () => {
   });
 });
 
-describe('themes', () => {
-  const lum = (hex: string) => {
-    const [r, g, b] = [1, 3, 5].map((i) => {
-      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
-  };
-  const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
-
-  it('keeps both sides visible on every square', () => {
-    for (const field of Object.values(BATTLEFIELDS))
-      for (const square of [field.light, field.dark])
-        for (const side of Object.values(SIDE_METAL))
-          expect(Math.max(contrast(side.body, square), contrast(side.outline, square))).toBeGreaterThanOrEqual(3);
+describe('takeBack', () => {
+  it('undoes moves only without a clock and before the end', () => {
+    const m = { ...newMatch(), game: play('e2e4 e7e5 g1f3') };
+    expect(takeBack(m, 2).game.moves).toHaveLength(1);
+    expect(takeBack(m, 9)).toBe(m);
+    const timed = playMove(newMatch({ minutes: 1, increment: 0 }), uci('e2e4'), 0);
+    expect(takeBack(timed, 1)).toBe(timed);
+    const over = resign(m, 'w', 0);
+    expect(takeBack(over, 1)).toBe(over);
   });
 });

@@ -1,5 +1,5 @@
 import {
-  PING, PONG, type ClientMessage, type Color, type Match, type Player, type ServerMessage, type Snapshot,
+  PING, PONG, type ClientMessage, type Color, type Gesture, type Match, type Player, type ServerMessage, type Snapshot,
 } from '@chess/core';
 import { useEffect, useRef, useState } from 'react';
 import { token } from './api';
@@ -14,6 +14,8 @@ export type Net = {
   send: (message: ClientMessage) => void;
   /** Show our own action at once; the server's next state replaces it. */
   predict: (match: Match) => void;
+  /** Silent signs from the other player. Returns a function that stops listening. */
+  onGesture: (listen: (gesture: Gesture) => void) => () => void;
 };
 
 const PING_MS = 20_000;
@@ -35,6 +37,7 @@ export function useRoom(code: string, player: Player) {
   const [live, setLive] = useState(false);
   const [error, setError] = useState<RoomError | null>(null);
   const socket = useRef<WebSocket | null>(null);
+  const listeners = useRef(new Set<(gesture: Gesture) => void>());
 
   useEffect(() => {
     let stopped = false;
@@ -63,6 +66,7 @@ export function useRoom(code: string, player: Player) {
           stopped = true;
           return setError(message.code);
         }
+        if (message.type === 'gesture') return listeners.current.forEach((f) => f(message.gesture));
         attempt = 0;
         setLive(true);
         setData((old) => ({
@@ -94,6 +98,10 @@ export function useRoom(code: string, player: Player) {
     live,
     send: (message) => {
       if (socket.current?.readyState === WebSocket.OPEN) socket.current.send(JSON.stringify(message));
+    },
+    onGesture: (listen) => {
+      listeners.current.add(listen);
+      return () => void listeners.current.delete(listen);
     },
     predict: (match) => setData((old) => old && { ...old, state: { ...old.state, match } }),
   };

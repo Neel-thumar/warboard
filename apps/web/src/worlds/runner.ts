@@ -14,7 +14,7 @@ export class Runner {
   /** Smoothed milliseconds between animated frames. */
   pace = 16;
 
-  constructor(private readonly world: World, private readonly onSlow: () => void) {
+  constructor(private readonly world: Pick<World, 'frame'>, private readonly onSlow: () => void) {
     document.addEventListener('visibilitychange', this.visibility);
     this.wake();
   }

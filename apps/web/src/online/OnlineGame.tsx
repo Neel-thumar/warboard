@@ -1,72 +1,93 @@
-import { BANNERS, type Player } from '@chess/core';
-import { useState } from 'react';
-import { App } from '../App';
-import { ArmyDefs, Backdrop } from '../art';
-import { PlayerPicker } from '../panels/PlayerPicker';
-import { load, save } from '../state/storage';
+import { cleanPlayer, cleanWorld } from '@chess/core';
+import { useEffect, useState } from 'react';
+import { Game } from '../play/Game';
+import type { Session } from '../play/session';
+import type { SavedState } from '../state/useSaved';
+import { useWorld } from '../worlds/useWorld';
 import { hasJoined, leaveRoom, rememberRoom } from './api';
-import { useRoom, type RoomError } from './useRoom';
+import { useRoom, type Net, type RoomError } from './useRoom';
 
 const ERRORS: Record<RoomError, string> = {
-  full: 'This game already has two players.',
-  gone: 'This game no longer exists. Unused games are deleted after a day.',
+  full: 'Two players already sit at this table.',
+  gone: 'This table is no longer there. Unused ones are cleared after a day.',
   replaced: 'This game was opened in another tab.',
   'bad-request': 'The server did not understand this page. Try reloading.',
 };
 
-export function OnlineGame({ code }: { code: string }) {
-  const [saved] = useState(load);
-  const [player, setPlayer] = useState<Player>(saved.settings.players.w);
+export function OnlineGame({ code, state }: { code: string; state: SavedState }) {
+  const [name, setName] = useState(state.saved.wish.names.w);
   const [joined, setJoined] = useState(() => hasJoined(code));
-
-  function join() {
-    save({ ...saved, settings: { ...saved.settings, players: { ...saved.settings.players, w: player } } });
-    rememberRoom(code);
-    setJoined(true);
-  }
-
-  if (joined) return <Connected code={code} player={player} />;
+  if (joined) return <Connected code={code} name={name} state={state} />;
   return (
-    <Lobby title="You are invited to battle" colors={{ w: BANNERS[player.banner], b: BANNERS[player.banner] }}>
-      <PlayerPicker color="w" label="You" player={player} onChange={(patch) => setPlayer({ ...player, ...patch })} />
-      <div className="actions">
-        <button type="button" onClick={leaveRoom}>Not now</button>
-        <button type="button" className="primary" onClick={join}>Join battle</button>
-      </div>
-    </Lobby>
+    <main className="lobby">
+      <h1>Someone is waiting for you</h1>
+      <p>A friend has set up a board and kept a chair free.</p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          state.update({ wish: { ...state.saved.wish, names: { ...state.saved.wish.names, w: cleanPlayer({ name }).name } } });
+          rememberRoom(code);
+          setJoined(true);
+        }}
+      >
+        <label>Your name <input value={name} maxLength={20} placeholder="if you like" autoComplete="nickname" onChange={(e) => setName(e.target.value)} /></label>
+        <div className="actions">
+          <button type="button" className="action" onClick={leaveRoom}>Not now</button>
+          <button type="submit" className="action primary">Sit down</button>
+        </div>
+      </form>
+    </main>
   );
 }
 
-function Connected({ code, player }: { code: string; player: Player }) {
-  const { net, error } = useRoom(code, player);
-  const colors = { w: BANNERS[player.banner], b: BANNERS[player.banner] };
-
+function Connected({ code, name, state }: { code: string; name: string; state: SavedState }) {
+  const { net, error } = useRoom(code, { name });
   if (error || !net) {
     return (
-      <Lobby title={error ? 'Cannot join' : 'Connecting…'} colors={colors}>
-        <p role="status">{error ? ERRORS[error] : 'Reaching the battlefield.'}</p>
+      <main className="lobby">
+        <h1>{error ? 'You cannot sit here' : 'Finding the table…'}</h1>
+        {error && <p role="status">{ERRORS[error]}</p>}
         <div className="actions">
-          {error === 'replaced' && (
-            <button type="button" onClick={() => location.reload()}>Play here</button>
-          )}
-          <button type="button" className="primary" onClick={leaveRoom}>Back</button>
+          {error === 'replaced' && <button type="button" className="action" onClick={() => location.reload()}>Play here</button>}
+          <button type="button" className="action primary" onClick={leaveRoom}>Back</button>
         </div>
-      </Lobby>
+      </main>
     );
   }
-  // A new round (rematch) starts the screen afresh.
-  return <App key={`${net.state.round}${net.you}`} net={net} />;
+  // A new round starts the screen afresh.
+  return <Table key={`${net.state.round}${net.you}`} net={net} state={state} />;
 }
 
-function Lobby({ title, colors, children }: { title: string; colors: { w: string; b: string }; children: React.ReactNode }) {
+function Table({ net, state }: { net: Net; state: SavedState }) {
+  const mod = useWorld(cleanWorld(net.state.world));
+  const [flipped, setFlipped] = useState(net.you === 'b');
+  const [fresh] = useState(net.state.match.game.moves.length === 0);
+  useEffect(() => {
+    if (mod.module) document.documentElement.classList.add(mod.module.skin);
+    return () => { if (mod.module) document.documentElement.classList.remove(mod.module.skin); };
+  }, [mod.module]);
+  if (!mod.module) return <main className="lobby"><h1>{mod.failed ? 'This world could not be fetched' : 'Setting the table…'}</h1>{mod.failed && <button type="button" className="action primary" onClick={mod.retry}>Try again</button>}</main>;
+  const session: Session = {
+    key: `${net.code}${net.state.round}`,
+    match: net.state.match,
+    world: net.state.world,
+    mode: { kind: 'duo' },
+    flipped,
+    names: { w: net.state.players.w?.name.trim() ?? '', b: net.state.players.b?.name.trim() ?? '' },
+    fresh,
+  };
   return (
-    <>
-      <ArmyDefs colors={colors} />
-      <Backdrop theme="dawn" stage={0} />
-      <div className="lobby">
-        <h2>{title}</h2>
-        {children}
-      </div>
-    </>
+    <Game
+      session={session}
+      mod={mod.module}
+      net={net}
+      settings={state.saved.settings}
+      onSettings={state.settings}
+      onMatch={() => {}}
+      onFlip={setFlipped}
+      onFound={state.found}
+      onAgain={() => {}}
+      onLeave={leaveRoom}
+    />
   );
 }

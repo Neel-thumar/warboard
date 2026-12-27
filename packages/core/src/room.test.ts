@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Move } from './game';
-import { cleanPlayer, cleanTimeControl, type ClientMessage, type Player } from './protocol';
+import { cleanGesture, cleanPlayer, cleanTimeControl, cleanWorld, type ClientMessage, type Player } from './protocol';
 import { act, flagAt, join, newRoom, restoreRoom, tick, type Room } from './room';
 
-const player: Player = { name: 'A', army: 'crown', banner: 'crimson', sigil: 'sun' };
+const player: Player = { name: 'A' };
 const move = (uci: string, ply: number): ClientMessage => ({
   type: 'move',
   ply,
@@ -11,7 +11,7 @@ const move = (uci: string, ply: number): ClientMessage => ({
 });
 
 function seated(timed = false): Room {
-  let room = newRoom({ timeControl: timed ? { minutes: 1, increment: 0 } : null, color: 'w' });
+  let room = newRoom({ timeControl: timed ? { minutes: 1, increment: 0 } : null, color: 'w', world: 'ink' });
   room = join(room, 'host', player)!.room;
   return join(room, 'guest', player)!.room;
 }
@@ -21,11 +21,10 @@ describe('room', () => {
     const room = seated();
     expect(join(room, 'guest', player)!.color).toBe('b');
     expect(join(room, 'stranger', player)).toBeNull();
-    expect(room.seats.b!.player.banner).not.toBe(room.seats.w!.player.banner);
   });
 
   it('does not allow moves before the opponent arrives', () => {
-    const alone = join(newRoom({ timeControl: null, color: 'w' }), 'host', player)!.room;
+    const alone = join(newRoom({ timeControl: null, color: 'w', world: 'ink' }), 'host', player)!.room;
     expect(act(alone, 'w', move('e2e4', 0), 0)).toBe(alone);
   });
 
@@ -50,7 +49,7 @@ describe('room', () => {
     const one = act(over, 'w', { type: 'rematch' }, 0);
     expect(one.round).toBe(0);
     const again = act(one, 'b', { type: 'rematch' }, 0);
-    expect(again).toMatchObject({ round: 1, rematch: { w: false, b: false } });
+    expect(again).toMatchObject({ round: 1, world: 'ink', rematch: { w: false, b: false } });
     expect(again.seats.w!.token).toBe('guest');
     expect(again.match.result).toBeNull();
   });
@@ -64,7 +63,9 @@ describe('room', () => {
   });
 
   it('cleans untrusted input', () => {
-    expect(cleanPlayer({ name: 'x'.repeat(50), army: 'nope' }, player)).toMatchObject({ army: 'crown', name: 'x'.repeat(20) });
+    expect(cleanPlayer({ name: 'x'.repeat(50) + '\n', extra: 1 })).toEqual({ name: 'x'.repeat(20) });
+    expect(cleanWorld('nope')).toBe('breakfast');
+    expect(cleanGesture('shout')).toBeNull();
     expect(cleanTimeControl({ minutes: 1e9, increment: 0 })).toBeNull();
   });
 });

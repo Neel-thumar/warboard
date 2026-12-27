@@ -1,48 +1,42 @@
 import {
-  BATTLEFIELDS, cleanPlayer, cleanTimeControl, restoreGame, newMatch, setPaused,
-  type BattlefieldId, type Color, type Match, type Player, type TimeControl,
+  cleanPlayer, cleanTimeControl, cleanWorld, newMatch, restoreGame, setPaused,
+  type Color, type Match, type TimeControl, type WorldId,
 } from '@chess/core';
-import type { Level } from '../contract';
 
-export type { Player };
+/** null = follow the device: calm when reduced motion is requested, otherwise full. */
+export type MotionSetting = 'full' | 'calm' | 'off' | null;
 export type Settings = {
-  /** null = follow the OS: Calm when reduced motion is requested, otherwise Epic. */
-  level: Level | null;
+  motion: MotionSetting;
   sound: boolean;
   volume: number;
-  battlefield: BattlefieldId | 'surprise';
-  autoFlip: boolean;
-  tabletop: boolean;
   hints: boolean;
-  scars: boolean;
   coords: boolean;
-  banners: boolean;
-  players: Record<Color, Player>;
+  /** Turn the table to whoever is to move (two players, one device). */
+  autoFlip: boolean;
+  /** The plain 2D board. */
+  tactical: boolean;
+};
+
+/** Who sits at the table. */
+export type Mode =
+  | { kind: 'duo' }
+  | { kind: 'solo'; opponent: string; you: Color }
+  | { kind: 'story'; chapter: string; opponent: string; you: Color };
+
+/** The last answers to "who plays?", so that a returning player only has to say "begin". */
+export type Wish = {
+  world: WorldId;
+  against: string;
+  you: Color | 'random';
+  names: Record<Color, string>;
   timeControl: TimeControl | null;
 };
 
-export const defaultSettings: Settings = {
-  level: null,
-  sound: true,
-  volume: 0.6,
-  battlefield: 'surprise',
-  autoFlip: false,
-  tabletop: false,
-  hints: true,
-  scars: true,
-  coords: true,
-  banners: true,
-  players: {
-    w: { name: '', army: 'crown', banner: 'crimson', sigil: 'sun' },
-    b: { name: '', army: 'iron', banner: 'azure', sigil: 'wolf' },
-  },
-  timeControl: null,
-};
+export type SavedGame = { match: Match; world: WorldId; mode: Mode; flipped: boolean };
+export type Saved = { settings: Settings; wish: Wish; game: SavedGame | null; found: string[]; chapters: string[] };
 
-export type Saved = { settings: Settings; match: Match | null; field: BattlefieldId; flipped: boolean };
-
-const KEY = 'warboard.v1';
-const SCORE_KEY = 'warboard.score';
+const KEY = 'warboard.v2';
+const OLD_KEY = 'warboard.v1';
 
 function readJson(key: string): any {
   try {
@@ -51,7 +45,6 @@ function readJson(key: string): any {
     return null;
   }
 }
-
 function writeJson(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
@@ -63,31 +56,25 @@ function writeJson(key: string, value: unknown) {
 const oneOf = <T,>(value: unknown, options: readonly T[], fallback: T): T =>
   options.includes(value as T) ? (value as T) : fallback;
 const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+const text = (value: unknown, fallback: string) => (typeof value === 'string' ? value.slice(0, 40) : fallback);
+const texts = (value: unknown) => (Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []);
+const side = (value: unknown): Color => (value === 'b' ? 'b' : 'w');
 
-function settings(value: any): Settings {
-  const d = defaultSettings;
-  return {
-    level: oneOf<Level | null>(value?.level, ['epic', 'calm', 'off'], null),
-    sound: bool(value?.sound, d.sound),
-    volume: Number.isFinite(value?.volume) ? Math.min(1, Math.max(0, value.volume)) : d.volume,
-    battlefield: oneOf(value?.battlefield, ['surprise', ...(Object.keys(BATTLEFIELDS) as BattlefieldId[])], d.battlefield),
-    autoFlip: bool(value?.autoFlip, d.autoFlip),
-    tabletop: bool(value?.tabletop, d.tabletop),
-    hints: bool(value?.hints, d.hints),
-    scars: bool(value?.scars, d.scars),
-    coords: bool(value?.coords, d.coords),
-    banners: bool(value?.banners, d.banners),
-    players: { w: cleanPlayer(value?.players?.w, d.players.w), b: cleanPlayer(value?.players?.b, d.players.b) },
-    timeControl: cleanTimeControl(value?.timeControl),
-  };
+function cleanMode(value: any): Mode {
+  if (value?.kind === 'solo') return { kind: 'solo', opponent: text(value.opponent, ''), you: side(value.you) };
+  if (value?.kind === 'story') {
+    return { kind: 'story', chapter: text(value.chapter, ''), opponent: text(value.opponent, ''), you: side(value.you) };
+  }
+  return { kind: 'duo' };
 }
 
 // The moves are replayed so that a damaged or edited save cannot produce an illegal position.
-function match(value: any): Match | null {
+function cleanMatch(value: any): Match | null {
   try {
-    const game = restoreGame(value.game.moves);
+    const start = typeof value.game.start === 'string' ? value.game.start : undefined;
+    const game = restoreGame(value.game.moves, start);
     if (!game) return null;
-    const fresh = newMatch(cleanTimeControl(value.timeControl));
+    const fresh = newMatch(cleanTimeControl(value.timeControl), start);
     return {
       ...fresh,
       game,
@@ -102,38 +89,38 @@ function match(value: any): Match | null {
 }
 
 export function load(): Saved {
-  const value = readJson(KEY);
+  const v = readJson(KEY);
+  const s = v?.settings;
+  const w = v?.wish;
+  // A game started before the worlds existed can still be finished.
+  const game = v ? v.game : readJson(OLD_KEY);
+  const match = game?.match && cleanMatch(game.match);
   return {
-    settings: settings(value?.settings),
-    match: match(value?.match),
-    field: oneOf(value?.field, Object.keys(BATTLEFIELDS) as BattlefieldId[], 'dawn'),
-    flipped: bool(value?.flipped, false),
+    settings: {
+      motion: oneOf<MotionSetting>(s?.motion, ['full', 'calm', 'off'], null),
+      sound: bool(s?.sound, true),
+      volume: Number.isFinite(s?.volume) ? Math.min(1, Math.max(0, s.volume)) : 0.7,
+      hints: bool(s?.hints, true),
+      coords: bool(s?.coords, false),
+      autoFlip: bool(s?.autoFlip, false),
+      tactical: bool(s?.tactical, false),
+    },
+    wish: {
+      world: cleanWorld(w?.world),
+      against: text(w?.against, ''),
+      you: oneOf<Color | 'random'>(w?.you, ['w', 'b', 'random'], 'w'),
+      names: { w: cleanPlayer({ name: w?.names?.w }).name, b: cleanPlayer({ name: w?.names?.b }).name },
+      timeControl: cleanTimeControl(w?.timeControl),
+    },
+    game: match ? { match, world: cleanWorld(game.world), mode: cleanMode(game.mode), flipped: bool(game.flipped, false) } : null,
+    found: texts(v?.found),
+    chapters: texts(v?.chapters),
   };
 }
 
 export function save(saved: Saved) {
+  const { game } = saved;
   // A running clock is stored paused, so time does not drain while the page is closed.
-  const running = saved.match?.clock?.running;
-  writeJson(KEY, { ...saved, match: running ? setPaused(saved.match!, true, Date.now()) : saved.match });
-}
-
-/** Session score for a pair of named players, in half points. */
-export type Score = Record<string, number>;
-const pairKey = (a: string, b: string) => JSON.stringify([a, b].sort());
-
-export function readScore(a: string, b: string): Score {
-  return readJson(SCORE_KEY)?.[pairKey(a, b)] ?? {};
-}
-
-export function addScore(a: string, b: string, winner: string | null) {
-  const all = readJson(SCORE_KEY) ?? {};
-  const score: Score = all[pairKey(a, b)] ?? {};
-  for (const name of [a, b]) score[name] = (score[name] ?? 0) + (winner === name ? 2 : winner ? 0 : 1);
-  writeJson(SCORE_KEY, { ...all, [pairKey(a, b)]: score });
-}
-
-export function resetScore(a: string, b: string) {
-  const all = readJson(SCORE_KEY) ?? {};
-  delete all[pairKey(a, b)];
-  writeJson(SCORE_KEY, all);
+  const stored = game?.match.clock?.running ? { ...game, match: setPaused(game.match, true, Date.now()) } : game;
+  writeJson(KEY, { ...saved, game: stored });
 }

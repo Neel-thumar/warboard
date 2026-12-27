@@ -1,5 +1,5 @@
 import {
-  PING, PONG, act, flagAt, join, restoreRoom, snapshot, tick,
+  PING, PONG, act, cleanGesture, flagAt, join, restoreRoom, snapshot, tick,
   type ClientMessage, type Color, type Room as RoomState, type ServerMessage,
 } from '@chess/core';
 import { DurableObject } from 'cloudflare:workers';
@@ -9,6 +9,8 @@ export type Env = { ROOMS: DurableObjectNamespace<Room> };
 /** A room nobody has used for this long is deleted, so storage does not grow. */
 const IDLE_MS = 24 * 60 * 60 * 1000;
 const MAX_MESSAGE = 1000;
+/** A gesture is a sign, not a chat: one every few seconds. */
+const GESTURE_MS = 2500;
 
 type Attachment = { color: Color } | null;
 
@@ -17,6 +19,7 @@ const colorOf = (ws: WebSocket) => (ws.deserializeAttachment() as Attachment)?.c
 /** One object per game. It sleeps between messages while the sockets stay open. */
 export class Room extends DurableObject<Env> {
   private room: RoomState | null = null;
+  private gestured: Partial<Record<Color, number>> = {};
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -67,6 +70,17 @@ export class Room extends DurableObject<Env> {
     }
 
     if (!color) return this.reject(ws, 'bad-request');
+    if (message.type === 'gesture') {
+      const gesture = cleanGesture(message.gesture);
+      const now = Date.now();
+      if (!gesture || now - (this.gestured[color] ?? 0) < GESTURE_MS) return;
+      this.gestured[color] = now;
+      for (const other of this.ctx.getWebSockets()) {
+        const seat = colorOf(other);
+        if (seat && seat !== color) this.post(other, { type: 'gesture', gesture });
+      }
+      return;
+    }
     const next = act(this.room, color, message, Date.now());
     if (next !== this.room) {
       // A rematch swaps the seats, so the sockets swap colours too.

@@ -3,11 +3,12 @@
  * camera, sound and interface. The app owns the rules, the players and the flow; a world only plays
  * what already happened and never decides anything.
  */
-import type { Beat, Color, PieceState, PieceSymbol, PromotionPiece, Result, Square } from '@chess/core';
+import type {
+  Beat, Color, Gesture, Moment, PieceState, PieceSymbol, PromotionPiece, Result, Square, WorldId,
+} from '@chess/core';
 import type { ComponentType } from 'react';
 
-export const WORLD_ORDER = ['breakfast', 'paper', 'ink'] as const;
-export type WorldId = (typeof WORLD_ORDER)[number];
+export type { WorldId };
 
 /** full = everything. calm = no camera travel, shake or flying debris, but still beautiful. */
 export type Motion = 'full' | 'calm';
@@ -58,7 +59,7 @@ export interface World {
   play(beat: Beat, after: PieceState[], pace: Pace): void;
   /** The armies enter. Runs once at the start of a game. */
   arrive(pace: Pace): void;
-  /** The ending, after the last beat (or alone, for resignation and time). */
+  /** The ending. May be called in the same tick as the last play(): let that scene finish first, then begin. */
   end(result: Result, pace: Pace): void;
   /** Jump to the end of every running scene, within this call. show/play/arrive may follow immediately. */
   skip(): void;
@@ -76,6 +77,9 @@ export interface World {
   poke(x: number, y: number): boolean;
   /** Pointer moved with no button (mouse only). Return a CSS cursor or ''. */
   hover?(x: number, y: number): string;
+
+  /** A silent sign from a player: that side's king (or another actor) does it. Short, never blocks play. */
+  gesture?(color: Color, gesture: Gesture): void;
 
   /** Drives everything; nothing in a world may use its own rAF, timers or Date. Draw, then return the
    *  milliseconds until the next frame is needed: 0 = next frame, Infinity = sleep until woken. */
@@ -110,6 +114,9 @@ export type HudProps = {
   actions: HudAction[];
   /** Small always-available controls: sound, tactical view, settings. */
   tools: HudAction[];
+  /** Online or against an opponent: silent signs the player can send. */
+  gestures?: { id: Gesture; label: string; run(): void }[];
+  /** Opens the story so far (also when the narration line is pressed). */
   onHistory(): void;
   notice?: React.ReactNode;
 };
@@ -129,10 +136,17 @@ export type WorldModule = {
   opening(): string;
   /** `beats` is the whole game. */
   epilogue(result: Result, beats: readonly Beat[]): { title: string; text: string };
+  /** One line over a scene of the film, told in the past tense, knowing how the game ended. '' = no words. */
+  caption(moment: Moment, beats: readonly Beat[]): string;
   create(host: Host): World;
   Hud: ComponentType<HudProps>;
   Promotion: ComponentType<PromotionProps>;
-  /** Class put on the document so this world's CSS can also style shared sheets (custom properties, fonts). */
+  /**
+   * Class put on <html>. Your CSS sets these custom properties under it, which style every shared sheet, dialog,
+   * the setup sentence, the ending and the film: --sheet (background), --ink (text), --soft (secondary text),
+   * --line (hairlines), --accent (small), --on-accent, --font-title, --font-text, --round (corner radius).
+   * Text contrast at least 4.5:1. You may also style the shared class names listed in styles/shell.css.
+   */
   skin: string;
   /** Hidden details: id and a hint that does not spoil it. */
   secrets: Record<string, string>;

@@ -3,13 +3,13 @@ import type { Color } from 'chess.js';
 import { timeLeft, type TimeControl } from './clock';
 import { getPosition, restoreGame, type Move } from './game';
 import { answerDraw, checkFlag, newMatch, offerDraw, playMove, resign, type Match } from './match';
-import { cleanPlayer, type ClientMessage, type CreateRoom, type Player, type Snapshot } from './protocol';
-import { BANNERS, type BannerId } from './themes';
+import { cleanPlayer, cleanWorld, type ClientMessage, type CreateRoom, type Player, type Snapshot, type WorldId } from './protocol';
 
 export type Seat = { token: string; player: Player };
 
 export type Room = {
   round: number;
+  world: WorldId;
   match: Match;
   seats: Partial<Record<Color, Seat>>;
   /** Colour kept for whoever joins first. */
@@ -20,12 +20,10 @@ export type Room = {
 const other = (color: Color): Color => (color === 'w' ? 'b' : 'w');
 const noVotes = () => ({ w: false, b: false });
 
-export function newRoom({ timeControl, color }: CreateRoom, random = Math.random()): Room {
+export function newRoom({ timeControl, color, world }: CreateRoom, random = Math.random()): Room {
   const hostColor = color === 'random' ? (random < 0.5 ? 'w' : 'b') : color;
-  return { round: 0, match: newMatch(timeControl), seats: {}, hostColor, rematch: noVotes() };
+  return { round: 0, world, match: newMatch(timeControl), seats: {}, hostColor, rematch: noVotes() };
 }
-
-const fallback: Player = { name: '', army: 'crown', banner: 'crimson', sigil: 'sun' };
 
 /** Returns the seat for this token, taking a free one if needed. Null when both are taken by others. */
 export function join(room: Room, token: string, player: Player): { room: Room; color: Color } | null {
@@ -33,14 +31,8 @@ export function join(room: Room, token: string, player: Player): { room: Room; c
   const open = [room.hostColor, other(room.hostColor)].find((c) => !room.seats[c]);
   const color = held ?? open;
   if (!color) return null;
-  const clean = cleanPlayer(player, fallback);
-  const rival = room.seats[other(color)]?.player;
-  // Two identical banners could not be told apart.
-  if (rival?.banner === clean.banner) {
-    clean.banner = (Object.keys(BANNERS) as BannerId[]).find((b) => b !== rival.banner)!;
-  }
-  // A seat keeps the look it started with for the whole game.
-  const seat = room.seats[color] ?? { token, player: clean };
+  // A seat keeps the name it started with for the whole game.
+  const seat = room.seats[color] ?? { token, player: cleanPlayer(player) };
   return { room: { ...room, seats: { ...room.seats, [color]: seat } }, color };
 }
 
@@ -83,6 +75,7 @@ export function act(room: Room, color: Color, message: ClientMessage, now: numbe
       // Colours swap for the new game.
       return {
         round: room.round + 1,
+        world: room.world,
         match: newMatch(match.timeControl),
         seats: { w: room.seats.b, b: room.seats.w },
         hostColor: other(room.hostColor),
@@ -109,6 +102,7 @@ export function flagAt(room: Room, now: number): number | null {
 export function snapshot(room: Room, connected: Record<Color, boolean>, now: number): Snapshot {
   return {
     round: room.round,
+    world: room.world,
     match: room.match,
     players: { w: room.seats.w?.player, b: room.seats.b?.player },
     connected,
@@ -120,6 +114,7 @@ export function snapshot(room: Room, connected: Record<Color, boolean>, now: num
 /** Rebuilds a room read from storage, so the game object is a fresh, legal one. */
 export function restoreRoom(stored: Room): Room | null {
   const game = restoreGame(stored.match.game.moves);
-  return game && { ...stored, match: { ...stored.match, game } };
+  // Rooms stored before worlds existed have no world.
+  return game && { ...stored, world: cleanWorld(stored.world), match: { ...stored.match, game } };
 }
 
