@@ -191,11 +191,14 @@ input.word-value { outline-offset: 1px; }
   .ending .action { padding-inline: .5em; }
 }
 @media (min-aspect-ratio: 105/100) { /* the board is in the middle, so the card goes to the side */
-  .ending { left: auto; right: 20px; transform: none; width: clamp(270px, calc((100vw - 100dvh) / 2 - 24px), 420px); max-height: 92dvh; padding: 18px; animation: words .5s; }
+  .ending { left: auto; right: 12px; transform: none; width: clamp(214px, calc((100vw - 100dvh) / 2 - 16px), 420px); max-height: 92dvh; padding: 18px; animation: words .5s; }
   .ending h2 { font-size: clamp(24px, 2.6vw, 36px); }
   .ending .actions { display: grid; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
+  .ending { padding: 10px 14px; font-size: 16px; line-height: 1.25; }
+  .ending h2 { font-size: 22px; }
+  .ending .actions { gap: 6px; margin-top: 8px; }
   .film-bar + .film-bar { min-height: 26dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
