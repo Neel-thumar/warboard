@@ -5,9 +5,8 @@
 import type { Color, Result } from '@chess/core';
 import { inCubic, inOut, inQuad, linear, mix, outCubic, outQuad, ring } from '../kit/timeline';
 import type { Pace } from '../types';
-import { sealPlace } from './life';
 import type { Path } from './painter';
-import { range } from './scroll';
+import { range, sealAt } from './scroll';
 import type { Actor, InkWorld } from './world';
 
 type Kind = 'mate' | 'draw' | 'resign' | 'time';
@@ -35,12 +34,12 @@ export class Close {
   }
   /** A mate and a resignation have a signature. A draw is pressed without ink. Nobody signs for a clock. */
   stamp(w: InkWorld, tone: number) {
-    const [x, y, size] = sealPlace(w);
+    const [x, y, size] = sealAt(w.lay);
     if (this.kind === 'draw' || this.kind === 'time') this.blind = [x, y, size, tone];
     else this.red = { x, y, size, swell: 1, tone };
   }
   place(w: InkWorld) {
-    const [x, y, size] = sealPlace(w);
+    const [x, y, size] = sealAt(w.lay);
     if (this.blind) this.blind = [x, y, size, this.blind[3]];
     if (this.red) Object.assign(this.red, { x, y, size });
   }

@@ -1,6 +1,7 @@
 /** Small life: what happens when nothing happens, what answers a touch, and what is hidden. */
 import type { Color, Gesture } from '@chess/core';
 import { clamp, inOut, linear, mix, outCubic, outQuad, ring, rng, thereAndBack } from '../kit/timeline';
+import { sealAt } from './scroll';
 import type { Actor, InkWorld, Mark } from './world';
 import type { Stroke } from './brush';
 import type { Print } from './painter';
@@ -108,7 +109,7 @@ export class Life {
     return !this.w.close && Math.abs(x - t.x) < Math.max(26, this.w.s * 0.7) && Math.abs(y - t.y) < this.w.range.h * 0.6;
   }
   private atCorner(x: number, y: number) {
-    const [cx, cy, size] = sealPlace(this.w);
+    const [cx, cy, size] = sealAt(this.w.lay);
     return !this.w.close && Math.hypot(x - cx, y - cy) < Math.max(26, size * 0.7);
   }
 
@@ -214,7 +215,7 @@ export class Life {
   /** The place of the seal, pressed without ink for a moment. */
   get hint(): [number, number, number, number] | null {
     if (this.corner <= 0.001) return null;
-    const [x, y, size] = sealPlace(this.w);
+    const [x, y, size] = sealAt(this.w.lay);
     return [x, y, size, this.corner * 0.55];
   }
   hover(x: number, y: number) {
@@ -306,21 +307,4 @@ export class Life {
     }
     w.host.wake();
   }
-}
-
-/** Where the seal belongs: beside the painting, never on it. */
-export function sealPlace(w: InkWorld): [number, number, number] {
-  const l = w.lay;
-  const s = l.s;
-  if (l.plain) return [l.w * 0.9, l.h * 0.9, l.w * 0.075];
-  if (l.across) {
-    // In the left margin beside the board, above the lower name: the card of the ending comes from the right.
-    const size = Math.min(s * 0.95, l.x * 0.28);
-    // In a film there is no name, but a dark bar that ends at `low`.
-    return [l.x - size * 0.5 - 22, Math.min(l.h - (l.h < 520 ? 128 : 158), l.low - 18) - size * 0.5, size];
-  }
-  // In the corner of the sky: the card comes from below, the film darkens the top, and the tools end at `high`.
-  const top = Math.max(l.high, l.h * 0.095);
-  const size = Math.max(20, Math.min(s * 0.8, (l.y - top) * 0.88));
-  return [l.w - size * 0.5 - 8, Math.min(top + size * 0.62, l.y - size * 0.55), size];
 }

@@ -111,6 +111,57 @@ export function range(l: Layout, done: number): Land {
     : { x: -s * 0.5, y: l.y + s * 0.15, w: l.w + s, h: Math.min(s * 2.6, l.y * 0.62, (l.y + s * 0.15 - l.high) / 1.08), unit: s };
   return { ...at, seed: 2.4, tone: 0.62, age: 1, shape: [0, BREAK, -0.35, BREAK + (1.2 - BREAK) * done] };
 }
+/** Before the game: the scroll lies rolled up in whatever room is free, a hand's breadth open at the old painter's hill. */
+export type Rest = { w: number; h: number; sheet: Sheet['sheet']; roll: Sheet['roll']; tilt: [number, number, number]; brush: [number, number, number, number]; land: Land };
+export function lying(l: Layout, i: Insets): Rest {
+  const old = range(l, 0);
+  const room = { w: l.w - i.left - i.right, h: l.h - i.top - i.bottom };
+  const cx = i.left + room.w / 2;
+  const lay = (x: number, y: number, w: number, h: number): Land => ({ ...old, x, y, w, h, unit: (w * old.unit) / old.w });
+  if (l.across) {
+    // The way back is a slip in the upper left corner, the brush lies below.
+    const tall = Math.min(room.h * 0.52, room.w * 0.62);
+    const wide = Math.min(room.w * 0.76, tall * 1.5);
+    const y = i.top + (room.h - tall) / 2 + room.h * 0.01;
+    const r = Math.max(13, tall * 0.085);
+    const [a, b] = [cx - wide / 2 + 8, cx + wide / 2 - r];
+    const open = b - r - a - 8;
+    return {
+      w: l.w, h: l.h, sheet: [a - 8, y, b + r, y + tall], roll: [a, b, Math.max(7, r * 0.5), r], tilt: [-0.035, cx, y + tall / 2],
+      brush: [cx + wide * 0.42, y + tall * 1.2, cx - wide * 0.3, y + tall * 1.13],
+      land: lay(a + 10, y + tall * 0.74, open - 6, Math.min(tall * 0.5, open * 0.42)),
+    };
+  }
+  const top = i.top + Math.min(56, room.h * 0.25);
+  const tall = Math.min(i.top + room.h - 20 - top, room.w * 0.46);
+  const y = top + (i.top + room.h - 20 - top - tall) / 2;
+  const wide = Math.min(room.w * 0.7, tall * 2.5);
+  const x = cx - wide / 2 - room.w * 0.05;
+  const r = Math.max(10, tall * 0.13);
+  const [a, b] = [y + 7, y + tall - r];
+  const open = b - r - a - 7;
+  return {
+    w: l.w, h: l.h, sheet: [x, a, x + wide, b], roll: [a, b, Math.max(6, r * 0.5), r], tilt: [-0.03, x + wide / 2, y + tall / 2],
+    brush: [x + wide + room.w * 0.085, y + tall * 0.98, x + wide + room.w * 0.125, y - tall * 0.02],
+    land: lay(x + 4, b - r - open * 0.12, wide - 8, Math.min(open * 0.74, wide * 0.26)),
+  };
+}
+
+/** Where the seal belongs: beside the painting, never on it. Centre and size. */
+export function sealAt(l: Layout): [number, number, number] {
+  const { s } = l;
+  if (l.plain) return [l.w * 0.9, l.h * 0.9, l.w * 0.075];
+  if (l.across) {
+    // In the left margin beside the board, above the lower name: the card of the ending comes from the right.
+    const size = Math.min(s * 0.95, l.x * 0.28);
+    // In a film there is no name, but a dark bar that ends at `low`.
+    return [l.x - size * 0.5 - 22, Math.min(l.h - (l.h < 520 ? 128 : 158), l.low - 18) - size * 0.5, size];
+  }
+  // In the corner of the sky: the card comes from below, the film darkens the top, and the tools end at `high`.
+  const top = Math.max(l.high, l.h * 0.095);
+  const size = Math.max(20, Math.min(s * 0.8, (l.y - top) * 0.88));
+  return [l.w - size * 0.5 - 8, Math.min(top + size * 0.62, l.y - size * 0.55), size];
+}
 /** The shore below, laid in the arrival: the lower paper is water before it is anything else. */
 export function shore(l: Layout): Growth[] {
   const y = l.y + l.s * 8;
@@ -209,6 +260,11 @@ export function growth(l: Layout, id: string, type: PieceSymbol, color: Color, s
     const far = range(l, 0);
     y = bird ? (left ? corner(l) + l.h * r() * 0.05 : l.h * (0.14 + r() * 0.2)) : type === 'q' ? l.h * (twin ? 0.7 : 0.2)
       : type === 'n' ? far.y + l.h * ((left ? 0.11 : 0.06) + r() * 0.08) : type === 'r' ? far.y + l.h * ((left ? 0.15 : 0.12) + r() * 0.08) : l.h - corner(l) - l.h * (0.02 + r() * 0.05);
+    if (left && !reed && !bird) {
+      // The land ends above the seal.
+      const [, at, size] = sealAt(l);
+      y = Math.min(y, at - size / 2 - 5);
+    }
     scale *= reed ? 1 : 1.1;
   } else {
     x = l.w * (0.06 + 0.88 * u);

@@ -11,7 +11,7 @@ import { playEnd, type Close } from './finale';
 import { Life } from './life';
 import { Painter, type Bloom, type Camera, type Damp, type Land, type Path, type Print, type Sheet } from './painter';
 import { composePoster } from './poster';
-import { centre, depth, furrow, growth, layout, pathOf, pathTrace, range, rowOfSquares, shore, squareAt, type Growth, type Layout } from './scroll';
+import { centre, depth, furrow, growth, layout, lying, pathOf, pathTrace, range, rowOfSquares, shore, squareAt, type Growth, type Layout, type Rest } from './scroll';
 import { Sound } from './sound';
 import { wayOf } from './way';
 
@@ -85,6 +85,9 @@ export class InkWorld implements World {
   /** Where a dragged figure was let go, for the move that may follow in the same moment. */
   private dropped?: { from: Square; x: number; y: number };
   open = 1;
+  /** How it lay there before it was opened, for how long that has been so, and (calm) how far the open one has come through. */
+  private rest?: Rest & { since: number };
+  private through = 0;
   /** The old painter's range; `done` 0..1. */
   range!: Land;
   /** How the game closed, once it has. */
@@ -688,16 +691,34 @@ export class InkWorld implements World {
     this.dry = [];
     this.life.forget();
     this.repaint = true;
-    this.open = calm ? 1 : 0;
+    this.open = 0;
+    this.through = 0;
+    // It lies where it lay behind the setup page, if that place is still free: beginning a game must not move it.
+    const { lay, rest: old } = this;
+    const i = this.host.insets();
+    const stays = old && old.since < 200 && old.w === lay.w && old.h === lay.h
+      && Math.max(old.sheet[2], lay.across ? 0 : old.brush[2]) <= lay.w - i.right && Math.max(old.sheet[3], lay.across ? 0 : old.roll[1] + old.roll[3]) <= lay.h - i.bottom;
+    const rest = (this.rest = stays ? { ...old, since: 0 } : { ...lying(lay, i), since: 0 });
+    const home = range(lay, 0);
+    home.shape[3] += this.life.helped;
+    this.range = { ...home, ...rest.land };
     if (!calm) {
-      sc.tween(120, 1500, (u) => void (this.open = u), (u) => inOut(u) * 0.6 + outCubic(u) * 0.4);
+      // The eye comes closer while it unrolls, and the old hill stays on its paper.
+      const near = (u: number) => inOut(u) * 0.6 + outCubic(u) * 0.4;
+      sc.tween(120, 1500, (u) => {
+        this.open = u;
+        for (const k of ['x', 'y', 'w', 'h', 'unit'] as const) this.range[k] = mix(rest.land[k], home[k], u);
+      }, near);
       sc.effect(120, () => this.sound.roll(1450));
+    } else {
+      sc.tween(120, 460, (u) => void (this.range.tone = home.tone * (1 - u)));
+      sc.tween(120, 1000, (u) => void (this.through = u));
+      sc.call(600, () => void (this.range = { ...home, age: 0 }));
+      sc.tween(620, 1800, (u) => void (this.range.age = u));
     }
-    this.range.age = 0;
-    sc.tween(600, 1900, (u) => void (this.range.age = u));
     this.ground().forEach((m, row) => {
-      this.paintIn(sc, m, 620 + row * 105, 620, inOut);
-      sc.effect(620 + row * 105, () => this.sound.brush(0.5, 480));
+      this.paintIn(sc, m, 800 + row * 85, 620, inOut);
+      sc.effect(800 + row * 85, () => this.sound.brush(0.5, 480));
     });
     this.shore().forEach((m) => this.paintIn(sc, m, 2300, 1100));
     // Both armies grow from their kings outwards, one master and one pupil.
@@ -712,7 +733,7 @@ export class InkWorld implements World {
       if (a.type !== 'p') sc.effect(at, () => this.sound.brush(0.15, 300));
     }
     sc.effect(3500, () => this.sound.phrase(0.2, true));
-    sc.call(sc.end, () => { this.open = 1; this.range.age = 1; this.cast(this.pieces); });
+    sc.call(sc.end, () => { this.open = 1; this.through = 0; this.range = home; this.cast(this.pieces); });
     if (pace === 'brisk') sc.speed = sc.end / BUDGET.big;
     this.host.wake();
   }
@@ -864,6 +885,7 @@ export class InkWorld implements World {
 
   frame(dt: number) {
     this.scenes.update(dt);
+    if (this.rest) this.rest.since += dt;
     if (this.waiting && !this.scenes.busy()) this.finish(this.waiting.result, this.waiting.pace);
     this.dropped = undefined;
     if (this.hush && !this.scenes.busy()) this.speak();
@@ -1013,15 +1035,24 @@ export class InkWorld implements World {
   }
   sheet(): Sheet {
     const { lay, s } = this;
-    const [r0, r1, w0, w1] = lay.roll;
-    const u = this.open;
     const c = this.close;
-    return {
-      across: lay.across, sheet: lay.sheet, // On the finished picture there is no board any more, so nothing has to stay behind it.
+    const out: Sheet = {
+      across: lay.across, sheet: lay.sheet, roll: lay.roll, // On the finished picture there is no board any more, so nothing has to stay behind it.
       board: lay.plain ? [-99, -99, -98, -98] : [lay.x, lay.y, lay.x + s * 8, lay.y + s * 8],
-      roll: [r0, mix(r0 + w0 + 34, r1, u), w0, w1 + 26 * (1 - u)],
       air: [lay.plain ? 0.3 : c ? 1 - 0.45 * c.recede : 1, c?.recede ?? 0, 0, 0],
       blind: c?.blind ?? this.life.hint ?? [0, 0, 1, 0],
+    };
+    const { open: u, rest } = this;
+    if (u >= 1 || !rest) return out;
+    const to = <T extends number[]>(a: T, b: T) => a.map((v, i) => mix(v, b[i]!, u)) as T;
+    const [a, cx, cy] = rest.tilt;
+    // Somebody takes the brush: away from the paper, before that arrives.
+    const away = inOut(clamp(u * 2.2)) * (lay.across ? lay.h : lay.w) * 0.8;
+    const [bx, by] = lay.across ? [0, away] : [away, 0];
+    const b = rest.brush;
+    return {
+      ...out, sheet: to(rest.sheet, lay.sheet), roll: to(rest.roll, lay.roll),
+      rest: { tilt: [a * (1 - u), cx, cy, Math.max(0.001, 1 - u)], brush: [b[0] + bx, b[1] + by, b[2] + bx, b[3] + by], fade: this.through, sheet: lay.sheet, roll: lay.roll },
     };
   }
 

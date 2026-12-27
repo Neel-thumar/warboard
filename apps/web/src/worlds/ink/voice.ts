@@ -406,6 +406,7 @@ export function caption(m: Moment, beats: readonly Beat[]): string {
   return 'Here they stopped.';
 }
 
+/** The card lies over the lower paper: one line of title (22 letters), two of text (about 90), or it covers the first rank. */
 export function epilogue({ winner, reason }: Result, beats: readonly Beat[]): { title: string; text: string } {
   const r = rng(beats.map((b) => b.san).join('') + reason);
   const pick = (all: { title: string; text: string }[]) => { const e = all[Math.floor(r() * all.length)]!; return { title: upper(e.title), text: upper(e.text) }; };
@@ -414,35 +415,35 @@ export function epilogue({ winner, reason }: Result, beats: readonly Beat[]): { 
   const hill = fallen === 0 ? 'Nobody had to become a hill for it.' : fallen === 1 ? 'One of them is in the landscape now.' : `${fallen > 12 ? 'Most' : upper(count(fallen))} of them are in the landscape now.`;
   if (!winner) {
     if (reason === 'stalemate') return pick([
-      { title: 'Nowhere to put the brush', text: `An old man stands on dry paper with wet ink all round him. Nobody touches him, and he can’t go anywhere. They call it finished.` },
-      { title: 'The last white square', text: 'There is still paper, but no step that leads there. The seal is pressed without red.' },
+      { title: 'No room for the brush', text: 'He stands on dry paper with wet ink all round. Nobody touches him. They call it finished.' },
+      { title: 'The last white square', text: 'There is still paper, but no step that leads there. The seal stays without red.' },
     ]);
     if (reason === 'repetition') return pick([
-      { title: 'The same line, three times', text: 'After the third time one may call it a pattern. The seal is pressed without red.' },
-      { title: 'Round and round', text: `They have walked this bit so often that it is a path. ${hill}` },
+      { title: 'Three times one line', text: 'After the third time one may call it a pattern. The seal stays without red.' },
+      { title: 'Round and round', text: `Walked so often, it is a path now. ${hill}` },
     ]);
     if (reason === 'agreement') return pick([
-      { title: 'Enough', text: `Both put the brush down at the same moment. ${hill}` },
-      { title: 'Two old men bow', text: 'Neither wanted the last stroke, so they made it together. It is a little pale. It holds.' },
+      { title: 'Enough', text: `Both put the brush down at once. ${hill}` },
+      { title: 'Two old men bow', text: 'Neither wanted the last stroke, so they made it together. It is pale. It holds.' },
     ]);
     return pick([
-      { title: 'It dried by itself', text: `Nobody painted the last stroke. One day it was simply there. ${hill}` },
-      { title: 'A quiet scroll', text: 'The brushes are washed. There is no red on this one, one has to tilt it to the light.' },
+      { title: 'It dried by itself', text: `Nobody painted the last stroke. It was simply there. ${hill}` },
+      { title: 'A quiet scroll', text: 'The brushes are washed. No red on this one: one has to tilt it to the light.' },
     ]);
   }
   const lost = winner === 'w' ? NAMES.b.k.e! : NAMES.w.k.e!;
   if (reason === 'resign') return pick([
-    { title: 'He finished it himself', text: `${lost} bowed, went up into the hills, and became the line that was missing. His place on the paper is still a little warm.` },
-    { title: 'The old man has gone', text: `He did not wait for the last stroke. He was the last stroke. ${hill}` },
+    { title: 'He finished it himself', text: `${lost} went up into the hills and became the line that was missing.` },
+    { title: 'The old man has gone', text: `He was the last stroke himself. ${hill}` },
   ]);
   if (reason === 'timeout') return pick([
     { title: 'The ink has dried', text: `${lost} was still thinking. The brush was not.` },
-    { title: 'Too long over the paper', text: `Nobody struck ${lost}. The water in the bowl was gone, that was all.` },
+    { title: 'Too long over paper', text: `Nobody struck ${lost}. The water in the bowl was gone.` },
   ]);
   const hero = last ? called(last.id) : 'somebody';
   return pick([
-    { title: 'The scroll is finished', text: `${hero} did it. ${lost} lay down on his side, and with the ink that was left somebody drew the mountain to its end.` },
-    { title: 'The mountain has its other side', text: `It took ${beats.length > 1 ? `${Math.ceil(beats.length / 2)} moves and ` : ''}one old man. ${hill}` },
-    { title: 'One seal, pressed once', text: `${lost} looked up, saw ${hero}, and gave way. The painter would not have dared that line.` },
+    { title: 'The scroll is finished', text: `${hero} did it. ${lost} lay down, and the mountain was drawn to its end.` },
+    { title: 'The mountain is whole', text: `It took ${beats.length > 1 ? `${Math.ceil(beats.length / 2)} moves and ` : ''}one old man. ${hill}` },
+    { title: 'One seal, pressed once', text: `${lost} looked up, saw ${hero}, and gave way.` },
   ]);
 }

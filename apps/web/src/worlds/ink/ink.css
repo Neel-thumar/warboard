@@ -12,7 +12,10 @@
 .skin-ink .sheet .actions { position: sticky; bottom: 0; z-index: 2; margin: 14px -24px -34px; padding: 10px 24px 16px; background: linear-gradient(#ece7db00, var(--sheet) 10px); }
 
 /* The setup page is a sheet of the same paper: portraits set in ink, a chosen one ringed by the brush, one red pull to begin. */
-.skin-ink .invitation {
+/* Torn where it meets the world: above on a phone, at its left on a wide one, all round as a card. */
+.skin-ink .invitation-body {
+  box-shadow: none;
+  clip-path: polygon(0 5px, 9% 1px, 23% 4px, 41% 0, 58% 5px, 77% 1px, 100% 4px, 100% 100%, 0 100%);
   background-color: var(--sheet);
   background-image:
     linear-gradient(90deg, #211f1d24, #211f1d00 14px calc(100% - 14px), #211f1d24),
@@ -21,8 +24,11 @@
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.045 .5' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .13 0 0 0 0 .12 0 0 0 0 .11 0 0 0 .13 -.045'/%3E%3C/filter%3E%3Crect width='260' height='260' filter='url(%23n)'/%3E%3C/svg%3E");
   background-repeat: no-repeat, no-repeat, no-repeat, repeat;
   background-position: 0 0, right -56px top -14px, 0 0, 0 0;
-  background-size: 100% 100%, max(430px, 58vw) clamp(110px, 17vw, 210px), 100% 100%, 260px 260px;
+  background-size: 100% 100%, 330px 96px, 100% 100%, 260px 260px;
 }
+@media (min-aspect-ratio: 1/1) { .skin-ink .invitation-body { clip-path: polygon(5px 0, 100% 0, 100% 100%, 3px 100%, 0 88%, 4px 71%, 1px 52%, 5px 33%, 1px 16%); } }
+@media (min-width: 1000px) and (min-height: 640px) and (min-aspect-ratio: 1/1) { .skin-ink .invitation-body { clip-path: var(--torn); } }
+.skin-ink .invitation-back:not(:focus-visible) { clip-path: polygon(0 3px, 22% 0, 47% 2px, 74% 0, 100% 2px, calc(100% - 2px) 48%, 100% 100%, 69% calc(100% - 2px), 38% 100%, 0 calc(100% - 2px), 2px 45%); }
 .skin-ink .chair { position: relative; border-bottom-color: transparent; font: 400 16px/1.15 var(--font-title); }
 .skin-ink .chair[aria-checked=true] { background: none; border-bottom-color: transparent; }
 .skin-ink .chair:not(.empty) svg { filter: grayscale(.8) sepia(.22) contrast(1.06); mix-blend-mode: multiply; opacity: .84; transition: filter .3s, opacity .3s; }
@@ -101,6 +107,8 @@
 .ink-line .silent { color: var(--soft); opacity: .75; animation: none; }
 .ink-notice { position: absolute; left: 14px; right: 14px; top: 62px; font-style: italic; color: var(--ink); text-align: center; }
 
+/* The writing waits until there is paper under it. */
+.ink-hud { animation: ink-in .45s .65s ease-out backwards; }
 .ink-actions { display: flex; align-items: center; gap: 16px; min-height: 44px; }
 .ink-fold { position: relative; margin-left: auto; }
 /* A slip of paper with the rest. */

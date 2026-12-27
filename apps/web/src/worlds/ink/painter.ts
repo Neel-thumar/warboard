@@ -63,6 +63,8 @@ export type Sheet = {
   air: [number, number, number, number];
   /** A seal pressed without ink: centre, size, strength. */
   blind: [number, number, number, number];
+  /** It still lies there rolled up: angle, pivot and how much of that is left; the brush beside it; and, in calm, how far the open scroll has come through. */
+  rest?: { tilt: [number, number, number, number]; brush: [number, number, number, number]; fade: number; sheet: Sheet['sheet']; roll: Sheet['roll'] };
 };
 export type Camera = { x: number; y: number; z: number };
 
@@ -317,6 +319,12 @@ export class Painter {
     gl.uniform4f(p.at('uRoll'), ...s.roll);
     gl.uniform4f(p.at('uAir'), ...s.air);
     gl.uniform4f(p.at('uBlind'), ...s.blind);
+    const { rest } = s;
+    gl.uniform4f(p.at('uTilt'), ...(rest?.tilt ?? [0, 0, 0, 0] as const));
+    gl.uniform4f(p.at('uBrush'), ...(rest?.brush ?? [0, 0, 0, 0] as const));
+    gl.uniform1f(p.at('uFade'), rest?.fade ?? 0);
+    gl.uniform4f(p.at('uSheet2'), ...(rest?.sheet ?? s.sheet));
+    gl.uniform4f(p.at('uRoll2'), ...(rest?.roll ?? s.roll));
     const d = new Float32Array(16);
     damp.slice(-4).forEach((v, i) => d.set([v.x, v.y, v.r, v.s], i * 4));
     gl.uniform4fv(p.at('uDamp'), d);

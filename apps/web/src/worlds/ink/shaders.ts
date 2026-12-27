@@ -329,9 +329,30 @@ uniform vec4 uSheet, uBoard; uniform vec4 uRoll; // where the two rolls lie (sta
 uniform vec4 uAir, uBlind;
 uniform vec4 uDamp[4];  // x, y, radius, strength: wet paper swells
 out vec4 o;
-float roll(float x,float r){ return x/r; }
-void main(){
+uniform vec4 uSheet2, uRoll2; uniform vec4 uTilt; // angle and pivot of a scroll that lies there rolled up, and how much it still lies
+uniform vec4 uBrush; uniform float uFade;
+/** The brush somebody left beside it: from the end of the handle to the tip. */
+vec3 brush(vec3 col,vec2 p){
+  vec2 ax=uBrush.zw-uBrush.xy; float L=length(ax); ax/=L; vec2 nx=vec2(-ax.y,ax.x);
+  for(int i=0;i<2;i++){
+    vec2 q=p-uBrush.xy-(i==0?vec2(.022,.034)*L:vec2(0.)); float t=dot(q,ax)/L, d=dot(q,nx);
+    float hair=clamp((t-.77)/.23,0.,1.);
+    float r=L*(t<.71?.0145+.0045*sin(3.14*clamp(t/.71,0.,1.)):t<.77?.0205:.0265*pow(1.-hair,.62)*(.78+.9*hair*(1.-hair)*1.6));
+    float soft=i==0?.018*L:.7;
+    float a=smoothstep(soft,-soft*(i==0?1.:.4),abs(d)-r)*smoothstep(-soft,soft,t*L)*smoothstep(-soft,soft,(1.-t)*L);
+    if(i==0){ col*=1.-.5*a; continue; }
+    float v=clamp(d/max(r,.5),-1.,1.); vec2 up=nx*v; float li=.42+.75*max(0.,sqrt(1.-v*v)*.75-(up.x*.5+up.y*.75)*.55);
+    float grain=noise(vec2(t*22.,d*1.1+4.));
+    vec3 c=t<.71?mix(vec3(.47,.33,.20),vec3(.36,.24,.14),grain):t<.77?vec3(.13,.11,.10):mix(vec3(.62,.58,.51),vec3(.09,.085,.085),smoothstep(.12,.5,hair+(noise(vec2(d*1.6,2.))-.5)*.3));
+    if(t<.71) c*=1.-.35*smoothstep(.012,.0,abs(fract(t*2.9+.2)-.5)*.35);
+    col=mix(col,c*li*1.12,a);
+  }
+  return col;
+}
+vec3 scene(vec4 uSheet,vec4 uRoll,vec4 uTilt){
   vec2 p=sheet(); p.y=uView.y-p.y;
+  vec2 flat_=p;
+  if(uTilt.w>0.){ float c=cos(uTilt.x), s=sin(uTilt.x); vec2 q=p-uTilt.yz; p=vec2(c*q.x+s*q.y,c*q.y-s*q.x)+uTilt.yz; }
   ivec2 ip=ivec2(gl_FragCoord.xy);
   vec4 pap=texture(uPaper,sheet()/512.);
   float along=uAcross>.5?p.x:p.y;
@@ -343,13 +364,19 @@ void main(){
   float band=(p.x*.9-p.y*.42)/max(uView.x,uView.y);
   light+=.018*smoothstep(.0,.16,abs(fract(band*1.9+.23)-.5)-.12)-.01;
   desk*=light;
+  if(uTilt.w>0.){
+    // Two panes of afternoon on the felt, and dusk around them.
+    vec2 q=(flat_-uTilt.yz)/max(uAcross>.5?uView.y:uView.x,1.); q.x+=q.y*.45;
+    float pane=smoothstep(.46,.36,abs(q.y))*smoothstep(.52,.42,abs(q.x))*smoothstep(.006,.03,abs(q.x+.02));
+    desk*=mix(1.,.62+.62*pane+.25*exp(-dot(q,q)*3.),uTilt.w)*(1.+(weave-.5)*.16*uTilt.w);
+  }
   float wob=(noise(vec2((uAcross>.5?p.x:p.y)*.05,3.))-.5)*1.6+(noise(vec2((uAcross>.5?p.x:p.y)*.4,9.))-.5)*.8;
   vec2 cut=uAcross>.5?vec2(p.y-uSheet.y,uSheet.w-p.y):vec2(p.x-uSheet.x,uSheet.z-p.x);
   float edge=min(cut.x,cut.y)+wob;
   float open=min(along-uRoll.x,uRoll.y-along);
   float isPaper=smoothstep(-.5,.5,edge)*step(0.,open);
   // Shadow of the sheet and the rolls on the desk.
-  float sh=exp(-max(-edge,0.)/7.)*step(-20.,open);
+  float sh=exp(-max(-edge,0.)/7.)*step(-20.,open)*(uTilt.w>0.?smoothstep(-16.,0.,open):1.);
   desk*=1.-.45*sh;
   vec3 col=desk;
   if(isPaper>0.){
@@ -399,13 +426,21 @@ void main(){
     float at=i==0?uRoll.x:uRoll.y, r=i==0?uRoll.z:uRoll.w;
     float t=(along-at)/r;
     float over=min(cut.x,cut.y);
+    // Its shadow, also under its own soft edge.
+    if(t>.6&&(i==1||uTilt.w>0.&&open<0.&&along<uRoll.x+uRoll.z+30.)) col*=1.-.42*exp(-max(along-at-r,0.)/8.)*smoothstep(-14.,2.,over);
     if(abs(t)<1.&&r>.5){
       float n=sqrt(1.-t*t), li=.34+.72*max(0.,n*.72-t*.6);
       vec3 c=vec3(.90,.885,.845)*(.96+.05*pap.b)*li;
       float aav=smoothstep(1.,1.-1.2/r,abs(t));
       if(over>-1.) col=mix(col,c,aav);
-      else if(abs(t)<.62&&over>-12.){ float t2=t/.62; col=vec3(.17,.13,.105)*(.4+1.1*max(0.,sqrt(1.-t2*t2)*.7-t2*.6))*smoothstep(1.,.9,abs(t2))+col*(1.-smoothstep(1.,.9,abs(t2))); }
-    } else if(t>=1.&&i==1) col*=1.-.42*exp(-(along-at-r)/8.);
+      else if(abs(t)*r<min(r*.62,8.)&&over>-12.){ float t2=t*r/min(r*.62,8.); col=vec3(.17,.13,.105)*(.4+1.1*max(0.,sqrt(1.-t2*t2)*.7-t2*.6))*smoothstep(1.,.9,abs(t2))+col*(1.-smoothstep(1.,.9,abs(t2))); }
+    }
   }
+  if(uTilt.w>0.&&uBrush.z!=uBrush.x) col=brush(col,flat_);
+  return col;
+}
+void main(){
+  vec3 col=scene(uSheet,uRoll,uTilt);
+  if(uFade>0.) col=mix(col,scene(uSheet2,uRoll2,vec4(0.)),uFade);
   o=vec4(col+(noise(gl_FragCoord.xy*1.7)-.5)/200.,1.);
 }`;
