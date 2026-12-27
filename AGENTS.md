@@ -104,3 +104,4 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 - look, worlds, timings, comfort: `docs/design/spec.md`
 - what makes it exciting and what to avoid: `docs/design/psychology.md`
 - features, stack, build order: `_context/plan.md`
+- computer opponents, their strength and search: `packages/engine/AGENTS.md`

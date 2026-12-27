@@ -66,11 +66,13 @@ export class Player {
     const dice = random(mix(seed) ^ Math.imul(ply + 1, 0x5bd1e995));
     const left = board.count[0]! + board.count[1]!;
     const wish = this.opening(game, board, dice);
+    // Against a lone king everybody concentrates: fifty moves of wandering about are no fun for either.
+    const chase = board.count[board.side ? 0 : 1] === 1;
     const limits: Limits = {
-      depth: left <= 7 || board.phase <= 6 ? style.endDepth : style.depth,
+      depth: chase ? Math.max(5, style.endDepth) : left <= 7 || board.phase <= 6 ? style.endDepth : style.depth,
       nodes: style.nodes,
-      margin: wish ? Math.max(90, style.margin) : style.margin,
-      overlook: style.overlook,
+      margin: chase ? 0 : wish ? Math.max(90, style.margin) : style.margin,
+      overlook: chase ? 0 : style.overlook,
       weights: style.weights,
       seed: Math.floor(dice() * 1e9),
     };
