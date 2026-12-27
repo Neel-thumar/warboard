@@ -1,10 +1,10 @@
 import {
-  ARMY_IDS, BANNERS, BATTLEFIELDS, SIGIL_IDS, newMatch, restoreGame, setPaused,
-  type ArmyId, type BannerId, type BattlefieldId, type Color, type Match, type SigilId, type TimeControl,
+  BATTLEFIELDS, cleanPlayer, cleanTimeControl, restoreGame, newMatch, setPaused,
+  type BattlefieldId, type Color, type Match, type Player, type TimeControl,
 } from '@chess/core';
 import type { Level } from '../contract';
 
-export type Player = { name: string; army: ArmyId; banner: BannerId; sigil: SigilId };
+export type { Player };
 export type Settings = {
   /** null = follow the OS: Calm when reduced motion is requested, otherwise Epic. */
   level: Level | null;
@@ -64,21 +64,6 @@ const oneOf = <T,>(value: unknown, options: readonly T[], fallback: T): T =>
   options.includes(value as T) ? (value as T) : fallback;
 const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
 
-function timeControl(value: any): TimeControl | null {
-  return Number.isFinite(value?.minutes) && Number.isFinite(value?.increment) && value.minutes > 0
-    ? { minutes: value.minutes, increment: value.increment }
-    : null;
-}
-
-function player(value: any, fallback: Player): Player {
-  return {
-    name: typeof value?.name === 'string' ? value.name.slice(0, 20) : fallback.name,
-    army: oneOf(value?.army, ARMY_IDS, fallback.army),
-    banner: oneOf(value?.banner, Object.keys(BANNERS) as BannerId[], fallback.banner),
-    sigil: oneOf(value?.sigil, SIGIL_IDS, fallback.sigil),
-  };
-}
-
 function settings(value: any): Settings {
   const d = defaultSettings;
   return {
@@ -92,8 +77,8 @@ function settings(value: any): Settings {
     scars: bool(value?.scars, d.scars),
     coords: bool(value?.coords, d.coords),
     banners: bool(value?.banners, d.banners),
-    players: { w: player(value?.players?.w, d.players.w), b: player(value?.players?.b, d.players.b) },
-    timeControl: timeControl(value?.timeControl),
+    players: { w: cleanPlayer(value?.players?.w, d.players.w), b: cleanPlayer(value?.players?.b, d.players.b) },
+    timeControl: cleanTimeControl(value?.timeControl),
   };
 }
 
@@ -102,7 +87,7 @@ function match(value: any): Match | null {
   try {
     const game = restoreGame(value.game.moves);
     if (!game) return null;
-    const fresh = newMatch(timeControl(value.timeControl));
+    const fresh = newMatch(cleanTimeControl(value.timeControl));
     return {
       ...fresh,
       game,

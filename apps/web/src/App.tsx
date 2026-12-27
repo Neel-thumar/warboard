@@ -1,7 +1,7 @@
 import {
   BANNERS, answerDraw, escalationStage, legalTargets, materialBalance, needsPromotion, newMatch, offerDraw,
   playMove, resign, setPaused, getPosition,
-  type Color, type Move, type PieceSymbol, type Square,
+  type ClientMessage, type Color, type Match, type Player, type Move, type PieceSymbol, type Square,
 } from '@chess/core';
 import { Chess } from 'chess.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +12,10 @@ import { chronicleLine, recap, resultText } from './chronicle';
 import type { Director } from './contract';
 import { Ambient, createDirector } from './fx';
 import { colorName, pieceName } from './names';
+import { ONLINE, leaveRoom } from './online/api';
+import { InviteCard } from './online/InviteCard';
+import { OnlineSheet } from './online/OnlineSheet';
+import type { Net } from './online/useRoom';
 import { HoldButton } from './panels/HoldButton';
 import { Modal } from './panels/Modal';
 import { formatTime, PlayerPlate } from './panels/PlayerPlate';
@@ -26,9 +30,21 @@ import { surprise, useGame } from './useGame';
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
-export function App() {
-  const g = useGame();
-  const { settings, setSettings, match, setMatch, timeline, field, flipped, setFlipped } = g;
+const emptySeat: Player = { name: '', army: 'iron', banner: 'ivory', sigil: 'star' };
+
+/** `net` is set for a game against a friend on another device. */
+export function App({ net }: { net?: Net }) {
+  const g = useGame(net);
+  // Online, the looks and names come from the room, and the one-device options do not apply.
+  const settings: Settings = net
+    ? {
+        ...g.settings,
+        players: { w: net.state.players.w ?? emptySeat, b: net.state.players.b ?? emptySeat },
+        autoFlip: false,
+        tabletop: false,
+      }
+    : g.settings;
+  const { setSettings, match, setMatch, timeline, field, flipped, setFlipped } = g;
   const { events } = timeline;
   const total = events.length;
   const level = settings.level ?? (reducedMotion.matches ? 'calm' : 'epic');
@@ -36,7 +52,9 @@ export function App() {
   const [selected, setSelected] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<(Pick<Move, 'from' | 'to'> & { dropped: boolean }) | null>(null);
   const [review, setReview] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'setup' | 'settings' | 'history' | null>(null);
+  const [sheet, setSheet] = useState<'setup' | 'settings' | 'history' | 'online' | 'invite' | null>(
+    net && !net.state.players[net.you === 'w' ? 'b' : 'w'] ? 'invite' : null,
+  );
   const [announcement, setAnnouncement] = useState<{ text: string; key: number; top: boolean } | null>(null);
   const [showResult, setShowResult] = useState(!!match.result);
   const [gameId, setGameId] = useState(0);
@@ -45,6 +63,10 @@ export function App() {
   const position = useMemo(() => getPosition(match.game), [match.game]);
   const turn = position.turn;
   const playing = !match.result;
+  const opponent = net && net.state.players[other(net.you)];
+  /** Whose draw, resign and move buttons these are. */
+  const mover = net?.you ?? turn;
+  const canAct = !net || (net.live && !!opponent);
   const paused = playing && !!match.clock?.paused;
   const names: Record<Color, string> = {
     w: settings.players.w.name.trim() || colorName.w,
@@ -155,7 +177,7 @@ export function App() {
       setPromotion(null);
       setReview(null);
       const { w, b } = settings.players;
-      if (w.name.trim() && b.name.trim() && w.name.trim() !== b.name.trim()) {
+      if (!net && w.name.trim() && b.name.trim() && w.name.trim() !== b.name.trim()) {
         addScore(w.name.trim(), b.name.trim(), result.winner && names[result.winner]);
       }
       const delay = level === 'off' ? 300 : result.reason === 'checkmate' ? 2500 : 1300;
@@ -239,9 +261,17 @@ export function App() {
   }, [lowMark, running]);
 
   // ----- actions -----
+  // One path for both kinds of game: apply locally, or ask the server and show it at once.
+  function dispatch(message: ClientMessage, change: (match: Match) => Match) {
+    if (!net) return setMatch(change);
+    if (!canAct) return;
+    net.send(message);
+    net.predict(change(match));
+  }
+
   function play(move: Move, wasDropped: boolean) {
     dropped.current = wasDropped;
-    setMatch((m) => playMove(m, move, Date.now()));
+    dispatch({ type: 'move', move, ply: total }, (m) => playMove(m, move, Date.now()));
     setSelected(null);
     setPromotion(null);
   }
@@ -275,7 +305,8 @@ export function App() {
   }
 
   // Colours swap and the board turns, so both players keep their seats.
-  const rematch = () => start({ ...settings, players: { w: settings.players.b, b: settings.players.w } }, !flipped);
+  const rematch = () =>
+    net ? net.send({ type: 'rematch' }) : start({ ...settings, players: { w: settings.players.b, b: settings.players.w } }, !flipped);
 
   function changeSettings(patch: Partial<Settings>) {
     director.current?.finishAll();
@@ -283,7 +314,23 @@ export function App() {
     if (patch.battlefield && patch.battlefield !== 'surprise') g.setField(patch.battlefield);
   }
 
-  const openSetup = () => setSheet('setup');
+  const openSetup = () => (net ? leaveRoom() : setSheet('setup'));
+  const rematchLabel = net?.state.rematch[net.you]
+    ? 'Waiting for opponent…'
+    : net && net.state.rematch[other(net.you)]
+      ? 'Accept rematch'
+      : 'Rematch';
+  const notice = !net
+    ? null
+    : !net.live
+      ? 'Reconnecting…'
+      : !opponent
+        ? 'Waiting for your opponent'
+        : !net.state.connected[other(net.you)]
+          ? 'Your opponent is disconnected'
+          : null;
+  const answerDrawWith = (accept: boolean) =>
+    dispatch({ type: 'answerDraw', accept }, (m) => answerDraw(m, accept, Date.now()));
 
   // ----- view -----
   const bottom: Color = flipped ? 'b' : 'w';
@@ -317,7 +364,7 @@ export function App() {
   const result = match.result && resultText(match.result, names);
 
   const [w, b] = [settings.players.w.name.trim(), settings.players.b.name.trim()];
-  const score = match.result && w && b && w !== b ? readScore(w, b) : null;
+  const score = !net && match.result && w && b && w !== b ? readScore(w, b) : null;
   const [, rerender] = useState(0);
 
   const pgn = () => {
@@ -342,6 +389,9 @@ export function App() {
       <header>
         <h1>Warboard</h1>
         <div>
+          {ONLINE && !net && (
+            <button type="button" onClick={() => setSheet('online')}>Play online</button>
+          )}
           <button type="button" aria-label={settings.sound ? 'Mute' : 'Unmute'} onClick={() => changeSettings({ sound: !settings.sound })}>
             {settings.sound ? '🔊' : '🔇'}
           </button>
@@ -351,6 +401,12 @@ export function App() {
 
       <main style={{ '--light': `var(--${field}-light)`, '--dark': `var(--${field}-dark)` } as React.CSSProperties} className={`field-${field}`}>
         <div className="arena">
+          {notice && (
+            <p className="notice" role="status">
+              {notice}
+              {net && !opponent && <button type="button" onClick={() => setSheet('invite')}>Invite link</button>}
+            </p>
+          )}
           {plate(other(bottom))}
           <Board
             frameRef={frameRef}
@@ -361,7 +417,7 @@ export function App() {
             tabletop={settings.tabletop}
             coords={settings.coords}
             hints={settings.hints}
-            interactive={playing && !paused && review === null}
+            interactive={playing && !paused && review === null && canAct && turn === mover}
             selected={selected}
             targets={targets}
             lastMove={lastEvent ?? null}
@@ -384,13 +440,17 @@ export function App() {
               <>
                 <button
                   type="button"
-                  disabled={!!match.drawOffer || match.offeredAt[turn] === total || review !== null}
-                  onClick={() => setMatch((m) => offerDraw(m, turn))}
+                  disabled={!canAct || !!match.drawOffer || match.offeredAt[mover] === total || review !== null}
+                  onClick={() => dispatch({ type: 'offerDraw' }, (m) => offerDraw(m, mover))}
                 >
                   Offer draw
                 </button>
-                <HoldButton label="Resign" disabled={total === 0} onConfirm={() => setMatch((m) => resign(m, turn, Date.now()))} />
-                {match.clock?.running && (
+                <HoldButton
+                  label="Resign"
+                  disabled={total === 0 || !canAct}
+                  onConfirm={() => dispatch({ type: 'resign' }, (m) => resign(m, mover, Date.now()))}
+                />
+                {!net && match.clock?.running && (
                   <button type="button" onClick={() => setMatch((m) => setPaused(m, !paused, Date.now()))}>
                     {paused ? 'Continue' : 'Pause'}
                   </button>
@@ -398,12 +458,14 @@ export function App() {
               </>
             ) : (
               <>
-                <button type="button" className="primary" onClick={rematch}>Rematch</button>
+                <button type="button" className="primary" disabled={!!net?.state.rematch[net.you]} onClick={rematch}>
+                  {rematchLabel}
+                </button>
                 <button type="button" onClick={() => setShowResult(true)}>Result</button>
               </>
             )}
             <button type="button" onClick={() => flipTo(!flipped)}>Flip</button>
-            <button type="button" onClick={openSetup}>New battle</button>
+            <button type="button" onClick={openSetup}>{net ? 'Leave' : 'New battle'}</button>
           </div>
         </aside>
       </main>
@@ -421,15 +483,15 @@ export function App() {
           </div>
         </Modal>
       )}
-      {match.drawOffer && playing && (
+      {match.drawOffer && playing && match.drawOffer !== net?.you && (
         <Modal
           title={`${names[other(match.drawOffer)]}, do you accept a draw?`}
           className={settings.tabletop && other(match.drawOffer) !== bottom ? 'turned' : ''}
-          onClose={() => setMatch((m) => answerDraw(m, false, Date.now()))}
+          onClose={() => answerDrawWith(false)}
         >
           <div className="actions">
-            <button type="button" onClick={() => setMatch((m) => answerDraw(m, false, Date.now()))}>Decline</button>
-            <button type="button" className="primary" onClick={() => setMatch((m) => answerDraw(m, true, Date.now()))}>Accept</button>
+            <button type="button" onClick={() => answerDrawWith(false)}>Decline</button>
+            <button type="button" className="primary" onClick={() => answerDrawWith(true)}>Accept</button>
           </div>
         </Modal>
       )}
@@ -462,10 +524,22 @@ export function App() {
           }
           pgn={pgn()}
           onRematch={rematch}
+          rematchLabel={rematchLabel}
+          newLabel={net ? 'Leave' : 'New battle'}
           onNew={openSetup}
           onClose={() => setShowResult(false)}
         />
       )}
+      {sheet === 'online' && (
+        <OnlineSheet
+          settings={g.settings}
+          onSave={(player, timeControl) =>
+            g.remember({ ...g.settings, timeControl, players: { ...g.settings.players, w: player } })
+          }
+          onClose={() => setSheet(null)}
+        />
+      )}
+      {sheet === 'invite' && net && !opponent && <InviteCard code={net.code} onClose={() => setSheet(null)} />}
       {sheet === 'setup' && <SetupSheet settings={settings} onStart={(s) => start(s, false)} onClose={() => setSheet(null)} />}
       {sheet === 'settings' && <SettingsSheet settings={settings} level={level} onChange={changeSettings} onClose={() => setSheet(null)} />}
       {sheet === 'history' && (

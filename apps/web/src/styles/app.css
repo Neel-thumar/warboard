@@ -161,3 +161,22 @@ input:not([type='checkbox'], [type='range']) { box-sizing: border-box; width: 10
   .announce, .hold.holding { animation-duration: 0.01ms; }
   .hold.holding { animation-duration: 1s; }
 }
+
+/* Online play */
+.notice { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 0; font-family: var(--serif); color: #ffd98a; }
+.notice button { min-height: 32px; }
+.lobby { box-sizing: border-box; width: min(440px, calc(100vw - 24px)); margin: auto; padding: 18px; border: 1px solid var(--gold); border-radius: 14px; background: #1e1a22; text-align: center; }
+.lobby h2 { margin: 0 0 12px; font: 700 1.35rem var(--serif); font-variant: small-caps; letter-spacing: 0.08em; color: var(--gold); }
+.lobby fieldset { text-align: left; }
+.invite input { text-align: center; }
+header button { white-space: nowrap; }
+@media (max-width: 420px) {
+  header { padding: 0 8px; }
+  header h1 { font-size: 1.15rem; letter-spacing: 0.08em; }
+  header > div { gap: 6px; }
+  header button { padding: 0 8px; font-size: 0.85rem; }
+}
+/* The connection notice takes one line from the board on small screens. */
+@media (max-width: 899px) {
+  main:has(.notice) { --size: max(240px, min(100vw - 12px, 100dvh - 326px, 760px)); }
+}

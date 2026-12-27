@@ -26,6 +26,9 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+        env:
+          # GitHub Pages only serves files, so there is no game server to play through.
+          VITE_ONLINE: "off"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: apps/web/dist

@@ -1,4 +1,4 @@
-# Plan (2026-12-27; board and battle style done; next: computer opponent)
+# Plan (2026-12-27; board and battle style done; online invite games built, Cloudflare deploy is the user's step; next: computer opponent)
 A chess website with standard rules and a distinctive look, cheap to run, with a mobile app later.
 
 ## Constraints
@@ -39,5 +39,4 @@ Accounts, history, ratings, matchmaking, puzzles, analysis, chat, spectators, st
 5. PWA, polish, deploy.
 
 ## Open questions
-- Is online play needed in version 1?
 - Will it be commercial or closed source? Stockfish is GPL-3.0; check before launch and app stores.

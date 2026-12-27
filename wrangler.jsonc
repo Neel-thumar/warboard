@@ -1,0 +1,16 @@
+// Cloudflare: one Worker serves the website and the game rooms. Deploy with `npm run deploy`.
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "warboard",
+  "main": "apps/server/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "apps/web/dist",
+    "run_worker_first": ["/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "Room" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Room"] }],
+  "observability": { "enabled": true }
+}

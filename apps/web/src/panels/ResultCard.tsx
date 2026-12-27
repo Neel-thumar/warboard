@@ -13,11 +13,13 @@ type Props = {
   score: { text: string; onReset: () => void } | null;
   pgn: string;
   onRematch: () => void;
+  rematchLabel?: string;
+  newLabel?: string;
   onNew: () => void;
   onClose: () => void;
 };
 
-export function ResultCard({ title, detail, facts, honoured, score, pgn, onRematch, onNew, onClose }: Props) {
+export function ResultCard({ title, detail, facts, honoured, score, pgn, onRematch, rematchLabel = 'Rematch', newLabel = 'New battle', onNew, onClose }: Props) {
   // A tap meant to skip the animation must not land on a button.
   const [ready, setReady] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -49,8 +51,8 @@ export function ResultCard({ title, detail, facts, honoured, score, pgn, onRemat
         </p>
       )}
       <div className="actions">
-        <button type="button" className="primary" onClick={guard(onRematch)}>Rematch</button>
-        <button type="button" onClick={guard(onNew)}>New battle</button>
+        <button type="button" className="primary" onClick={guard(onRematch)}>{rematchLabel}</button>
+        <button type="button" onClick={guard(onNew)}>{newLabel}</button>
         <button type="button" onClick={guard(onClose)}>View board</button>
         <button type="button" onClick={guard(() => navigator.clipboard?.writeText(pgn).then(() => setCopied(true), () => {}))}>
           {copied ? 'Copied' : 'Copy PGN'}
