@@ -140,7 +140,7 @@ button:disabled { cursor: default; }
   position: fixed; inset: 0; z-index: 3; overflow: auto; overscroll-behavior: contain;
   padding: max(64px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
 }
-.invitation { background: var(--sheet); color: var(--ink); display: grid; animation: words .45s .45s ease-out backwards; } /* the camera falls into the object first */
+.invitation { background: var(--sheet); color: var(--ink); display: grid; grid-template-columns: minmax(0, 1fr); padding-bottom: 0; animation: words .45s .45s ease-out backwards; } /* the camera falls into the object first */
 .invitation-body { margin: auto; width: 100%; max-width: 680px; }
 .invitation-back { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; min-height: 44px; padding: 0 10px; background: none; border: 0; color: var(--soft); }
 .invitation-back:hover { color: var(--ink); }
@@ -153,8 +153,9 @@ button:disabled { cursor: default; }
 .chair:not([aria-checked=true]) { color: var(--soft); }
 .chair[aria-checked=true] { border-bottom-color: var(--accent); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .who { margin-top: 14px; min-height: 4.4em; }
+@media (max-height: 700px) { .who { min-height: 0; } .chairs { margin-top: 14px; } .invitation { padding-top: 52px; } }
 .who em { color: var(--soft); }
-.sentence { font-size: clamp(21px, 5.6vw, 28px); line-height: max(1.6em, 44px); margin: 6px 0 20px; } /* every word is a full touch target */
+.sentence { font-size: clamp(21px, 5.6vw, 28px); line-height: max(1.6em, 44px); margin: 6px 0 8px; } /* every word is a full touch target */
 .word { position: relative; display: inline; }
 .word-value { border: 0; border-radius: 0; padding: 0 1px; min-height: 44px; text-align: left; display: inline;
   background: repeating-linear-gradient(90deg, var(--accent) 0 5px, #0000 5px 9px) 0 calc(50% + .68em) / 100% 1.5px no-repeat; line-height: inherit; max-width: 100%; }
@@ -164,7 +165,8 @@ input.word-value { outline-offset: 1px; }
 .word-options button { min-height: 44px; padding: 8px 14px; text-align: left; background: none; border: 0; }
 .word-options button:hover, .word-options button:focus-visible { background: color-mix(in srgb, var(--ink) 10%, transparent); outline-offset: -2px; }
 .word-options [aria-selected=true] { color: var(--accent); }
-.begin { font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; position: sticky; bottom: 0; z-index: 3; box-shadow: 0 0 0 6px var(--sheet); }
+.begin { font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; }
+.begin-bar { position: sticky; bottom: 0; z-index: 3; margin-inline: -6px; padding: 10px 6px max(16px, env(safe-area-inset-bottom)); background: var(--sheet); }
 
 .chapters { background: #14110ef2; }
 .chapters > * { max-width: 620px; margin-inline: auto; }
@@ -189,7 +191,9 @@ input.word-value { outline-offset: 1px; }
   .ending .action { padding-inline: .5em; }
 }
 @media (min-aspect-ratio: 105/100) { /* the board is in the middle, so the card goes to the side */
-  .ending { left: auto; right: 20px; transform: none; width: min(34vw, 420px); max-height: 92dvh; animation: words .5s; }
+  .ending { left: auto; right: 20px; transform: none; width: clamp(270px, calc((100vw - 100dvh) / 2 - 24px), 420px); max-height: 92dvh; padding: 18px; animation: words .5s; }
+  .ending h2 { font-size: clamp(24px, 2.6vw, 36px); }
+  .ending .actions { display: grid; }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .film-bar + .film-bar { min-height: 26dvh; }

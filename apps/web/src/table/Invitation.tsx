@@ -157,9 +157,9 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
         </p>
         {state === 'failed' && <p role="alert">The post is not running just now. Please try again.</p>}
         {failed && <p role="alert">This world could not be fetched. <button type="button" className="action" onClick={onRetry}>Try again</button></p>}
-        <button type="submit" className="action primary begin" autoFocus disabled={!mod || state === 'busy'}>
+        <div className="begin-bar"><button type="submit" className="action primary begin" autoFocus disabled={!mod || state === 'busy'}>
           {w.against === 'far' ? 'Write the invitation' : 'Begin'}
-        </button>
+        </button></div>
       </div>
     </form>
   );
