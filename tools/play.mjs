@@ -73,7 +73,7 @@ try {
         const m = chess.move(san);
         await press(m.from);
         await press(m.to);
-        if (m.promotion) await page.locator('dialog[open]').getByRole('button', { name: new RegExp({ q: 'queen', n: 'knight', r: 'rook', b: 'bishop' }[m.promotion], 'i') }).first().click();
+        if (m.promotion) await page.getByRole('dialog').getByRole('button', { name: new RegExp({ q: 'queen', n: 'knight', r: 'rook', b: 'bishop' }[m.promotion], 'i') }).first().click();
         await page.waitForFunction(([a, b]) => document.querySelector('.game > p[role=status]').textContent.includes(`${a} to ${b}`), [m.from, m.to]);
         if (!game.quick) await page.waitForTimeout(120);
       }
