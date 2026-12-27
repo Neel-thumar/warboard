@@ -8,7 +8,7 @@ import type { Host, Marks, Pace, World, WorldModule } from '../types';
 import { Actor, FOOT, TALL, makeProps, tip, type Props } from './actors';
 import { Acts, type Troupe } from './acts';
 import { clearView, fit, type Post, type Shot } from './camera';
-import { Cat } from './cat';
+import { Cat, RISE } from './cat';
 import { capture } from './fights';
 import { finale } from './finale';
 import { hatch } from './hatch';
@@ -308,7 +308,15 @@ class Breakfast implements World {
     const s = this.scenes.start();
     const home = new Map([...this.actors.values()].map((a) => [a, a.square] as const));
     this.acts.arrive(s, home);
+    // Somebody has been watching the brawl from behind the table. When the lamp comes on, nobody has.
+    const calm = this.host.motion() === 'calm', { cat } = this;
+    Object.assign(cat.pose, { x: 1.55, y: 0.5, yaw: -0.12, nod: 0.12, tilt: 0.1, open: 0.86, pupil: 0.62, lookX: -0.12, lookY: -0.12, tail: 0 });
+    cat.glow = 1;
+    cat.update();
+    cat.blink(s, 620, false);
+    cat.go(s, calm ? 300 : 1450, calm ? 700 : 260, { y: RISE.away });
     s.call(s.end + 1, () => {
+      cat.rest(home.size);
       for (const [a, square] of home) a.rest(square);
       this.stage.view = this.stage.home();
       this.place.swing.set(0, 0);

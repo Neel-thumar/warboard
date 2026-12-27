@@ -206,3 +206,35 @@
 .world-breakfast .sheet { background: var(--weave), var(--sheet); border-top: 8px solid transparent; border-image: var(--cross) 8 0 0 0 / 8px 0 0 0 round; }
 /* On a wide screen the ending card lies where the towel hangs. */
 .is-ended .bk.wide .bk-towel { visibility: hidden; }
+
+/* ----- the setup page: the same shelf paper, its lace towards the kitchen ----- */
+.world-breakfast .invitation-body {
+  padding-top: 34px; box-shadow: none;
+  background:
+    var(--cross) 0 19px / 32px 8px repeat-x,
+    radial-gradient(circle, var(--thread) 1.300px, transparent 1.700px) 0 11px / 10px 4px repeat-x,
+    var(--weave), var(--sheet);
+  mask: radial-gradient(circle at 10px 10px, #000 9.500px, transparent 10px) 0 0 / 20px 11px repeat-x,
+    linear-gradient(#000 0 0) 0 100% / 100% calc(100% - 10.500px) no-repeat;
+}
+@media (min-aspect-ratio: 1/1) {
+  .world-breakfast .invitation-body {
+    padding: 18px 20px 0 32px;
+    background:
+      linear-gradient(90deg, transparent 19px, #2c4c8c 19px 22px, transparent 22px 24px, #2c4c8c 24px 25px, transparent 25px),
+      radial-gradient(circle, var(--thread) 1.300px, transparent 1.700px) 11px 0 / 4px 10px repeat-y,
+      var(--weave), var(--sheet);
+    mask: radial-gradient(circle at 10px 10px, #000 9.500px, transparent 10px) 0 0 / 11px 20px repeat-y,
+      linear-gradient(#000 0 0) 100% 0 / calc(100% - 10.500px) 100% no-repeat;
+  }
+}
+/* The bar that stays below is cut from the same cloth. */
+.world-breakfast .begin-bar { background: var(--weave), var(--sheet); }
+/* As a card it is a place mat, hemmed all round. */
+@media (min-width: 1000px) and (min-height: 640px) and (min-aspect-ratio: 1/1) {
+  .world-breakfast .invitation-body {
+    padding: 40px 34px 0; mask: none; box-shadow: 0 20px 60px #0008;
+    border: 5px solid var(--sheet); outline: 1.500px solid #2c4c8c; outline-offset: -5px;
+    background: var(--cross) 0 10px / 32px 8px repeat-x, var(--weave), var(--sheet);
+  }
+}

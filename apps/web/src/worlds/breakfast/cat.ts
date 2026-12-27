@@ -32,7 +32,7 @@ export class Cat {
   private readonly tail: Mesh;
   /** The rest of the leg, from the wrist over the edge of the table to the shoulder. */
   private readonly leg: Mesh;
-  private readonly u = { uLook: { value: new Vector2() }, uOpen: { value: 1 }, uPupil: { value: 0.35 } };
+  private readonly u = { uLook: { value: new Vector2() }, uOpen: { value: 1 }, uPupil: { value: 0.35 }, uGlow: { value: 0 } };
 
   constructor(parent: Object3D, forms: Record<string, Form>, fur: Material) {
     const add = (name: string, to: Object3D) => { const m = new Mesh(forms[`x:${name}`]!.near, fur); m.receiveShadow = true; to.add(m); return m; };
@@ -45,7 +45,7 @@ export class Cat {
     glass.onBeforeCompile = (p) => {
       Object.assign(p.uniforms, this.u);
       p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vE;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvE = position / .205;');
-      p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vE; uniform vec2 uLook; uniform float uOpen, uPupil;')
+      p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vE; uniform vec2 uLook; uniform float uOpen, uPupil, uGlow;')
         .replace('#include <color_fragment>', `
           vec2 q = vE.xy - uLook * .42;
           float iris = length(q);
@@ -65,7 +65,7 @@ export class Cat {
           float shut = max(smoothstep(lid - .03, lid, vE.y + curve), 1. - smoothstep(low, low + .03, vE.y - curve));
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.20, .165, .13), vec3(.03, .022, .018), 1. - smoothstep(.0, .09, abs(vE.y + curve - lid))), shut);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.1, .95, shut);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .35 * (1. - shut);');
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * mix(.35, 1., uGlow) * (1. - shut) + uGlow * vec3(.62, .80, .16) * smoothstep(.92, 1.04, slit) * (1. - smoothstep(.5, .78, iris)) * (1. - shut);');
     };
     for (const s of [-1, 1]) {
       const e = new Mesh(eye, glass);
@@ -148,6 +148,8 @@ export class Cat {
     }
     pos.needsUpdate = nor.needsUpdate = true;
   }
+  /** Cats' eyes in a dark kitchen: 1 = they shine by themselves. */
+  set glow(v: number) { this.u.uGlow.value = v; }
   /** Sways by itself: called with a time that only ever runs while something else is being drawn. */
   sway(ms: number) { this.tail.rotation.set(Math.sin(ms * 0.0009) * 0.05, 0, Math.sin(ms * 0.0017) * 0.13); }
 
@@ -159,6 +161,7 @@ export class Cat {
   rest(left: number) {
     Object.assign(this.pose, { yaw: 0, nod: -0.2, tilt: 0, open: 1, pupil: 0.35, lookX: 0, lookY: -0.3 }, Cat.at(left));
     this.paw.out = 0;
+    this.glow = 0;
     this.update();
   }
   /** Moves some of the numbers over time, from wherever they are when their turn comes. */

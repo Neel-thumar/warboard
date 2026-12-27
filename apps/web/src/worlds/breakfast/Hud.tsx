@@ -72,7 +72,7 @@ function Timer({ time, active }: { time: number; active: boolean }) {
 /** Labels, lace and towel hang loose: whoever touches them sets them swinging. */
 function swing(e: HTMLElement, far = 1) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  e.animate([0, 1, -0.7, 0.4, -0.2, 0].map((k) => ({ transform: `rotate(${k * 4 * far}deg) translateY(${Math.abs(k) * 2}px)` })), { duration: 620, easing: 'ease-in-out' });
+  e.animate([0, 1, -0.7, 0.4, -0.2, 0].map((k) => ({ transform: `rotate(${k * 4 * far}deg) translateY(${far < 1 ? 0 : Math.abs(k) * 2}px)` })), { duration: 620, easing: 'ease-in-out' });
 }
 /** Only the cloth itself, not what lies on it. */
 const brush = (e: React.PointerEvent<HTMLElement>) => { if (!(e.target as Element).closest('button, .bk-label')) swing(e.currentTarget, 0.12); };

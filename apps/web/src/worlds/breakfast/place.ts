@@ -322,11 +322,13 @@ export class Place {
         gl_FragColor = vec4(c, 1.); }`,
     });
     env.add(new Mesh(new SphereGeometry(30, 24, 16), roomMat));
-    for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) add(2.6, 3, 2.2 + i * 2.9, 4.6 + j * 3.3, -10, glow(1.7, 2.7, 5.2));
+    for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]] as const) add(2.6, 3, 2.2 + i * 2.9, 4.6 + j * 3.3, -10, lit ? glow(1.7, 2.7, 5.2) : glow(5, 7.6, 13));
     if (lit) add(3.2, 3.2, -6.2, 9, -1.5, glow(26, 15, 7));
     // A tall soft reflector on the near side, the way product photographers light silver.
     if (lit) add(2.2, 8, -9, 4.5, 7, glow(1.5, 1.05, 0.72));
     add(1.2, 6, 10, 4, 5, glow(0.42, 0.52, 0.8));
+    // Without the lamp only edges can be seen, so there have to be some: moonlight from both sides, for the black iron's sake.
+    if (!lit) { add(1.6, 7, 10, 4, -3, glow(4, 5.6, 9)); add(1.6, 7, -10, 4.5, -2, glow(3, 4.4, 7.5)); }
     const pmrem = new PMREMGenerator(this.renderer);
     const t = pmrem.fromScene(env, 0.012).texture;
     pmrem.dispose();
@@ -493,7 +495,7 @@ export class Place {
     const f = this.set.rotation.y ? -1 : 1;
     this.cloth.sun.value.set(mix(2.6, -0.3, d) * f, mix(-3.4, 0.5, d) * f, 0.35, 1.15 * step(0.15, 0.85, d));
     this.cloth.sunColor.value.setRGB(1, mix(0.5, 0.74, d), mix(0.3, 0.44, d));
-    this.moon.intensity = mix(1.5 - 0.75 * l, 1.7, d);
+    this.moon.intensity = mix(1.5 - 0.75 * l + 1.3 * Math.max(0, 1 - l * 4), 1.7, d);
     this.moon.color.setRGB(mix(0.42, 1, d), mix(0.56, 0.74, d), mix(1, 0.5, d));
     this.fill.intensity = mix(0.12 + 0.1 * l, 0.95, d);
     this.scene.environmentIntensity = mix(0.85 - 0.13 * l, 1.05, d);

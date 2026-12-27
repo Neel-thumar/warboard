@@ -495,25 +495,32 @@ export function epilogue(result: Result, beats: readonly Beat[]) {
   const [ace, most] = [...tally].filter(([id]) => lives(id)).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
   const hatched = beats.find((b) => b.promotion && lives(b.id));
   const winner = result.winner, W = winner && Cap(SIDE[winner]), loser = winner && (winner === 'w' ? REST.bke! : REST.wke!);
-  const toll = lost.length === 0 ? pick(['Not one piece was broken, which has never happened before and was put down to the hour.', 'All thirty-two are back where they are kept. They are not talking about it.'])
-    : lost.length < 5 ? pick([`${Cap(count(lost.length))} broken. The rest were put away wet.`, `${Cap(count(lost.length))} of them did not have to be put away.`])
-      : pick([`${Cap(count(lost.length))} of thirty-two were swept into one dustpan, where nobody asked them which side they had been on.`, `${Cap(count(left))} are still standing. The other ${count(lost.length)} fit into a shoebox, with the lid on.`, `They counted ${count(lost.length)} broken, and then counted again, for something to do.`]);
-  const one = hatched ? pick([`${Cap(name(hatched.id))} was seen by the window, turning in the light to look at its own handle.`, `${Cap(name(hatched.id))} kept a piece of the shell.`])
-    : most >= 3 ? `${Cap(name(ace))} still has the jam on, and will not be washed.`
-      : pick([...(lost.length ? ['The stain on the cloth is explained to visitors as beetroot.'] : []), 'The cat was not questioned.', 'At seven somebody came down, and saw a table, and thought nothing of it.', 'The clock still says twenty to six.']);
-  if (!winner) {
-    const why: Partial<Record<Result['reason'], string[]>> = {
-      stalemate: ['Nobody could take another step, and so nobody did.'], repetition: ['They had begun to say everything three times.'],
-      'fifty-move': ['For fifty moves nothing had been broken, and one can get used to that.'], material: ['There were no longer enough of them to call it a war.'],
-      agreement: ['Two pepper mills nodded to each other across the cloth.'],
-    };
-    return { title: pick(['Breakfast for both', 'Two places were laid', 'Nobody will serve']), text: `${pick(why[result.reason] ?? ['It was morning, and nobody had won.'])} ${toll} ${one}` };
-  }
-  if (result.reason === 'resign') return { title: `${W} will serve breakfast`, text: `${loser} bowed, and asked for the light to be put out. Somebody found a tea towel. ${toll} ${one}` };
-  if (result.reason === 'timeout') return { title: `${W} will serve breakfast`, text: `Somebody had set it at the beginning, and everybody had forgotten. ${loser} ran down in the middle of a thought. ${toll} ${one}` };
-  return {
-    // The same words every time: one must not have to work out who has won.
-    title: `${W} will serve breakfast`,
-    text: `${pick([`${loser} had nowhere left to stand, and then not even that.`, `The rules only said that ${loser} was lost. The rest was the cat.`, `${loser} went over the edge at a walking pace, upright, and was heard to land.`])} ${toll} ${one}`,
+  // The card lies over the board: one sentence for the end, one for afterwards, and never more than this together.
+  const ROOM = 110;
+  const own = hatched ? [`${Cap(name(hatched.id))} kept a piece of the shell.`] : most >= 3 ? [`${Cap(name(ace))} still has the jam on, and will not be washed.`, `${Cap(name(ace))} still has the jam on.`] : [];
+  const n = lost.length, others = [
+    ...(n === 0 ? ['Not one piece was broken.', 'All thirty-two are back where they are kept.'] : ['The stain is explained to visitors as beetroot.']),
+    ...(n > 0 && n < 5 ? [`${Cap(count(n))} broken. The rest were put away wet.`] : []),
+    ...(n >= 5 ? [`The ${count(n)} broken ones share a dustpan now.`] : []),
+    // Only after a draw: otherwise one of those left is a king who has just stopped standing.
+    ...(n >= 5 && !winner ? [`${Cap(count(left))} are still standing.`] : []),
+    'The cat was not questioned.', 'The clock still says twenty to six.',
+  ];
+  const close = (end: string) => {
+    const fits = (l: string[]) => l.filter((t) => end.length + 1 + t.length <= ROOM), after = fits(own)[0] ?? (fits(others).length ? pick(fits(others)) : '');
+    return after ? `${end} ${after}` : end;
   };
+  if (!winner) {
+    const why: Partial<Record<Result['reason'], string>> = {
+      stalemate: 'Nobody could take another step, and so nobody did.', repetition: 'They had begun to say everything three times.',
+      'fifty-move': 'For fifty moves nothing had been broken.', material: 'There were no longer enough of them to call it a war.',
+      agreement: 'Two pepper mills nodded to each other across the cloth.',
+    };
+    return { title: pick(['Breakfast for both', 'Two places were laid', 'Nobody will serve']), text: close(why[result.reason] ?? 'It was morning, and nobody had won.') };
+  }
+  // The same words every time: one must not have to work out who has won.
+  const title = `${W} will serve breakfast`;
+  if (result.reason === 'resign') return { title, text: close(`${loser} bowed, and asked for the light to be put out.`) };
+  if (result.reason === 'timeout') return { title, text: close(`${loser} ran down in the middle of a thought.`) };
+  return { title, text: close(pick([`${loser} had nowhere left to stand, and then not even that.`, `The rules only said that ${loser} was lost. The rest was the cat.`, `${loser} went over the edge at a walking pace, and was heard to land.`])) };
 }
