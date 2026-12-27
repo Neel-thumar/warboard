@@ -190,7 +190,7 @@ export const twin = (a: Sdf): Sdf => (x, y, z) => a(x, y, Math.abs(z));
 
 /** Turns a volume into a smooth mesh (surface nets, then each point is moved exactly onto the surface). */
 export function sculpt(name: string, lo: P3, hi: P3, step: number, sdf: Sdf, paint: (p: Vector3, n: Vector3) => Skin, print?: (p: Vector3, n: Vector3) => [number, number, number]) {
-  // Both houses use the same moulds: the second one only needs its paint.
+  // Both houses use the same moulds, so that they can share one set of points.
   let form = moulds.get(name);
   if (!form) moulds.set(name, (form = cast(lo, hi, step, sdf)));
   const { pos, nor, bends, index } = form;
@@ -208,7 +208,6 @@ export function sculpt(name: string, lo: P3, hi: P3, step: number, sdf: Sdf, pai
 }
 type Mould = { pos: number[]; nor: number[]; bends: number[]; index: number[] };
 const moulds = new Map<string, Mould>();
-export const breakMoulds = () => moulds.clear();
 
 function cast(lo: P3, hi: P3, step: number, sdf: Sdf): Mould {
   const nx = Math.ceil((hi[0] - lo[0]) / step) + 1, ny = Math.ceil((hi[1] - lo[1]) / step) + 1, nz = Math.ceil((hi[2] - lo[2]) / step) + 1;

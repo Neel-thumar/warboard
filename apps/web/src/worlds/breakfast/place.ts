@@ -1,6 +1,6 @@
 /** The kitchen at 05:40: the cloth that is the board, the lamp, the night window and the room behind it all. */
 import {
-  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide,
+  AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, DirectionalLight, DoubleSide, FrontSide,
   Group, HalfFloatType, HemisphereLight, LatheGeometry, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, PlaneGeometry,
   PMREMGenerator, Scene, ShaderMaterial, SphereGeometry, SpotLight, SRGBColorSpace, TorusGeometry, TubeGeometry, CatmullRomCurve3, Vector2, Vector3, Vector4,
   WebGLRenderTarget, type Texture, type WebGLRenderer,
@@ -14,15 +14,20 @@ import type { Surfaces } from './surface';
 const TABLE = 4.72;
 const DROP = 3.1;
 
-function clothGeometry() {
-  const pos: number[] = [], nor: number[] = [], flat: number[] = [], index: number[] = [];
-  // Fine where heavy things push folds and where the cloth turns over the edge, coarse where it only hangs.
+/** Fine only where the cloth turns over the edge; on the table it is flat and its creases are only light. */
+const LINES = (() => {
   const half: number[] = [];
-  for (let i = 0; i <= 50; i++) half.push((i / 50) * 4.1);
-  for (const d of [-0.4, -0.2, 0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.32]) half.push(TABLE + d);
-  for (let i = 1; i <= 15; i++) half.push(TABLE + 0.32 + ((DROP - 0.32) * i) / 15);
-  const lines = [...half.slice(1).reverse().map((v) => -v), ...half];
-  const N = lines.length - 1;
+  for (let i = 0; i <= 15; i++) half.push((i / 15) * 4.4);
+  for (const d of [-0.12, 0, 0.07, 0.14, 0.21, 0.3]) half.push(TABLE + d);
+  for (let i = 1; i <= 9; i++) half.push(TABLE + 0.3 + ((DROP - 0.3) * i) / 9);
+  return [...half.slice(1).reverse().map((v) => -v), ...half];
+})();
+/** The fold in front of a heavy thing is a small, fine piece of cloth of its own. */
+const PATCH = { lines: 30, half: 0.95 };
+
+function clothGeometry(LINES: number[]) {
+  const pos: number[] = [], nor: number[] = [], flat: number[] = [], index: number[] = [];
+  const N = LINES.length - 1;
   const place = (u: number, v: number): [number, number, number] => {
     const cx = Math.max(-TABLE, Math.min(TABLE, u)), cz = Math.max(-TABLE, Math.min(TABLE, v));
     let ox = u - cx, oz = v - cz;
@@ -52,7 +57,7 @@ function clothGeometry() {
   };
   const a = new Vector3(), b = new Vector3(), n = new Vector3();
   for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
-    const u = lines[i]!, v = lines[j]!;
+    const u = LINES[i]!, v = LINES[j]!;
     pos.push(...place(u, v));
     flat.push(u, v);
     const e = 0.03;
@@ -82,26 +87,51 @@ export class Cloth {
   /** The fold a heavy thing pushes ahead of itself: x, z, direction x, direction z. */
   readonly ruck = { value: new Vector4(0, 0, 1, 0) };
   readonly ruckHeight = { value: 0 };
+  readonly patch: Mesh;
+  /** Light from the window lying on the cloth: position x and z, slant, strength. */
+  readonly sun = { value: new Vector4(0, 0, 0.35, 0) };
+  readonly sunColor = { value: new Color(1, 1, 1) };
   constructor(s: Surfaces) {
-    const m = new MeshStandardMaterial({ roughness: 0.92, side: DoubleSide });
+    this.mesh = new Mesh(clothGeometry(LINES), this.linen(s, false));
+    this.patch = new Mesh(clothGeometry(Array.from({ length: PATCH.lines + 1 }, (_, i) => (i / PATCH.lines - 0.5) * 2 * PATCH.half)), this.linen(s, true));
+    this.mesh.receiveShadow = this.patch.receiveShadow = true;
+    this.patch.visible = false;
+    this.patch.frustumCulled = false;
+  }
+  /** Moves the fine piece under the fold. Call before drawing. */
+  update() {
+    const { x, y, z, w } = this.ruck.value;
+    this.patch.visible = this.ruckHeight.value > 0.002;
+    const lim = TABLE - PATCH.half - 0.05;
+    this.patch.position.set(Math.max(-lim, Math.min(lim, x + z * 0.2)), 0.0015, Math.max(-lim, Math.min(lim, y + w * 0.2)));
+  }
+  private linen(s: Surfaces, fold: boolean) {
+    const m = new MeshStandardMaterial({ roughness: 0.92, side: fold ? FrontSide : DoubleSide });
+    m.customProgramCacheKey = () => `linen-${fold}`;
     m.onBeforeCompile = (p) => {
       Object.assign(p.uniforms, {
-        uNoise: { value: s.noise }, uWeave: { value: s.weave }, uRuck: this.ruck, uRuckH: this.ruckHeight,
+        uNoise: { value: s.noise }, uWeave: { value: s.weave }, uRuck: this.ruck, uRuckH: this.ruckHeight, uSun: this.sun, uSunColor: this.sunColor,
         uCream: { value: new Color('#bdae91') }, uBlue: { value: new Color('#42607f') }, uLine: { value: new Color('#2f4a6e') },
       });
       p.vertexShader = p.vertexShader
         .replace('#include <common>', '#include <common>\nvarying vec2 vCloth; varying float vFold; uniform vec4 uRuck; uniform float uRuckH;')
         .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-          vCloth = uv;
-          vec2 rel = position.xz - uRuck.xy;
+          ${fold ? `vec3 worldPos = (modelMatrix * vec4(position, 1.)).xyz;
+          vCloth = worldPos.xz;
+          vec2 rel = worldPos.xz - uRuck.xy;
           float al = dot(rel, uRuck.zw), ac = dot(rel, vec2(-uRuck.w, uRuck.z));
-          float wave = uRuckH * exp(-al * al / .022) * exp(-ac * ac / .32) + uRuckH * .45 * exp(-(al - .34) * (al - .34) / .016) * exp(-ac * ac / .22);
-          objectNormal.xz += uRuck.zw * (al / .011 * uRuckH * exp(-al * al / .022) + (al - .34) / .008 * .45 * uRuckH * exp(-(al - .34) * (al - .34) / .016)) * exp(-ac * ac / .3);
-          objectNormal = normalize(objectNormal);`)
-        .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y += wave;\nvFold = wave - uRuckH * .75 * exp(-(al - .17) * (al - .17) / .006) * exp(-ac * ac / .3);');
+          vec2 rim = 1. - smoothstep(vec2(.6), vec2(.93), abs(position.xz));
+          float wide = exp(-ac * ac / .3) * rim.x * rim.y;
+          float one = uRuckH * exp(-al * al / .022), two = uRuckH * .45 * exp(-(al - .34) * (al - .34) / .016);
+          float wave = (one + two) * wide;
+          objectNormal.xz += uRuck.zw * (al / .011 * one + (al - .34) / .008 * two) * wide;
+          objectNormal = normalize(objectNormal);
+          vFold = wave - uRuckH * .75 * exp(-(al - .17) * (al - .17) / .006) * wide;` : 'vCloth = uv; vFold = 0.;'}`)
+        .replace('#include <begin_vertex>', `#include <begin_vertex>
+          ${fold ? 'transformed.y += wave;' : ''}`);
       p.fragmentShader = p.fragmentShader
         .replace('#include <common>', `#include <common>
-          varying vec2 vCloth; varying float vFold; uniform sampler2D uNoise, uWeave; uniform vec3 uCream, uBlue, uLine;
+          varying vec2 vCloth; varying float vFold; uniform sampler2D uNoise, uWeave; uniform vec3 uCream, uBlue, uLine, uSunColor; uniform vec4 uSun;
           float band(float x, float c, float w) { float f = fwidth(x) * .75; return smoothstep(-f, f, w - abs(x - c)); }`)
         .replace('#include <color_fragment>', `
           vec4 weave = texture2D(uWeave, vCloth * 3.5);
@@ -127,16 +157,24 @@ export class Cloth {
           col *= 1. + (warp + weft) * mix(.16, .34, dark) + blot * .12;
           col *= mix(.72, 1.08, weave.a);
           diffuseColor.rgb = col * clamp(1. + vFold * 2.6, .35, 1.25);`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          // Four panes of light, softer the further they fall from the glass.
+          vec2 wp = vCloth - uSun.xy; wp.x -= wp.y * uSun.z;
+          vec2 pane = abs(abs(wp / vec2(3.1, 3.9)) - .5) ;
+          float soft = .035 + .012 * (wp.y + 3.);
+          vec2 lit = 1. - smoothstep(vec2(.455 - soft), vec2(.455 + soft), pane);
+          float sun = lit.x * lit.y * uSun.w * smoothstep(.55, .75, uSun.w * .3 + texture2D(uNoise, vCloth * .05 + uSun.xy * .02).g + .3);
+          totalEmissiveRadiance += diffuseColor.rgb * uSunColor * sun;`)
         .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
           vec3 wn = weave.rgb * 2. - 1.;
           normal = normalize(normal + (viewMatrix * vec4(wn.x, 0., wn.y, 0.)).xyz * .32);`);
     };
-    this.mesh = new Mesh(clothGeometry(), m);
-    this.mesh.receiveShadow = true;
-    this.mesh.castShadow = false;
+    return m;
   }
 }
 
+/** 0 before a, 1 after b, soft between. */
+const step = (a: number, b: number, x: number) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u); };
 const std = (color: string, roughness = 0.6, metalness = 0, more = {}) => new MeshStandardMaterial({ color, roughness, metalness, ...more });
 const glow = (r: number, g: number, b: number) => new MeshBasicMaterial({ color: new Color(r, g, b), toneMapped: false });
 
@@ -171,17 +209,20 @@ export class Place {
   light = 1;
   /** 0 = deep night, 1 = full morning. */
   dawn = 0;
+  /** Things in the room that can be touched. */
+  readonly things: Record<string, Group> = {};
+  private readonly milk: Mesh[] = [];
   /** Lamp swing in x and z. */
   readonly swing = new Vector2();
 
   constructor(private readonly renderer: WebGLRenderer, private readonly scene: Scene, s: Surfaces, quality: number) {
     this.cloth = new Cloth(s);
-    scene.add(this.cloth.mesh, this.set);
+    scene.add(this.cloth.mesh, this.cloth.patch, this.set);
 
     this.lamp = new SpotLight('#ffd3a2', 1, 40, 0.74, 0.85, 1);
     this.lamp.castShadow = true;
-    this.lamp.shadow.mapSize.setScalar(quality ? 2048 : 1024);
-    this.lamp.shadow.radius = 3.2;
+    this.lamp.shadow.mapSize.setScalar(quality > 1 ? 2048 : 1024);
+    this.lamp.shadow.radius = quality > 1 ? 3.2 : 1.8;
     this.lamp.shadow.bias = -0.0006;
     this.lamp.shadow.normalBias = 0.02;
     this.lamp.shadow.camera.near = 3;
@@ -208,9 +249,9 @@ export class Place {
     this.shadeIn.side = BackSide;
     this.patch = new MeshBasicMaterial({ map: this.windowPatch(), transparent: true, blending: AdditiveBlending, depthWrite: false });
     this.sky = new ShaderMaterial({
-      uniforms: { uDawn: { value: 0 } },
+      uniforms: { uDawn: { value: 0 }, uAwake: { value: 1 } },
       vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: `varying vec2 vUv; uniform float uDawn;
+      fragmentShader: `varying vec2 vUv; uniform float uDawn, uAwake;
         void main() {
           vec3 night = mix(vec3(.10, .21, .50), vec3(.025, .06, .20), smoothstep(.0, .9, vUv.y));
           vec3 day = mix(vec3(2.6, 1.35, .55), vec3(.75, .95, 1.25), smoothstep(.1, .9, vUv.y));
@@ -220,7 +261,7 @@ export class Place {
           float d = length((vUv - vec2(.69, .66)) * vec2(1.35, 1.));
           col += (1. - uDawn) * (vec3(3.2, 3.6, 4.2) * (1. - smoothstep(.040, .047, d)) + vec3(.10, .16, .30) * exp(-d * 7.));
           // One neighbour is awake as well.
-          vec2 w = abs(vUv - vec2(.33, .19)); col += (1. - uDawn) * vec3(3.4, 1.7, .5) * step(w.x, .013) * step(w.y, .022);
+          vec2 w = abs(vUv - vec2(.33, .19)); col += uAwake * (1. - uDawn) * vec3(3.4, 1.7, .5) * step(w.x, .013) * step(w.y, .022);
           gl_FragColor = vec4(col, 1.);
         }`,
     });
@@ -313,6 +354,7 @@ export class Place {
       parent.add(o);
       return o;
     };
+    const thing = (id: string, x: number, y: number, z: number) => { const g = new Group(); g.position.set(x, y, z); R.add(g); this.things[id] = g; return g; };
     const lathe = (pts: [number, number][], n = 28) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), n);
     const Z = -8.2;
     const wall = std('#5f6f78', 0.9), wood = std('#4a3c2c', 0.6), paint = std('#c9c4b4', 0.5), china = std('#e9e6dc', 0.25), blue = std('#1d3f92', 0.3);
@@ -335,27 +377,30 @@ export class Place {
       add(new BoxGeometry(w, h, 0.4), paint, wx + x, wy + y, Z + 0.2);
     add(new BoxGeometry(ww + 1.2, 0.3, 1.5), paint, wx, wy - wh / 2 - 0.12, Z + 0.7);
     // Kettle on the sill, black against the moon
-    const kettle = new Group();
-    kettle.position.set(2.7, wy - wh / 2 + 0.03, Z + 0.95);
+    const kettle = thing('kettle', 2.7, wy - wh / 2 + 0.03, Z + 0.95);
     kettle.scale.setScalar(1.12);
-    R.add(kettle);
     add(lathe([[0, 0], [0.95, 0], [1.05, 0.12], [1.02, 0.5], [0.8, 0.95], [0.45, 1.2], [0.42, 1.25], [0.2, 1.36], [0, 1.4]]), enamel, 0, 0, 0, kettle);
     add(new SphereGeometry(0.13, 12, 10), iron, 0, 1.5, 0, kettle);
     add(new TubeGeometry(new CatmullRomCurve3([new Vector3(0.8, 0.45, 0), new Vector3(1.2, 0.7, 0), new Vector3(1.35, 1.15, 0), new Vector3(1.55, 1.25, 0)]), 16, 0.13, 10), enamel, 0, 0, 0, kettle);
     add(new TorusGeometry(0.85, 0.07, 8, 24, Math.PI), iron, 0, 1.0, 0, kettle);
     // A geranium that has seen better mornings
-    add(lathe([[0, 0], [0.34, 0], [0.45, 0.7], [0.5, 0.72], [0.5, 0.86], [0, 0.86]]), std('#a65a3a', 0.8), -0.6, wy - wh / 2 + 0.03, Z + 0.95);
+    const plant = thing('plant', -0.6, wy - wh / 2 + 0.03, Z + 0.95);
+    add(lathe([[0, 0], [0.34, 0], [0.45, 0.7], [0.5, 0.72], [0.5, 0.86], [0, 0.86]]), std('#a65a3a', 0.8), 0, 0, 0, plant);
     const leafMat = std('#2f4a34', 0.7);
     const r = rng('geranium');
-    for (let i = 0; i < 13; i++) add(new SphereGeometry(0.26 + r() * 0.14, 10, 8), leafMat, -0.6 + (r() - 0.5) * 1.1, wy - wh / 2 + 1.2 + r() * 0.8, Z + 0.95 + (r() - 0.5) * 0.5).scale.y = 0.55;
+    for (let i = 0; i < 13; i++) add(new SphereGeometry(0.26 + r() * 0.14, 10, 8), leafMat, (r() - 0.5) * 1.1, 1.17 + r() * 0.8, (r() - 0.5) * 0.5, plant).scale.y = 0.55;
+    const bloom = std('#c8452f', 0.7);
+    for (let i = 0; i < 9; i++) add(new SphereGeometry(0.1 + r() * 0.06, 7, 5), bloom, (r() - 0.5) * 0.9, 1.75 + r() * 0.45, 0.2 + r() * 0.25, plant);
     // The china side: a shelf of plates and cups
     for (const y of [1.7, 4.3]) add(new BoxGeometry(4.4, 0.18, 1.2), wood, -4.6, y, Z + 0.6);
     const plate = lathe([[0, 0], [0.5, 0], [0.92, 0.12], [0.94, 0.16], [0, 0.06]]);
     const ring = new TorusGeometry(0.78, 0.045, 6, 32);
     for (const [y, xs] of [[1.8, [-6.1, -4.7, -3.3]], [4.4, [-6.0, -4.4]]] as const) for (const x of xs) {
-      const p = add(plate, china, x, y + 0.92, Z + 0.35);
+      const rack = y < 2 ? (this.things.plates ?? thing('plates', -4.7, 1.8, Z + 0.4)) : R;
+      const ox = y < 2 ? 4.7 : 0, oy = y < 2 ? -1.8 : 0, oz = y < 2 ? -(Z + 0.4) : 0;
+      const p = add(plate, china, x + ox, y + 0.92 + oy, Z + 0.35 + oz, rack);
       p.rotation.x = Math.PI / 2 - 0.2;
-      add(ring, blue, x, y + 0.93, Z + 0.5).rotation.x = -0.2;
+      add(ring, blue, x + ox, y + 0.93 + oy, Z + 0.5 + oz, rack).rotation.x = -0.2;
     }
     const cup = lathe([[0, 0], [0.2, 0], [0.22, 0.05], [0.36, 0.3], [0.38, 0.56], [0.34, 0.56], [0.2, 0.1], [0, 0.08]]);
     for (const x of [-5.4, -4.0, -2.8]) add(cup, china, x, 1.79, Z + 0.95);
@@ -385,8 +430,11 @@ export class Place {
     for (let i = -8; i < 8; i++) for (let j = 0; j < 9; j++) add(new BoxGeometry(2.36, 0.1, 2.36), (i + j) % 2 ? floor : floor2, i * 2.4 + 1.2, -10.5, -6 + j * 2.4);
     const moonlight = add(new PlaneGeometry(9, 7).rotateX(-Math.PI / 2), this.patch, 1.8, -10.42, 2.6);
     moonlight.rotation.y = 0.16;
-    add(lathe([[0, 0], [0.9, 0], [1.05, 0.1], [0.85, 0.5], [0.75, 0.5], [0.6, 0.12], [0, 0.1]]), china, 3.6, -10.4, 4.6);
-    add(new CylinderGeometry(0.66, 0.66, 0.02, 24), std('#f6efe0', 0.2), 3.6, -10.02, 4.6);
+    add(lathe([[0, 0], [0.9, 0], [1.05, 0.1], [0.85, 0.5], [0.75, 0.5], [0.6, 0.12], [0, 0.1]]), china, 0, 0, 0, thing('bowl', 3.6, -10.4, 4.6));
+    this.milk.push(add(new CylinderGeometry(0.72, 0.72, 0.02, 24), std('#fffaf0', 0.2), 0, 0.42, 0, this.things.bowl));
+    this.milk[0]!.visible = false;
+    const mark = (id: string, x: number, y: number, z: number) => { thing(id, x, y, z); };
+    mark('window', 1.7 + 1.6, 6.2, Z); mark('clock', -4.6, 7.1, Z); mark('pans', 7.8, 2.8, Z); mark('lamp', -4.3, 7.6, -4.8);
     // The lamp: one enamel shade on a cord
     this.pendant.position.set(-4.3, 14.9, -4.8);
     R.add(this.pendant);
@@ -403,7 +451,7 @@ export class Place {
     const groups = new Map<object, { material: Mesh['material']; list: BufferGeometry[] }>();
     const old: Mesh[] = [];
     this.roomSet.traverse((node) => {
-      if (!(node as Mesh).isMesh || node.parent === this.pendant) return;
+      if (!(node as Mesh).isMesh || node.parent === this.pendant || Object.values(this.things).includes(node.parent as Group)) return;
       const o = node as Mesh;
       if ((o.material as MeshStandardMaterial).map || (o.material as ShaderMaterial).isShaderMaterial) return;
       const flat = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
@@ -420,28 +468,51 @@ export class Place {
     }
   }
 
+  /** Somebody touched something: the photograph of the room is out of date. */
+  touched() { this.seen = ''; }
+  /** Where a thing of the room is, in the world of the board. */
+  spot(id: string) { const g = this.things[id]!; this.roomSet.updateMatrixWorld(true); return g.getWorldPosition(new Vector3()); }
+  get neighbour() { return this.sky.uniforms.uAwake!.value as number; }
+  set neighbour(v: number) { this.sky.uniforms.uAwake!.value = v; this.seen = ''; }
+  get bowl() { return this.milk[0]!.visible; }
+  set bowl(full: boolean) { this.milk[0]!.visible = full; this.seen = ''; }
+
   /** Sets every light from `light`, `dawn` and `swing`. */
   relight() {
-    const { light: l, dawn: d, swing } = this;
-    this.lamp.intensity = 50 * l * mix(1, 0.45, d);
-    this.lamp.position.set(-4.7 + swing.x, 7.6, -3.2 + swing.y);
-    this.lamp.target.position.set(0.55 + swing.x * 0.35, 0, 0.35 + swing.y * 0.35);
-    this.moon.intensity = mix(1.5 - 0.75 * l, 3.2, d);
-    this.moon.color.setRGB(mix(0.42, 1, d), mix(0.56, 0.72, d), mix(1, 0.42, d));
-    this.fill.intensity = mix(0.12 + 0.1 * l, 1.1, d);
-    this.scene.environmentIntensity = mix(0.85 - 0.13 * l, 1.5, d);
+    const { dawn: d, swing } = this;
+    let l = this.light;
+    // At full morning the lamp has nothing left to do, and the only light that casts shadows moves to the window.
+    const noon = step(0.56, 0.66, d), sunny = noon >= 1;
+    this.lamp.intensity = sunny ? 105 * step(0.66, 0.9, d) : 50 * l * (1 - 0.35 * d) * (1 - noon);
+    this.lamp.color.set(sunny ? '#ffc98a' : '#ffd3a2');
+    if (sunny) this.lamp.position.set(4.6, 6.6, -9.2);
+    else this.lamp.position.set(-4.7 + swing.x, 7.6, -3.2 + swing.y);
+    this.lamp.angle = sunny ? 0.62 : 0.74;
+    this.lamp.target.position.set(sunny ? -0.4 : 0.55 + swing.x * 0.35, 0, 0.35 + swing.y * 0.35);
+    // The window arrives on the cloth at its far edge and walks towards us.
+    const f = this.set.rotation.y ? -1 : 1;
+    this.cloth.sun.value.set(mix(2.6, -0.3, d) * f, mix(-3.4, 0.5, d) * f, 0.35, 1.15 * step(0.15, 0.85, d));
+    this.cloth.sunColor.value.setRGB(1, mix(0.5, 0.74, d), mix(0.3, 0.44, d));
+    this.moon.intensity = mix(1.5 - 0.75 * l, 1.7, d);
+    this.moon.color.setRGB(mix(0.42, 1, d), mix(0.56, 0.74, d), mix(1, 0.5, d));
+    this.fill.intensity = mix(0.12 + 0.1 * l, 0.95, d);
+    this.scene.environmentIntensity = mix(0.85 - 0.13 * l, 1.05, d);
     this.scene.environment = l > 0.15 || d > 0 ? this.lampEnv : this.nightEnv;
     this.fill.groundColor.set(l > 0.15 ? '#6b5136' : '#101a30');
-    this.roomLamp.intensity = 26 * l;
+    this.roomLamp.intensity = 26 * l * (1 - noon);
+    l *= 1 - noon;
     this.roomLamp.position.set(-3.4 + swing.x, 6.2, -5.1 + swing.y);
     this.roomLamp.target.position.set(-2.5 + swing.x * 1.6, -3, -6.5 + swing.y);
-    this.roomMoon.intensity = mix(0.5, 2, d);
-    this.roomFill.intensity = mix(0.22 + 0.5 * l, 1.6, d);
+    this.roomMoon.intensity = mix(0.5, 2.4, d);
+    this.roomMoon.color.setRGB(mix(0.21, 1, d), mix(0.36, 0.62, d), mix(0.82, 0.32, d));
+    this.roomFill.intensity = mix(0.22 + 0.5 * l, 3.4, d);
+    this.roomFill.color.setRGB(mix(0.07, 0.95, d), mix(0.12, 0.74, d), mix(0.3, 0.55, d));
+    this.roomFill.groundColor.setRGB(mix(0.023, 0.5, d), mix(0.014, 0.36, d), mix(0.009, 0.24, d));
     this.bulb.color.setRGB(9 * l + 0.02, 5.4 * l + 0.02, 2.2 * l + 0.02);
     this.shadeIn.color.setRGB(1.9 * l + 0.004, 1.05 * l + 0.004, 0.42 * l + 0.005);
     this.opal.color.setRGB(0.62 * l + 0.02, 0.33 * l + 0.025, 0.12 * l + 0.04);
     this.sky.uniforms.uDawn!.value = d;
-    this.patch.color.setScalar(mix(0.75, 2.2, d) * (1 - 0.45 * l));
+    this.patch.color.setRGB(mix(0.75, 7, d), mix(0.75, 2.4, d), mix(0.75, 0.55, d)).multiplyScalar(1 - 0.45 * l);
     this.pendant.rotation.set(swing.y * 0.1, 0, -swing.x * 0.1);
     this.seen = '';
   }
@@ -450,10 +521,12 @@ export class Place {
     this.set.rotation.y = this.roomSet.rotation.y = flipped ? Math.PI : 0;
     this.scene.environmentRotation.y = flipped ? Math.PI : 0;
     this.set.updateMatrixWorld(true);
-    this.seen = '';
+    this.relight();
   }
 
   resize(width: number, height: number) {
+    // A wide picture has little room above the table: there the window hangs lower.
+    this.roomSet.position.y = -3.3 * Math.min(1, Math.max(0, (width / height - 0.75) / 0.5));
     const k = Math.min(1, 620 / Math.max(width, height));
     this.raw.setSize(Math.round(width * k), Math.round(height * k));
     this.soft.setSize(Math.round(width * k), Math.round(height * k));

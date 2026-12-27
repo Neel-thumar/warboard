@@ -124,7 +124,21 @@ export class Slip {
   lo = -99;
   hi = 99;
   angle = Math.PI / 2;
+  /** Negative: a clean cut by scissors instead of a ragged tear. */
   seed = 0;
+  /** Pressed together like a concertina, 0..1. */
+  pleat = 0;
+  /** Folded along the creases at 0.48 and 0.96, in radians; positive folds towards the front. */
+  foldA = 0;
+  foldB = 0;
+  /** Screwed up into a ball, 0..1. */
+  crush = 0;
+  /** How far in front of the figure's own plane this card sits, so that all its cards fold as one. */
+  layer = 0;
+  /** Old creases that never quite go away. */
+  creased = 0;
+  /** Bleached towards the colour of the page; 2 shows the red lining instead. */
+  fade = 0;
   on = true;
   constructor(readonly deck: Deck, readonly id: number, readonly card: string) {}
   remove() { this.deck.remove(this); }
@@ -135,19 +149,44 @@ uniform highp sampler2D slipTex;
 varying vec2 vFig;
 flat varying vec4 vTear;
 flat varying float vShade;
+flat varying vec3 vAge;
+flat varying vec2 vFold;
 vec4 slip(int k) { return texelFetch(slipTex, ivec2(k, int(getIndirectIndex(gl_DrawID))), 0); }
+vec3 turned(vec3 p, float line, float a, float layer) {
+  if (a == 0.0 || p.y <= line) return p;
+  float dy = p.y - line, z = p.z + layer, c = cos(a), s = sin(a);
+  // Folded paper lies on itself, not in itself.
+  return vec3(p.x, line + dy * c - z * s, dy * s + z * c - layer + 0.05 * a / 3.1416);
+}
+vec3 folded(vec3 p, vec4 look, vec4 crease) {
+  if (look.w > 0.0) {
+    float a = look.w * 1.45, k = p.y / 0.24;
+    p.z += (1.0 - abs(mod(k, 2.0) - 1.0)) * 0.24 * sin(a);
+    p.y *= cos(a);
+  }
+  p = turned(p, 0.96, crease.y, crease.w);
+  p = turned(p, 0.48, crease.x, crease.w);
+  if (crease.z > 0.0) {
+    vec3 ball = normalize(vec3(sin(p.x * 13.0 + p.y * 5.0 + 0.4), cos(p.y * 11.0 - p.x * 7.0), sin(p.y * 8.0 + p.x * 17.0 + 1.0)) + 0.01) * (0.17 + 0.07 * sin(p.x * 31.0 + p.y * 23.0));
+    float early = sin(crease.z * 3.1416) * 0.16;
+    p = mix(p, ball + vec3(0.0, 0.2, 0.0), crease.z * crease.z) + early * vec3(sin(p.y * 14.0), 0.0, cos(p.x * 16.0 + p.y * 9.0));
+  }
+  return p;
+}
 `;
 const FRAG = /* glsl */ `
 varying vec2 vFig;
 flat varying vec4 vTear;
 flat varying float vShade;
+flat varying vec3 vAge;
+flat varying vec2 vFold;
 float h1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
 float n1(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h1(i), h1(i + 1.0), f) - 0.5; }
 /** Distances from the two torn edges; negative = gone. */
 vec2 torn() {
   vec2 n = vec2(cos(vTear.z), sin(vTear.z));
   float t = dot(vFig, vec2(-n.y, n.x)) + vTear.w;
-  float d = dot(vFig, n) + n1(t * 5.0) * 0.12 + n1(t * 17.0) * 0.045 + n1(t * 60.0) * 0.016;
+  float d = dot(vFig, n) + (vTear.w < 0.0 ? 0.0 : n1(t * 5.0) * 0.12 + n1(t * 17.0) * 0.045 + n1(t * 60.0) * 0.016);
   return vec2(d - vTear.x, vTear.y - d);
 }
 `;
@@ -158,6 +197,7 @@ export class Deck {
   private readonly geometry = new Map<string, number>();
   private readonly meshes = new Map<string, Mesh>();
   private readonly groups = new Map<string, Parts>();
+  private readonly twins = new Map<string, string>();
   private readonly slips = new Set<Slip>();
   private data!: DataTexture;
   canvas!: HTMLCanvasElement;
@@ -199,10 +239,13 @@ export class Deck {
     const ys = all.map((p) => p[1]);
     this.cuts.set(name, { spec, loops, cells: [], box: [Math.min(...xs) - 1, Math.min(...ys) - 1, Math.max(...xs) + 1, Math.max(...ys) + 1] });
   }
+  /** The same card with its two prints exchanged, for figures that have turned round. */
+  twin(name: string, of: string) { this.twins.set(name, of); }
   /** One solid object folded from several cards. */
   build(name: string, parts: Parts) { this.groups.set(name, parts); }
 
   /** Prints the sheet and cuts everything. */
+  has(name: string) { return this.geometry.has(name); }
   finish(size: number, maxSlips: number, anisotropy: number) {
     const canvas = (this.canvas = document.createElement('canvas'));
     const cells: { cut: Cut; draw: Draw; w: number; h: number }[] = [];
@@ -253,6 +296,10 @@ export class Deck {
     this.white = [5 / size, 1 - 5 / canvas.height];
 
     for (const [name, cut] of this.cuts) this.meshes.set(name, this.cutOut(cut));
+    for (const [name, of] of this.twins) {
+      const cut = this.cuts.get(of)!;
+      this.meshes.set(name, this.cutOut({ ...cut, cells: [...cut.cells].reverse() }));
+    }
     for (const [name, parts] of this.groups) this.meshes.set(name, join(parts.map(([n, m]) => [this.meshes.get(n)!, m])));
     let verts = 0;
     let index = 0;
@@ -264,7 +311,7 @@ export class Deck {
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = anisotropy;
     map.minFilter = LinearMipmapLinearFilter;
-    this.data = new DataTexture(new Float32Array(maxSlips * 8), 2, maxSlips, RGBAFormat, FloatType);
+    this.data = new DataTexture(new Float32Array(maxSlips * 16), 4, maxSlips, RGBAFormat, FloatType);
     const material = new MeshLambertMaterial({ map, side: DoubleSide, transparent: this.decals, depthWrite: !this.decals });
     this.patch(material, true);
     this.mesh = new BatchedMesh(maxSlips, verts, index, material);
@@ -299,7 +346,12 @@ export class Deck {
           vTear = slip(1);
           vShade = look.z;
           vFig = position.xy;
-          transformed.z += look.x * position.y * position.y + look.y * position.x * position.x;`);
+          vec4 crease = slip(2);
+          vec4 age = slip(3);
+          vFold = crease.xy;
+          vAge = vec3(age.xy, look.w + abs(crease.x) + abs(crease.y) + crease.z);
+          transformed.z += look.x * position.y * position.y + look.y * position.x * position.x;
+          transformed = folded(transformed, look, crease);`);
       s.fragmentShader = s.fragmentShader
         .replace('#include <common>', `#include <common>\n${FRAG}`)
         .replace('#include <map_fragment>', `
@@ -312,7 +364,19 @@ export class Deck {
           }
           #include <map_fragment>
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.97, 0.94, 0.86), white);
-          ${!lit ? '' : this.decals ? 'diffuseColor.a *= vShade;' : 'diffuseColor.rgb *= vShade;'}`);
+          // The back of a folded sheet is bare paper.
+          if ((abs(vFold.x) > 1.57 && vFig.y > 0.48) || (abs(vFold.y) > 1.57 && vFig.y > 0.96)) diffuseColor.rgb = vec3(0.86, 0.82, 0.73);
+          if (vAge.x > 0.0) {
+            vec2 f = abs(vec2(vFig.y - 0.48, vFig.y - 0.96) + 0.004 * sin(vFig.x * 40.0));
+            float fold = min(f.x, f.y);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.89, 0.8), vAge.x * 0.75 * (1.0 - smoothstep(0.008, 0.017, fold)));
+            diffuseColor.rgb *= 1.0 - vAge.x * 0.22 * smoothstep(0.012, 0.02, fold) * (1.0 - smoothstep(0.02, 0.09, fold));
+          }
+          diffuseColor.rgb = mix(diffuseColor.rgb, vAge.y > 1.5 ? vec3(0.5, 0.06, 0.03) * (0.86 + 0.14 * step(0.5, fract((vFig.x + vFig.y) * 9.0))) : vec3(0.72, 0.68, 0.58), min(1.0, vAge.y));
+          ${!lit ? '' : this.decals ? 'diffuseColor.a *= vShade;' : 'diffuseColor.rgb *= vShade;'}`)
+        // Folded paper has facets, not curves.
+        .replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+          if (vAge.z > 0.001) normal = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));`);
     };
     material.customProgramCacheKey = () => `paper-card-${lit}-${this.decals}`;
   }
@@ -393,7 +457,7 @@ export class Deck {
       if (this.mesh.getVisibleAt(s.id) !== s.on) this.mesh.setVisibleAt(s.id, s.on);
       if (!s.on) continue;
       this.mesh.setMatrixAt(s.id, s.m);
-      d.set([s.bend, s.curl, s.shade, 0, s.lo, s.hi, s.angle, s.seed], s.id * 8);
+      d.set([s.bend, s.curl, s.shade, s.pleat, s.lo, s.hi, s.angle, s.seed, s.foldA, s.foldB, s.crush, s.layer, s.creased, s.fade, 0, 0], s.id * 16);
     }
     this.data.needsUpdate = true;
   }

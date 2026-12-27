@@ -4,6 +4,7 @@ import {
   RGBAFormat, type Texture, type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { rng } from '../kit/timeline';
+import { STRIP } from './measure';
 
 const smooth = (u: number) => u * u * (3 - 2 * u);
 
@@ -68,13 +69,6 @@ function seamless(t: Texture) {
   return t;
 }
 
-/** Strips of the pattern texture, as v ranges (0 = bottom). */
-export const STRIP = {
-  vine: [0.08, 0.4] as const,
-  dots: [0.44, 0.54] as const,
-  /** Four square medallions side by side; one is a quarter of the width. */
-  rose: [0.6, 1] as const,
-};
 
 /** The one pattern of the China house: a brushed cobalt vine with open flowers. White = ink. */
 function makePattern(): Texture {
@@ -173,6 +167,7 @@ export function makeSurfaces() {
         .replace('#include <common>', `#include <common>
           attribute vec4 surf; varying vec4 vSurf; varying vec3 vObj; varying vec2 vP; varying float vUp;`)
         .replace('#include <project_vertex>', `#include <project_vertex>
+          vColor.rgb *= vColor.rgb; // stored as square roots
           vSurf = surf; vObj = position; vP = uv;
           #ifdef USE_INSTANCING
           vUp = (modelMatrix * instanceMatrix * vec4(position, 1.)).y;
@@ -205,5 +200,18 @@ export function makeSurfaces() {
     m.customProgramCacheKey = () => `house-${kind}`;
     return m;
   };
-  return { noise, weave, pattern, china: house('china'), iron: house('iron') };
+  // Towels, brushes and the cat: only what the model says, soft at the rim.
+  const soft = (rim: number) => {
+    const m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+    m.onBeforeCompile = (s: WebGLProgramParametersWithUniforms) => {
+      s.vertexShader = s.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvColor.rgb *= vColor.rgb;');
+      s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `
+        float edge = 1. - saturate(dot(normalize(vViewPosition), normal));
+        outgoingLight += diffuseColor.rgb * pow(edge, 2.5) * ${rim.toFixed(2)};
+        #include <opaque_fragment>`);
+    };
+    m.customProgramCacheKey = () => `soft-${rim}`;
+    return m;
+  };
+  return { noise, weave, pattern, china: house('china'), iron: house('iron'), cloth: soft(0.15), fur: soft(0.9) };
 }

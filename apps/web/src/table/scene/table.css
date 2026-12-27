@@ -1,0 +1,39 @@
+/* The words on the dark table. Positions come from layout.ts; the scene puts its objects under them. */
+.table { position: fixed; inset: 0; overflow: hidden; background: #0d0907 radial-gradient(90% 70% at 30% 34%, #3a2415 0, #22140b 48%, #0d0907 100%); transition: opacity .65s ease-in; }
+.table.gone { opacity: 0; pointer-events: none; }
+.table-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease-out; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.table.lit .table-scene { opacity: 1; }
+.table-scene canvas { position: absolute; inset: 0; display: block; }
+.table-words { position: absolute; inset: 0; pointer-events: none; transition: transform var(--slide, .65s) cubic-bezier(.3, .1, .2, 1); }
+.table.lit[inert] .table-words { opacity: 0; transition: opacity .25s; }
+.table-words > * { position: absolute; }
+.table h1 { font-size: var(--size); line-height: 1; white-space: nowrap; color: #ecd2a4; transition: opacity .9s; }
+.table.cut h1 { opacity: 0; }
+.thing { pointer-events: auto; padding: 0; background: none; border: 0; text-align: left; min-width: 44px; min-height: 44px; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.thing:focus-visible { outline: 2px solid #f3dfb8; outline-offset: 2px; border-radius: 3px; }
+.thing-words { position: absolute; display: block; color: #f3e6cc; text-shadow: 0 1px 2px #0a0503cc, 0 0 9px #0a050399; }
+.thing-words.right { text-align: right; }
+.thing-words b { display: block; font: 400 clamp(20px, var(--name), 27px)/1.14 var(--font-title); text-wrap: balance; }
+.thing-words b span { background: linear-gradient(#c4492c, #c4492c) 0 100% / 0 2px no-repeat; padding-bottom: 2px; transition: background-size .35s ease-out; }
+.thing.story .thing-words b { font: 500 clamp(17px, calc(var(--name) * .84), 20px)/1.2 var(--font-text); font-style: italic; }
+.thing.awake .thing-words b span { background-size: 100% 2px; }
+.thing-line { display: block; margin-top: 7px; font: 400 clamp(16px, calc(var(--name) * .74), 18.5px)/1.32 var(--font-text); color: #e6d5b6; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
+.awake .thing-line { opacity: 1; transform: none; }
+.table .go-back { pointer-events: auto; max-width: 54vw; padding: 7px 16px 10px 14px; min-height: 48px; border: 0; border-radius: 1px; text-align: left; font-size: 16px; line-height: 1.25; font-style: italic; color: #33241a; background: #ecdcb8; box-shadow: 0 1px 0 #fff6 inset, 0 3px 9px #0009; transform: rotate(-1.2deg); transition: transform .2s; }
+.table .go-back b { display: block; font: 400 clamp(19px, var(--name), 26px)/1.14 var(--font-title); }
+.table .go-back:hover { transform: rotate(0) translateY(-2px); }
+.table .go-back:focus-visible { outline: 3px solid #c4492c; }
+.table .handle { pointer-events: auto; background: none; border: 0; padding: 0; touch-action: none; }
+.table .handle:focus-visible { outline: 2px solid #f3dfb8; border-radius: 3px; }
+
+/* Without WebGL: the same invitation as a quiet printed page. */
+.table.plain { overflow: auto; }
+.plain .table-words { position: static; max-width: 640px; margin: auto; padding: max(9vh, 28px) 26px 40px; display: grid; gap: 0; pointer-events: auto; }
+.plain .table-words > * { position: static !important; width: auto !important; height: auto !important; }
+.plain h1 { font-size: clamp(44px, 13.5vw, 96px); margin-bottom: 7vh; }
+.plain .thing { padding: 18px 0; border-top: 1px solid #ecd2a433; }
+.plain .thing-words { position: static; width: auto !important; text-align: left; text-shadow: none; }
+.plain .thing-line { opacity: 1; transform: none; }
+.plain .go-back { justify-self: start; margin: 0 0 20px; }
+.plain .handle { display: none; }
+@media (hover: hover) { .plain .thing:hover b span { background-size: 100% 2px; } }

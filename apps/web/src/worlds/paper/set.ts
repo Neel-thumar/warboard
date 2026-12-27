@@ -3,11 +3,12 @@
  * towards the reader, whichever army they lead. `open` drives the whole mechanism, 0 = closed, 1 = flat.
  */
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Group, HemisphereLight, LineBasicMaterial, LineSegments, Matrix4, Mesh,
+  BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, Color, Group, HemisphereLight, LineBasicMaterial, LineSegments, Matrix4, Mesh,
   MeshLambertMaterial, Object3D, PlaneGeometry, RepeatWrapping, SpotLight, SRGBColorSpace, Vector3, type Scene as Scene3,
 } from 'three';
 import { clamp, rng } from '../kit/timeline';
 import { fibres, type Deck, type Slip } from './cards';
+import { cutProps } from './props';
 import { hem, Ink, MADDER, MIST, PAPER, PETROL, SAGE, SLATE, STRAW } from './ink';
 
 export const W = 6.1;
@@ -155,13 +156,19 @@ const strip = (moon: boolean) => (k: Ink) => {
   }
   k.line('M-12,-16L0,-8L12,-16', 3, moon ? MIST : PETROL);
 };
-/** The stagehand: a white cotton glove, a black sleeve. Fingertips meet at (0, 0). */
+/** The stagehand: a white cotton glove, a black sleeve. Finger and thumb make an O and meet at (0, 0). */
+const COTTON = '#fffdf4';
 const glove = (k: Ink) => {
-  k.shape('M-54,-250L-56,-226Q0,-214 54,-226L52,-250Q0,-240 -54,-250Z', PAPER, 3).brad(30, -236, 6);
-  k.shape('M-44,-226C-58,-190 -56,-160 -50,-140C-54,-116 -56,-96 -50,-78C-47,-68 -36,-70 -34,-80L-30,-104C-30,-84 -32,-64 -25,-50C-20,-42 -10,-46 -10,-56L-8,-88C-6,-66 -8,-34 -2,-8C2,4 14,2 14,-10C16,-40 20,-70 26,-96C44,-120 48,-180 44,-226Z', '#fffdf4', 3.2);
-  k.line('M-20,-212L-22,-168M2,-212L2,-164M22,-212L24,-172M-8,-88C-8,-104 -6,-112 -2,-120M-30,-104C-31,-114 -28,-122 -26,-126', 2.2);
+  // Three fingers curled out of the way, each behind the other, then the palm.
+  for (const [x, y] of [[-52, -92], [-39, -80], [-25, -74]] as const) k.shape(`M${x - 11},-150L${x - 11},${y}Q${x - 9},${y + 13} ${x + 1},${y + 13}Q${x + 11},${y + 12} ${x + 12},${y}L${x + 13},-150Z`, COTTON, 3.2);
+  k.shape('M-46,-250L-50,-228C-62,-196 -66,-170 -62,-134Q-30,-118 -2,-128L36,-122C52,-150 54,-190 48,-228L46,-250Z', COTTON, 3.4);
+  k.line('M-22,-214L-25,-172M2,-216L2,-170M26,-214L29,-174', 2.4).line('M-60,-140Q-52,-126 -40,-128Q-32,-120 -20,-124', 2.2);
+  // The index finger, bowed like a bracket, with the crease of its knuckle.
+  k.shape('M-18,-138C-28,-112 -28,-70 -16,-34C-11,-17 -8,-6 -5,0Q2,4 5,-4C7,-14 2,-26 1,-42C-1,-70 4,-98 12,-128Z', COTTON, 3.2);
+  k.line('M-24,-86q7,4 14,1M-23,-79q6,3 11,1', 1.8);
+  k.shape('M-52,-256L-56,-230Q0,-218 55,-230L52,-256Q0,-246 -52,-256Z', PAPER, 3).brad(32, -240, 6);
 };
-const thumb = (k: Ink) => k.shape('M42,-150C52,-120 46,-76 34,-44C26,-24 14,-4 4,2C-6,4 -8,-6 -3,-14C8,-34 12,-62 12,-92C14,-124 26,-150 42,-150Z', '#fffdf4', 3.2).line('M4,-6q-3,0 -3,-6', 1.8);
+const thumb = (k: Ink) => k.shape('M22,-150C44,-150 60,-128 56,-98C53,-64 34,-28 12,-3Q4,6 0,-2C-2,-10 8,-24 17,-42C27,-62 30,-82 26,-100C16,-108 12,-134 22,-150Z', COTTON, 3.2).line('M49,-88q-8,0 -13,-5M46,-79q-7,0 -10,-4', 1.8).line('M10,-16q4,1 6,4', 1.6);
 
 /** What the maker left on the table. */
 const scissors = (k: Ink) => {
@@ -180,6 +187,10 @@ const scissors = (k: Ink) => {
   k.g.restore();
   blade(1);
   k.brad(0, 0, 7);
+};
+const half = (s: number) => (k: Ink) => {
+  k.shape(`M${-6 * s},6C${-16 * s},-60 ${-9 * s},-150 ${3 * s},-214C${11 * s},-150 ${12 * s},-60 ${7 * s},6Z`, '#aeb9b8', 2.4).line(`M${2 * s},-196C${5 * s},-130 ${4 * s},-70 ${1 * s},-10`, 1.4);
+  k.line(`M${2 * s},0C${8 * s},34 ${14 * s},46 ${24 * s},62`, 15, PETROL).oval(34 * s, 92, 20, 32, undefined, 13, PETROL).brad(0, 0, 7);
 };
 const offcuts: ((k: Ink) => void)[] = [
   (k) => k.shape('M-40,10L-26,-14L-14,8L0,-16L12,6L28,-18L42,4L30,18L-34,22Z', PAPER, 0),
@@ -202,10 +213,12 @@ export function cutScenery(deck: Deck, prints: Deck) {
   deck.add('fir', { draw: fir, box: [-44, -150, 44, 6], res: 1.3 });
   deck.add('stripW', { draw: strip(false), box: [-40, -256, 40, 6], res: 1.4 });
   deck.add('stripB', { draw: strip(true), box: [-40, -256, 40, 6], res: 1.4 });
-  deck.add('glove', { draw: glove, box: [-70, -270, 70, 10], res: 1.6, margin: 2 });
+  deck.add('glove', { draw: glove, box: [-74, -270, 70, 10], res: 1.6, margin: 1.6 });
   deck.add('sleeve', { draw: (k) => k.shape('M-50,-232L-62,-1150H62L48,-232Z', '#16242d', 0).line('M-30,-240L-36,-1140M44,-240L55,-1140', 2, SLATE), box: [-70, -1160, 70, -220], res: 0.5, margin: 2 });
-  deck.add('thumb', { draw: thumb, box: [-20, -160, 60, 14], res: 1.6, margin: 2 });
+  deck.add('thumb', { draw: thumb, box: [-20, -160, 66, 14], res: 1.6, margin: 1.6 });
   deck.add('scissors', { draw: scissors, box: [-80, -224, 80, 150], margin: 0.6, thick: 0.07, res: 1.2 });
+  deck.add('bladeL', { draw: half(-1), box: [-64, -224, 24, 140], margin: 0.6, thick: 0.05, res: 1.2 });
+  deck.add('bladeR', { draw: half(1), box: [-24, -224, 64, 140], margin: 0.6, thick: 0.05, res: 1.2 });
   offcuts.forEach((draw, i) => deck.add(`offcut${i}`, { draw, box: [-66, -34, 66, 30], margin: 2, res: 1 }));
   // The dark squares are cut by hand and pasted on, no two the same.
   const r = rng('squares');
@@ -214,6 +227,7 @@ export function cutScenery(deck: Deck, prints: Deck) {
     const d = `M${-47 + j()},${-47 + j()}L${j() * 4},${-47 + j() * 0.6}L${47 + j()},${-47 + j()}L${47 + j()},${47 + j()}L${j() * 4},${47 + j() * 0.6}L${-47 + j()},${47 + j()}Z`;
     deck.add(`square${i}`, { draw: (k) => k.shape(d, '#7f9a99', 0).hatch(d, 5.2, 0.78 + i * 1.57, 1.1, '#6f8c8d'), box: [-50, -50, 50, 50], margin: 1.5, thick: 0.02, res: 1.2 });
   }
+  cutProps(deck, prints);
   // Marks: a pasted frame, punched dots, photo corners, a warning star.
   deck.add('patch', { draw: (k) => k.shape('M-45,-45H45V45H-45Z', MADDER, 0).line('M-39,-39H39V39H-39Z', 2, PAPER), box: [-48, -48, 48, 48], margin: 1.5, thick: 0.02, res: 1.2 });
   deck.add('dot', { draw: (k) => k.oval(0, 0, 12, 12, MADDER, 0), box: [-15, -15, 15, 15], margin: 2.6, thick: 0.05, res: 1.4 });
@@ -339,6 +353,8 @@ function printCover(): HTMLCanvasElement {
   return c;
 }
 
+const NIGHT_LAMP = new Color('#ffe3bd');
+const NIGHT_SKY = new Color('#86a0d0');
 export class Book {
   readonly root = new Group();
   readonly lamp = new SpotLight('#fff3e3', LIGHT, 60, 0.74, 0.75, 0);
@@ -348,10 +364,28 @@ export class Book {
   private readonly strings: LineSegments;
   private readonly pageCanvas;
   private pageMap: CanvasTexture;
-  private folds: { l: Slip; r: Slip; z: number; angle: number; tilt: number; up: number }[] = [];
-  private flaps: { slip: Slip; x: number; z: number; size: number; late: number }[] = [];
-  private clouds: { slip: Slip; x: number; y: number; z: number; size: number }[] = [];
+  private folds: { name: string; l: Slip; r: Slip; z: number; angle: number; tilt: number; up: number; tall: number }[] = [];
+  /** `wob` tips a tree, in radians. */
+  readonly flaps: { slip: Slip; x: number; z: number; size: number; late: number; wob: number }[] = [];
+  /** `drop` 0 hangs, 1 lies on the table with its string cut; `push` is a finger in its side. */
+  readonly clouds: { slip: Slip; x: number; y: number; z: number; size: number; drop: number; push: number }[] = [];
   private wheel: Slip;
+  private readonly windows: Slip;
+  /** The table's own scissors, for hands that cannot leave them alone. */
+  readonly shears: { l: Slip; r: Slip; open: number };
+  /** The crown hangs on the keep until the ending takes it down. */
+  crowned = true;
+  crownSwing = 0;
+  /** How much the castle has suffered, 0..1; the same for both halves. */
+  wear = 0;
+  /** How late it is in the story, 0 morning .. 1 night: lamplight, and Evening's windows. */
+  late = 0;
+  /** A finger on the sky wheel. */
+  spin = 0;
+  /** The film has closed the book; whatever lies on the squares is between the pages. */
+  shut = false;
+  /** 1: only a small circle of lamplight is left, for a king by himself. */
+  lonely = 0;
   strips: { w: Slip; b: Slip };
   /** Everything that moves by itself. */
   open = 1;
@@ -433,21 +467,22 @@ export class Book {
     table.rotation.x = -Math.PI / 2;
     table.castShadow = false;
 
-    const fold = (name: string, z: number, angle: number, tilt: number, up = 0) => this.folds.push({ l: deck.deal(`${name}L`), r: deck.deal(`${name}R`), z, angle, tilt, up });
-    fold('castle', -5.0, -0.3, 0.42);
+    const fold = (name: string, z: number, angle: number, tilt: number, up = 0, tall = 1) => this.folds.push({ name, l: deck.deal(`${name}L`), r: deck.deal(`${name}R`), z, angle, tilt, up, tall });
+    fold('castle', -5.0, -0.3, 0.42, 0, 0.84);
     fold('grove', -4.55, -0.1, 0.4);
-    fold('crown', -4.96, -0.3, 0.42, 2.78);
+    fold('crown', -4.96, -0.3, 0.42, 2.34);
+    this.windows = deck.deal('windows');
     this.wheel = deck.deal('wheel');
     for (const [x, z, size] of [[5.15, -3.2, 1], [5.45, -1.2, 0.86], [5.2, 0.9, 1.1], [5.5, 2.9, 0.9]] as const) {
-      this.flaps.push({ slip: deck.deal('topiary'), x: -x, z, size, late: z }, { slip: deck.deal('fir'), x, z: z + 0.3, size, late: z + 0.5 });
+      this.flaps.push({ slip: deck.deal('topiary'), x: -x, z, size, late: z, wob: 0 }, { slip: deck.deal('fir'), x, z: z + 0.3, size, late: z + 0.5, wob: 0 });
     }
-    [[-3.1, 3.7, -5.6, 1], [2.7, 4.2, -5.9, 1.15], [4.7, 2.9, -5.3, 0.8]].forEach(([x, y, z, size], i) => this.clouds.push({ slip: deck.deal(`cloud${i}`), x: x!, y: y!, z: z!, size: size! }));
+    [[-2.9, 2.75, -5.1, 0.95], [2.5, 3.0, -5.2, 1.05], [4.6, 2.2, -4.9, 0.8]].forEach(([x, y, z, size], i) => this.clouds.push({ slip: deck.deal(`cloud${i}`), x: x!, y: y!, z: z!, size: size!, drop: 0, push: 0 }));
     this.strips = { w: deck.deal('stripW'), b: deck.deal('stripB') };
     // The maker has only just got up from the table.
     const lay = (name: string, x: number, z: number, turn: number, size = 1) => deck.deal(name).m.makeRotationY(turn).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).scale(new Vector3(size, size, 1)).setPosition(x, TABLE + 0.04, z);
     lay('scissors', -3.35, 8.6, 0.62, 1.05);
-    lay('scissors', -9.6, 3.4, -0.5, 1.2);
-    for (const [i, x, z, a] of [[0, -0.9, 6.75, 0.3], [1, 0.8, 7.0, 2], [3, 3.7, 7.1, 0.5], [2, -8.2, -1.6, 1.1], [0, -7.6, 0.4, 2.2], [1, -9.2, -2.8, 0.4], [3, -7.8, 5.2, 0.9], [2, 7.9, 4.9, 0.2], [0, 8.8, -4.3, 1.4], [1, 1.9, 8.3, 0.7]] as const) lay(`offcut${i}`, x, z, a, 0.8);
+    this.shears = { l: deck.deal('bladeL'), r: deck.deal('bladeR'), open: 0.12 };
+    for (const [i, x, z, a] of [[0, -0.9, 6.75, 0.3], [1, 0.8, 7.0, 2], [3, 3.7, 7.1, 0.5], [2, 7.3, 6.3, 0.2], [0, 8.8, 7.2, 1.4], [1, 1.9, 8.3, 0.7]] as const) lay(`offcut${i}`, x, z, a, 0.8);
     const thread = new BufferGeometry();
     thread.setAttribute('position', new BufferAttribute(new Float32Array(this.clouds.length * 12), 3));
     this.strings = new LineSegments(thread, new LineBasicMaterial({ color: '#b9b4a6', transparent: true, opacity: 0.55 }));
@@ -486,33 +521,53 @@ export class Book {
       for (const [slip, glue, s] of [[f.r, gr, 1], [f.l, gl, -1]] as const) {
         const x = glue.clone().addScaledVector(crease, -glue.dot(crease)).normalize().multiplyScalar(s);
         const z = x.clone().cross(crease);
-        slip.m.makeBasis(x, crease, z).setPosition(crease.clone().multiplyScalar(f.up).add(new Vector3(slide, 0, f.z)));
+        slip.m.makeBasis(x, crease, z).setPosition(crease.clone().multiplyScalar(f.up).add(new Vector3(slide, 0, f.z))).scale(new Vector3(1, f.tall, 1));
         slip.on = this.open > 0.02;
+        if (f.name === 'castle') {
+          // Every quarrel costs the house another ragged strip from the top; it is the same house.
+          const n = Math.PI / 2 + s * 0.13;
+          Object.assign(slip, this.wear > 0.08 ? { hi: 4.1 - this.wear * 1.75, angle: n, seed: 11 } : { hi: 99 });
+          if (s > 0) {
+            this.windows.m.copy(slip.m).multiply(new Matrix4().makeTranslation(0, 0, 0.035));
+            this.windows.on = slip.on && this.late > 0.02 && this.open > 0.9;
+            Object.assign(this.windows, { hi: slip.hi, angle: slip.angle, seed: slip.seed, shade: 0.5 + this.late * 1.25 });
+          }
+        }
+        if (f.name === 'crown') {
+          slip.on = slip.on && this.crowned;
+          if (this.crownSwing) slip.m.multiply(new Matrix4().makeRotationZ(this.crownSwing));
+        }
       }
     }
     // The wheel rides on a slider behind the keep and is drawn up by its string.
-    const lean = -0.42;
-    const rise = -1.7 + 4.6 * this.up;
-    this.wheel.m.makeRotationX(lean).setPosition(0, rise * Math.cos(lean), -5.45 + rise * Math.sin(lean)).multiply(new Matrix4().makeRotationZ(this.turn));
+    const lean = -0.3;
+    const rise = -2 + 4.25 * this.up;
+    this.wheel.m.makeRotationX(lean).setPosition(0, rise * Math.cos(lean), -5.9 + rise * Math.sin(lean)).multiply(new Matrix4().makeRotationZ(this.turn + this.spin)).scale(new Vector3(0.82, 0.82, 1));
     this.wheel.on = this.open > 0.95;
     for (const f of this.flaps) {
       const late = (f.late + 4) / 9;
       const u = clamp((this.up * 1.5 - late * 0.5) / 1);
       const page = f.x < 0 ? this.page.left : this.page.right;
-      f.slip.m.makeRotationX(-(1.53 - 1.13 * u)).scale(new Vector3(f.size, f.size, 1)).setPosition(f.x, 0.01, f.z).premultiply(page);
+      f.slip.m.makeRotationX(-(1.53 - 1.13 * u)).multiply(new Matrix4().makeRotationZ(f.wob)).scale(new Vector3(f.size, f.size, 1)).setPosition(f.x, 0.01, f.z).premultiply(page);
       f.slip.on = this.open > 0.05;
     }
     const p = this.strings.geometry.getAttribute('position') as BufferAttribute;
     this.clouds.forEach((c, i) => {
-      const y = c.y + (1 - this.sky01) * 7;
-      const a = Math.sin(this.sway + i * 2) * 0.05;
-      c.slip.m.makeRotationZ(a).multiply(new Matrix4().makeRotationX(-0.5)).scale(new Vector3(c.size, c.size, 1)).setPosition(c.x + a * 5, y, c.z);
+      const a = Math.sin(this.sway + i * 2) * 0.05 + c.push;
+      const hang = c.y + (1 - this.sky01) * 7;
+      const x = c.x + a * 5 * (1 - c.drop) + (c.x < 0 ? -1.4 : 1.2) * c.drop;
+      const y = c.drop >= 1 ? 0.06 : hang + (0.06 - hang) * c.drop;
+      const z = c.z + c.drop * 0.75;
+      c.slip.m.makeRotationZ(a * (1 - c.drop)).multiply(new Matrix4().makeRotationX(-0.5 - c.drop * 0.9)).scale(new Vector3(c.size, c.size, 1)).setPosition(x, y, z);
       for (const [j, dx] of [-0.34, 0.34].entries()) {
-        const x = c.x + a * 5 + dx * c.size;
-        p.setXYZ(i * 4 + j * 2, x, y + 0.26 * c.size, c.z);
-        p.setXYZ(i * 4 + j * 2 + 1, c.x + dx * c.size, y + 14, c.z + 3);
+        const at = x + dx * c.size;
+        // A cut string hangs where it was cut.
+        const low = c.drop > 0 ? c.y + 1.4 : y + 0.26 * c.size;
+        p.setXYZ(i * 4 + j * 2, c.drop > 0 ? c.x + dx * c.size + a : at, low, c.z);
+        p.setXYZ(i * 4 + j * 2 + 1, c.x + dx * c.size, Math.max(y, c.y) + 14, c.z + 3);
       }
     });
+    for (const [slip, k] of [[this.shears.l, 1], [this.shears.r, -1]] as const) slip.m.makeRotationY(-0.75 + k * this.shears.open).multiply(new Matrix4().makeRotationX(-Math.PI / 2)).scale(new Vector3(1.15, 1.15, 1)).setPosition(-7.4, TABLE + (k > 0 ? 0.04 : 0.1), 6.6);
     p.needsUpdate = true;
     for (const c of ['w', 'b'] as const) {
       const side = c === 'w' ? -1 : 1;
@@ -522,8 +577,12 @@ export class Book {
       this.strips[c].on = this.open > 0.05;
     }
     this.lamp.position.set(LAMP.x + this.swing, LAMP.y - this.swing * 0.3, LAMP.z + this.swing * 0.5);
-    this.lamp.intensity = LIGHT * this.light;
-    this.sky.intensity = SKY * (0.25 + 0.75 * this.light);
+    this.lamp.intensity = LIGHT * this.light * (1 + 0.12 * this.lonely);
+    this.lamp.color.set('#fff3e3').lerp(NIGHT_LAMP, this.late);
+    this.lamp.angle = 0.74 - 0.38 * this.lonely;
+    this.lamp.penumbra = 0.75;
+    this.sky.color.set('#c3d0da').lerp(NIGHT_SKY, this.late);
+    this.sky.intensity = SKY * (0.25 + 0.75 * this.light) * (1 - 0.18 * this.late) * (1 - 0.45 * this.lonely);
   }
 }
 

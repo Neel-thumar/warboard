@@ -1,18 +1,27 @@
 /** The Breakfast War. 05:40, a sleeping kitchen, and a disagreement about who serves breakfast. */
-import { Color, type BufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
-import type { Beat, PieceState, Result, Square } from '@chess/core';
-import { Stage3D, at, squareFrom } from '../kit/stage3d';
-import { Scenes, outBack, ring, rng, linear, outCubic } from '../kit/timeline';
+import { Color as Tint, type BufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
+import type { Beat, Color, Gesture, PieceState, Result, Square } from '@chess/core';
+import { Stage3D, at, mixView, squareFrom } from '../kit/stage3d';
+import { Scenes, linear, outCubic, type Scene } from '../kit/timeline';
 import type { Host, Marks, Pace, World, WorldModule } from '../types';
-import { Actor, TALL, makeProps, tip, type Props } from './actors';
+import { Actor, makeProps, tip, type Props } from './actors';
 import { Acts, type Troupe } from './acts';
+import { Cat } from './cat';
+import { capture } from './fights';
+import { finale } from './finale';
+import { hatch } from './hatch';
+import * as moments from './moments';
 import { weld } from './geo';
+import { Hud, Promotion } from './Hud';
+import { Life, secrets } from './life';
 import { MarkSet } from './marks';
-import { PIVOT, makeModels } from './models';
+import { Sound } from './sound';
+import { still } from './poster';
+import { loadModels } from './shapes';
 import { Place } from './place';
-import { character, epilogue, narrate, opening } from './story';
+import { WORD, caption, character, epilogue, narrate, opening } from './story';
 import { makeSurfaces } from './surface';
-import { drawBits, traceOf, type Bit, type Trace } from './traces';
+import { drawBits, isTrace, settle as rest, traceOf, tracesOf, variantOf, type Bit, type Trace } from './traces';
 
 class Breakfast implements World {
   private readonly stage: Stage3D;
@@ -25,22 +34,35 @@ class Breakfast implements World {
   private readonly loose: Bit[] = [];
   private readonly shade: HTMLElement;
   private readonly wires: Mesh<BufferGeometry, MeshBasicMaterial>[] = [];
+  private readonly cat: Cat;
   private traces: Trace[] = [];
+  /** The ending waits here until the last move has finished. */
+  private pending: { result: Result; pace: Pace } | null = null;
+  private over = false;
+  private result: Result | null = null;
+  private marked: Marks | null = null;
+  private size = { width: 1, height: 1, dpr: 1 };
+  private clock = 0;
   private past: Beat[] = [];
   private dirty = true;
+  private beat = 0;
   private flipped = false;
-  private waiting = false;
-  private idle = 6000;
-  private luck = rng('idle');
+  private slept = 0;
+  private readonly life: Life;
+  private readonly sound: Sound;
   private held: { from: Square; aim: Vector3; now: Vector3 } | null = null;
 
   constructor(private readonly host: Host) {
-    this.stage = new Stage3D(host, { pitch: { wide: 45, tall: 56 }, fov: 30, half: 4.12, height: 1.25 });
+    this.stage = new Stage3D(host, { pitch: { wide: 42, tall: 56 }, fov: 30, half: 4.12, height: 1.25, scenery: { wide: 2.5, tall: 0 } });
     this.stage.renderer.toneMappingExposure = 1.05;
-    this.stage.scene.background = new Color('#05070c');
+    this.stage.renderer.shadowMap.autoUpdate = false;
+    this.stage.renderer.debug.checkShaderErrors = import.meta.env.DEV && location.search.includes('shaders');
+    this.stage.scene.background = new Tint('#05070c');
     const surfaces = makeSurfaces();
     this.place = new Place(this.stage.renderer, this.stage.scene, surfaces, host.quality());
-    this.props = makeProps(this.stage.scene, makeModels(), surfaces);
+    const models = loadModels();
+    this.props = makeProps(this.stage.scene, models, surfaces);
+    this.cat = new Cat(this.place.set, models.forms, surfaces.fur);
     this.marks = new MarkSet(this.stage.scene, surfaces);
     for (let i = 0; i < 4; i++) {
       // Two slots seen from above, full of red wire.
@@ -57,11 +79,17 @@ class Breakfast implements World {
     const troupe: Troupe = {
       stage: this.stage, place: this.place, cloth: this.place.cloth, actors: this.actors, loose: this.loose, scenes: this.scenes,
       calm: () => host.motion() === 'calm',
+      cue: (name, strength, x) => this.sound?.cue(name, strength ?? 1, x ?? 0),
     };
     this.acts = new Acts(troupe);
+    this.sound = new Sound(host);
+    this.life = new Life(host, this.acts, this.cat);
+    // Everything that may ever appear is compiled now, not in the middle of a scene.
+    this.stage.renderer.compile(this.stage.scene, this.stage.camera);
   }
 
   show(pieces: PieceState[], past: readonly Beat[]) {
+    this.pending = null;
     this.scenes.skip(true);
     this.settle(pieces, past);
     this.stage.view = this.stage.home();
@@ -70,7 +98,11 @@ class Breakfast implements World {
   private settle(pieces: PieceState[], past: readonly Beat[]) {
     this.past = [...past];
     this.loose.length = 0;
-    this.traces = past.filter((b) => b.capture).map(traceOf);
+    this.traces = tracesOf(past);
+    this.over = false;
+    this.result = null;
+    const taken = new Map<string, number>();
+    for (const b of past) if (b.capture) taken.set(b.id, (taken.get(b.id) ?? 0) + 1);
     const ids = new Set(pieces.map((p) => p.id));
     for (const id of [...this.actors.keys()]) if (!ids.has(id)) this.actors.delete(id);
     for (const p of pieces) {
@@ -78,14 +110,17 @@ class Breakfast implements World {
       if (!a) this.actors.set(p.id, (a = new Actor(p)));
       if (a.type !== p.type) a.dress(p.type);
       a.rest(p.square);
+      a.medal = (taken.get(p.id) ?? 0) >= 3 ? 1 : 0;
     }
     this.stage.kick.set(0, 0, 0);
     this.place.cloth.ruckHeight.value = 0;
     // The kitchen brightens as the board empties.
     this.place.light = 1;
     this.place.swing.set(0, 0);
-    this.place.dawn = Math.min(1, Math.max(0, (26 - pieces.length) / 18));
+    this.place.dawn = dawnAt(pieces.length);
     this.place.relight();
+    this.cat.rest(pieces.length);
+    this.life.settle(pieces.length, this.actors);
     this.held = null;
     this.dirty = true;
   }
@@ -98,34 +133,97 @@ class Breakfast implements World {
     // Moved by hand: it is already nearly there and only has to be set down.
     const hand = this.held?.from === beat.from ? this.held.now.clone() : null;
     if (this.held) { this.on(this.held.from)?.rest(); this.held = null; }
-    const s = this.scenes.start();
+    const s = this.scenes.start(), { acts } = this;
     const victim = beat.capture && this.actors.get(beat.capture.id);
-    let end: number;
-    if (victim) {
-      const trace = traceOf(beat);
+    const full = pace === 'full' || pace === 'film';
+    let trace: Trace | null = null;
+    if (isTrace(beat)) {
+      trace = traceOf(past, past.length - 1);
       for (const b of trace.bits) b.node.visible = false;
       this.traces.push(trace);
-      end = this.acts.capture(s, beat, hero, victim, trace);
-    } else if (hand) {
-      const to = at(beat.to);
+    }
+    let end: number;
+    const to = at(beat.to);
+    if (victim) end = capture({ a: acts, s, beat, hero, victim, trace: trace!, variant: variantOf(past, past.length - 1) });
+    else if (beat.castle && this.actors.has(beat.castle.rookId)) end = moments.castle(acts, s, 0, hero, this.actors.get(beat.castle.rookId)!, beat);
+    else if (hand) {
       s.tween(0, 170, (v, u) => { hero.root.position.lerpVectors(hand, to, v); hero.root.position.y = hand.y * (1 - u * u); }, outCubic);
-      this.acts.rattle(s, 165, to, hero.type === 'r' ? 0.9 : 0.3, [hero]);
+      acts.step(s, 165, hero, 0.8);
+      acts.rattle(s, 165, to, hero.type === 'r' ? 0.9 : 0.3, [hero]);
       end = 200;
-    } else end = this.acts.travel(s, 0, hero, at(beat.from), at(beat.to)) + 60;
-    if (beat.castle) {
-      const rook = this.actors.get(beat.castle.rookId);
-      if (rook) end = Math.max(end, this.acts.travel(s, 160, rook, at(beat.castle.from), at(beat.castle.to)));
+    } else end = acts.travel(s, 0, hero, at(beat.from), to) + 60;
+    if (victim && pace === 'full' && !beat.promotion && this.host.motion() === 'full') this.approach(s, at(beat.capture!.square), at(beat.from), beat.piece === 'r', end);
+    if (beat.promotion) end = hatch(acts, s, end, hero, beat, trace!, pace === 'full');
+    // What the table makes of it. Only one thing at a time, the largest.
+    const foe = beat.color === 'w' ? 'b' : 'w', king = this.actors.get(foe === 'w' ? 'wke1' : 'bke8');
+    if (full && !beat.end) {
+      const place = at(beat.capture?.square ?? beat.to);
+      if (beat.check && king) {
+        const by = [to];
+        // The other one is whoever has just been uncovered: it stands on the line the mover came from.
+        if (beat.facts.includes('doubleCheck')) by.unshift(at(beat.from));
+        end = moments.check(acts, s, end - 60, king, by);
+        moments.lean(s, end - 860, hero, king.root.position);
+      }
+      if (beat.facts.includes('firstQueenFall')) end = moments.silence(acts, s, end, place, hero);
+      else if (beat.capture && hero.medal === 0 && beat.hero.taken.length === 3) end = moments.medal(acts, s, end, hero);
+      else if (beat.facts.includes('firstBlood')) end = moments.firstBlood(acts, s, end, place, hero);
+      else if (beat.facts.includes('kingAlone') && king) end = moments.alone(acts, s, end, this.actors.get(after.filter((p) => p.color === 'w').length === 1 ? 'wke1' : 'bke8') ?? king);
+      else if (beat.facts.includes('threshold') && !beat.capture) end = moments.stirring(acts, s, end, hero);
     }
-    if (beat.promotion) {
-      s.tween(end, 180, (v) => hero.body.scale.setScalar(1 - 0.9 * v));
-      s.call(end + 180, () => { const { position, rotation } = hero.root; hero.dress(beat.promotion!); hero.restParts(); hero.root.position.copy(position); hero.root.rotation.copy(rotation); });
-      s.tween(end + 180, 380, (v) => hero.body.scale.setScalar(0.1 + 0.9 * v), outBack(2));
-      end += 580;
+    if (beat.capture || beat.promotion) this.tidy(s, Math.max(600, end - 700), past, pace !== 'brisk');
+    if (beat.capture) {
+      const d0 = this.place.dawn, d1 = dawnAt(after.length), t0 = Math.max(300, end - 600);
+      if (d1 !== d0) s.tween(t0, 600, (v) => { this.place.dawn = d0 + (d1 - d0) * v; this.place.relight(); });
+      this.cat.go(s, t0, 600, Cat.at(after.length));
     }
+    const f = this.flipped ? -1 : 1;
+    this.cat.watch(s, 60, 300, to.x * f, to.z * f);
     const total = Math.max(end, s.end);
     s.call(total + 1, () => this.settle(after, past));
-    if (pace === 'brisk') s.speed = Math.max(1, total / (victim ? 620 : beat.promotion ? 800 : 300));
+    if (full && victim && !beat.promotion) s.speed = Math.min(1.25, Math.max(1, end / 2900));
+    if (pace === 'brisk') s.speed = Math.max(1, total / (beat.promotion ? 860 : victim ? 620 : 285));
+    this.life.stir();
+    this.sound.mood(beat.tension, this.place.dawn, !!beat.check, past.length);
     this.dirty = true;
+  }
+
+  /** The camera leans in for a fight and is back before the next move can begin. */
+  private approach(s: Scene, square: Vector3, from: Vector3, far: boolean, end: number) {
+    const home = this.stage.home();
+    // A toaster shoots across the table: both ends of that belong in the picture.
+    const d = far ? square.distanceTo(from) : 0, where = far ? square.clone().lerp(from, 0.45) : square;
+    const near = { ...home, target: home.target.clone().lerp(where, 0.62).setY(0.25), distance: home.distance * Math.min(0.95, 0.62 + 0.045 * Math.max(0, d - 1.5)), pitch: home.pitch - 9 };
+    s.tween(40, 620, (v) => { this.stage.view = mixView(home, near, v); });
+    s.tween(Math.max(700, end - 330), 520, (v) => { this.stage.view = mixView(near, this.stage.home(), v); });
+  }
+
+  /** Old remains are swept to the edge of the table while everybody looks at the new ones. */
+  private tidy(s: Scene, t: number, past: readonly Beat[], brush: boolean) {
+    const now = tracesOf(past);
+    let first: Vector3 | null = null, last: Vector3 | null = null;
+    for (const [i, trace] of this.traces.entries()) {
+      if (trace.swept || !now[i]?.swept) continue;
+      for (const b of trace.bits) {
+        const p = b.node.position.clone(), away = b.away;
+        if (away && !b.wet && away.key === b.key) {
+          first ??= p.clone(); last = away.pos;
+          s.tween(t + b.luck * 90, 460, (v) => { b.node.position.lerpVectors(p, away.pos, v); b.node.position.y = p.y + (away.pos.y - p.y) * v + 0.02 * Math.sin(v * 20); b.node.scale.lerpVectors(b.scale, away.scale, v); });
+        } else if (!b.wet) s.tween(t + b.luck * 90, 260, (v) => b.node.scale.copy(b.scale).multiplyScalar(Math.max(0.001, 1 - v)));
+        s.call(t + 600, () => rest(b, true));
+      }
+    }
+    if (!first || !last || !brush) return;
+    const tool = this.acts.bit('brush'), a = first, z = last;
+    this.acts.cue(s, t, 'brush', 0.6, a.x);
+    s.tween(t - 80, 640, (_, u) => {
+      tool.node.visible = u > 0 && u < 1;
+      tool.node.position.lerpVectors(a, z, Math.min(1, u * 1.12));
+      tool.node.position.y = 0.04 + 0.5 * Math.max(0, u - 0.86) * 4;
+      tool.node.position.x += Math.sin(u * 26) * 0.13;
+      tool.node.rotation.set(0.2, 0.35 + Math.sin(u * 26) * 0.35, 0);
+      tool.node.scale.setScalar(Math.min(1, u * 8, (1 - u) * 8));
+    }, linear);
   }
 
   arrive(pace: Pace) {
@@ -142,11 +240,32 @@ class Breakfast implements World {
       this.place.relight();
     });
   }
-  end(_result: Result, _pace: Pace) { this.dirty = true; }
-  skip() { this.scenes.skip(true); this.dirty = true; }
-  busy() { return this.scenes.busy(); }
+  end(result: Result, pace: Pace) {
+    this.pending = { result, pace };
+    this.host.wake();
+    if (!this.scenes.busy()) this.finish();
+  }
+  private finish() {
+    if (!this.pending) return;
+    const { result, pace } = this.pending;
+    this.pending = null;
+    this.over = true;
+    this.result = result;
+    this.scenes.skip(true);
+    this.dirty = true;
+    const s = this.scenes.start();
+    finale({ a: this.acts, s, cat: this.cat, past: this.past, close: pace === 'full' || pace === 'film' }, result);
+    if (pace === 'instant') this.scenes.skip(true);
+    else if (pace === 'brisk') s.speed = Math.max(1, s.end / 3900);
+  }
+  skip() {
+    this.scenes.skip(true);
+    if (this.pending) { this.finish(); this.scenes.skip(true); this.stage.view = this.stage.home(); }
+    this.dirty = true;
+  }
+  busy() { return this.scenes.busy() || !!this.pending; }
 
-  mark(marks: Marks) { this.marks.set(marks); this.dirty = true; }
+  mark(marks: Marks) { this.marked = marks; this.marks.set(marks); this.dirty = true; }
 
   drag(to: { from: Square; x: number; y: number } | null) {
     this.dirty = true;
@@ -182,43 +301,14 @@ class Breakfast implements World {
   }
   project(square: Square) { return this.stage.project(square); }
 
-  poke(x: number, y: number) {
-    const ray = this.stage.cast(x, y).ray;
-    let best: Actor | null = null, near = 9e9;
-    const c = new Vector3();
-    for (const a of this.actors.values()) for (const h of [0.2, 0.6, 0.95]) {
-      c.copy(a.root.position).setY(TALL[a.type] * h);
-      if (ray.distanceToPoint(c) > (a.type === 'r' ? 0.38 : 0.26)) continue;
-      const d = ray.origin.distanceTo(c);
-      if (d < near) { near = d; best = a; }
-    }
-    if (!best) return false;
-    this.fidget(best, 1);
-    return true;
-  }
-
-  /** One small thing in character. */
-  private fidget(a: Actor, force: number) {
-    if (this.scenes.busy()) return;
-    const s = this.scenes.start(true), p = a.parts;
-    if (a.type === 'p') s.tween(0, 800, (_, u) => tip(p.egg!, Math.cos(u * 7), Math.sin(u * 7), ring(3, 2.2)(u) * 0.45 * force), linear);
-    else if (a.type === 'q') s.tween(0, 700, (_, u) => { p.lid!.position.y = PIVOT.lid + Math.abs(Math.sin(u * 26)) * Math.sin(Math.PI * u) * 0.05 * force; }, linear);
-    else if (a.type === 'k') s.tween(0, 700, (v) => { p.crank!.rotation.y = v * Math.PI * 2; }, outBack(1.2));
-    else if (a.type === 'r') s.tween(0, 420, (_, u) => { p.s1!.position.y = PIVOT.slice + Math.abs(Math.sin(u * 9)) * (1 - u) * 0.14 * force; }, linear);
-    else if (a.type === 'n') s.tween(0, 620, (_, u) => { a.spin.rotation.y = a.facing + ring(3, 2)(u) * 0.25 * force; tip(a.body, -1, 0, Math.sin(Math.PI * u) * 0.12 * force); }, linear);
-    else s.tween(0, 620, (_, u) => tip(a.body, Math.cos(a.facing), 0.4, ring(2, 2.5)(u) * 0.24 * force), linear);
-    s.call(s.end + 1, () => a.rest());
-    this.host.wake();
-  }
+  poke(x: number, y: number) { return !this.busy() && this.life.poke(x, y); }
+  hover(x: number, y: number) { return this.squareAt(x, y) ? '' : this.life.under(x, y) ? 'pointer' : ''; }
+  gesture(color: Color, gesture: Gesture) { if (!this.busy() && !this.over) this.life.gesture(color, gesture); }
 
   frame(dt: number) {
-    // While asleep the app looks in four times a second (its first dt after a rest is exactly 16).
-    this.idle -= this.waiting && dt === 16 ? 250 : dt;
-    if (this.idle <= 0) {
-      this.idle = 5000 + this.luck() * 7000;
-      const all = [...this.actors.values()];
-      if (!this.scenes.active() && !this.held && all.length) this.fidget(all[Math.floor(this.luck() * all.length)]!, 0.55);
-    }
+    // The app passes a short dt after a rest; the rest itself is ours to count.
+    this.life.tick(dt + this.slept, !this.scenes.active() && !this.held);
+    this.sound?.tick();
     if (this.flipped !== this.host.flipped()) {
       this.flipped = this.host.flipped();
       this.place.flip(this.flipped);
@@ -229,6 +319,7 @@ class Breakfast implements World {
     }
     const active = this.scenes.active();
     this.scenes.update(dt);
+    if (this.pending && !this.scenes.busy()) this.finish();
     let moving = false;
     if (this.held) {
       const a = this.on(this.held.from), { aim, now } = this.held;
@@ -243,16 +334,24 @@ class Breakfast implements World {
       }
     }
     if (active || moving || this.dirty) {
+      // In motion a shadow may be one frame late; that is half the work of the whole picture.
+      this.beat = this.dirty ? 0 : this.beat + 1;
+      this.stage.renderer.shadowMap.needsUpdate = this.beat % 2 === 0;
       this.dirty = false;
+      this.clock += dt;
+      this.cat.sway(this.clock);
       this.draw();
     }
-    this.waiting = !(this.scenes.active() || moving);
-    return this.waiting ? 250 : 0;
+    const resting = !(this.scenes.active() || moving || this.dirty);
+    // Music is written a little ahead, so with sound on it may not sleep long.
+    this.slept = resting ? Math.max(20, Math.min(this.life.next(), this.sound?.playing ? 200 : 60000)) : 0;
+    return this.slept;
   }
 
   private draw() {
     const { props, stage } = this;
     props.begin();
+    props.detail(stage.view.distance < stage.home().distance * 0.62);
     let hot = 0;
     for (const w of this.wires) w.visible = false;
     for (const a of this.actors.values()) {
@@ -268,6 +367,7 @@ class Breakfast implements World {
     for (const t of this.traces) drawBits(t.bits, props);
     drawBits(this.loose, props);
     props.finish();
+    this.place.cloth.update();
     stage.aim();
     this.place.backdrop(stage.camera, stage.view);
     stage.render();
@@ -275,6 +375,7 @@ class Breakfast implements World {
 
   resize(width: number, height: number, dpr: number) {
     // The interface may have changed the free area; a running shot simply continues from home.
+    this.size = { width, height, dpr };
     this.stage.resize(width, height, dpr);
     this.place.resize(width, height);
     this.dirty = true;
@@ -289,32 +390,79 @@ class Breakfast implements World {
     this.stage.view = { ...home, target: c, distance: home.distance * { close: 0.24, follow: 0.42, last: 0.5 }[shot.kind], pitch: shot.kind === 'close' ? 26 : 34 };
   }
   async poster() {
-    this.draw();
+    this.skip();
+    const { stage, place, props, cat } = this, { width, height, dpr } = this.size;
+    const pieces: PieceState[] = [...this.actors.values()].map((a) => ({ id: a.id, type: a.type, color: a.side, square: a.square }));
+    const medals = new Set([...this.actors.values()].filter((a) => a.medal).map((a) => a.id));
+    const set = still(pieces, this.past, this.result, medals);
+    const pose = { ...cat.pose }, paw = cat.paw.out, dawn = place.dawn, light = place.light, home = place.set.rotation.y;
+    // A portrait is taken in good light, but at the hour at which it happened.
+    place.flip(false);
+    place.light = 1;
+    place.dawn = this.result && !this.result.winner ? 1 : Math.max(0.12, dawn);
+    place.relight();
+    Object.assign(cat.pose, { x: 1.55, y: -0.05, yaw: -0.1, nod: 0.05, tilt: 0.06, open: 0.8, lookX: -0.2, lookY: 0.1, tail: 0 });
+    cat.paw.out = 0;
+    cat.update();
+    this.marks.set({ selected: null, targets: [], last: null, check: null, focus: null });
+    stage.resize(1200, 1500, 1);
+    stage.renderer.setPixelRatio(1);
+    stage.renderer.setSize(1200, 1500, false);
+    place.resize(1200, 1500);
+    stage.view = set.view;
+    props.begin();
+    props.detail(true);
+    for (const w of this.wires) w.visible = false;
+    for (const a of set.actors) a.draw(props);
+    drawBits(set.bits, props);
+    props.finish();
+    stage.renderer.shadowMap.needsUpdate = true;
+    stage.aim();
+    place.backdrop(stage.camera, stage.view);
+    stage.render();
     const c = document.createElement('canvas');
     c.width = 1200;
     c.height = 1500;
-    const src = this.stage.renderer.domElement, k = Math.max(1200 / src.width, 1500 / src.height);
-    c.getContext('2d')!.drawImage(src, (1200 - src.width * k) / 2, (1500 - src.height * k) / 2, src.width * k, src.height * k);
+    const g = c.getContext('2d')!;
+    g.drawImage(stage.renderer.domElement, 0, 0, 1200, 1500);
+    const shade = g.createRadialGradient(600, 780, 520, 600, 780, 1050);
+    shade.addColorStop(0, 'rgba(8,8,16,0)');
+    shade.addColorStop(1, 'rgba(8,8,16,.6)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 1200, 1500);
+    // And the table is as it was, before anybody could see.
+    Object.assign(cat.pose, pose);
+    cat.paw.out = paw;
+    cat.update();
+    place.dawn = dawn;
+    place.light = light;
+    place.flip(home !== 0);
+    if (this.marked) this.marks.set(this.marked);
+    this.resize(width, height, dpr);
+    this.beat = 0;
+    this.draw();
     return c;
   }
   dispose() {
+    this.sound.dispose();
     this.place.dispose();
     this.stage.dispose();
     this.shade.remove();
   }
 }
 
-const nothing = () => null;
+/** The kitchen brightens as the board empties: night at 26 pieces, morning at 7. */
+const dawnAt = (left: number) => Math.min(1, Math.max(0, (26 - left) / 19));
 export default {
   id: 'breakfast',
   title: 'The Breakfast War',
   sides: { w: 'the China', b: 'the Iron' },
   character, narrate, opening, epilogue,
-  caption: () => '',
-  pieceWord: { p: 'egg', n: 'creamer', b: 'shaker', r: 'toaster', q: 'teapot', k: 'pepper mill' },
+  caption,
+  pieceWord: WORD,
   create: (host) => new Breakfast(host),
-  Hud: nothing,
-  Promotion: nothing,
+  Hud,
+  Promotion,
   skin: 'world-breakfast',
-  secrets: {},
+  secrets,
 } satisfies WorldModule;

@@ -1,15 +1,15 @@
 /** The acting. Each kind has its own body language; every scene ends exactly at rest. */
-import { Color, Object3D, Quaternion, Vector3 } from 'three';
-import type { Beat, Square } from '@chess/core';
+import { Color, Euler, Object3D, Quaternion, Vector3 } from 'three';
+import type { Square } from '@chess/core';
 import { at, mixView, type Stage3D } from '../kit/stage3d';
 import {
   clamp, inBack, inCubic, inOut, inQuad, linear, mix, outBack, outCubic, outQuad, outQuint, ring, rng, thereAndBack,
-  type Scene, type Scenes,
+  type Ease, type Scene, type Scenes,
 } from '../kit/timeline';
 import { FOOT, squash, tip, type Actor } from './actors';
-import { PIVOT } from './models';
+import { PIVOT } from './measure';
 import type { Cloth, Place } from './place';
-import { settle, type Bit, type Trace } from './traces';
+import { MILK, settle, type Bit, type Trace } from './traces';
 
 export type Troupe = {
   stage: Stage3D;
@@ -20,15 +20,27 @@ export type Troupe = {
   loose: Bit[];
   scenes: Scenes;
   calm(): boolean;
+  /** A sound: name, strength 0..1, x on the table for left and right. */
+  cue(name: string, strength?: number, x?: number): void;
 };
-type Way = { dx: number; dz: number; dist: number; a: Vector3; b: Vector3 };
-const way = (a: Vector3, b: Vector3): Way => {
+/** Chains movements: each step goes from the last value to the next. Returns the end time. */
+export function keys(s: Scene, t: number, from: number, steps: [dur: number, to: number, ease?: Ease][], run: (v: number) => void) {
+  for (const [dur, to, ease] of steps) {
+    const a = from;
+    if (to !== a || !dur) s.tween(t, dur, (v) => run(mix(a, to, v)), ease ?? inOut);
+    t += dur;
+    from = to;
+  }
+  return t;
+}
+export type Way = { dx: number; dz: number; dist: number; a: Vector3; b: Vector3 };
+export const way = (a: Vector3, b: Vector3): Way => {
   const dist = Math.hypot(b.x - a.x, b.z - a.z);
   return { dx: (b.x - a.x) / (dist || 1), dz: (b.z - a.z) / (dist || 1), dist, a: a.clone(), b: b.clone() };
 };
-const along = (o: Object3D, w: Way, d: number) => { o.position.x = w.a.x + w.dx * d; o.position.z = w.a.z + w.dz * d; };
-const turnTo = (from: number, to: number) => from + ((((to - from + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
-const heading = (w: Way) => Math.atan2(-w.dz, w.dx);
+export const along = (o: Object3D, w: Way, d: number) => { o.position.x = w.a.x + w.dx * d; o.position.z = w.a.z + w.dz * d; };
+export const turnTo = (from: number, to: number) => from + ((((to - from + Math.PI) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) - Math.PI;
+export const heading = (w: Way) => Math.atan2(-w.dz, w.dx);
 
 /** A thing thrown from here to its rest pose, with one small bounce. */
 export function fling(s: Scene, t: number, dur: number, bit: Bit, from: Vector3, height: number, spins: number) {
@@ -59,7 +71,15 @@ export function spill(s: Scene, t: number, dur: number, bit: Bit) {
 }
 
 export class Acts {
-  constructor(private readonly t: Troupe) {}
+  /** A walk that leads straight into something else: no settling at the end. */
+  private brief = false;
+  approach(s: Scene, t: number, a: Actor, from: Vector3, to: Vector3) {
+    this.brief = true;
+    const end = this.travel(s, t, a, from, to);
+    this.brief = false;
+    return end;
+  }
+  constructor(readonly t: Troupe) {}
 
   // Reactions -----------------------------------------------------------------------------------------
 
@@ -136,8 +156,10 @@ export class Acts {
         tip(egg, w.dx, w.dz, 0.3 * Math.sin(u * Math.PI));
       }, linear);
       at += air;
+      this.step(s, at, a, last ? 1 : 0.6);
       s.tween(at, last ? 90 : 60, (_, u) => { a.root.position.y = 0; squash(a.body, 1 - 0.2 * Math.sin(Math.PI * u)); egg.position.y = PIVOT.egg + 0.05 * (1 - u); }, linear);
       if (last) {
+        if (this.brief) { s.call(at + 91, () => { tip(egg, 0, 1, 0); tip(a.body, 0, 1, 0); egg.position.y = PIVOT.egg; }); return at + 92; }
         // Wobbles like something with a round bottom and a high opinion of itself.
         s.tween(at, 460, (_, u) => {
           tip(egg, w.dx + w.dz * Math.sin(u * 9) * 0.8, w.dz - w.dx * Math.sin(u * 9) * 0.8, ring(2.6, 2.6)(u) * 0.62);
@@ -167,6 +189,8 @@ export class Acts {
       a.body.position.set(0, 0, 0);
     }, linear);
     const land = t + rear + air;
+    this.step(s, land, a, 1);
+    this.step(s, land + 70, a, 0.6);
     s.tween(land, 170, (_, u) => {
       a.root.position.y = 0;
       squash(a.body, 1 - 0.16 * Math.sin(Math.PI * u));
@@ -174,6 +198,7 @@ export class Acts {
     }, linear);
     // Milk has its own idea of when the ride is over.
     this.drops(s, land - 60, a, w, 5);
+    if (this.brief) return land + 171;
     s.tween(land + 150, 420, (v, u) => {
       a.spin.rotation.y = mix(go, turnTo(go, face), v) + ring(3, 2)(u) * 0.16;
       tip(a.body, w.dz, -w.dx, ring(3, 2.4)(u) * 0.14);
@@ -205,6 +230,9 @@ export class Acts {
       a.spin.rotation.y = a.facing + Math.PI * 2 * v;
     }, inOut);
     const land = t + 110 + dur;
+    this.cue(s, t + 120, 'slide', 0.5, w.a.x);
+    this.step(s, land - 40, a, 0.8);
+    if (this.brief) return land;
     s.tween(land - 60, 380, (_, u) => tip(a.body, w.dx, w.dz, ring(2, 3)(u) * 0.22), linear);
     return land;
   }
@@ -221,6 +249,7 @@ export class Acts {
         a.body.position.set(-w.dx * 0.07 * v, 0, -w.dz * 0.07 * v);
       }, outQuad);
       at += wind;
+      this.cue(s, at, 'shove', 0.8, w.a.x);
       s.tween(at, go, (v, u) => {
         along(a.root, w, (i + v) * step);
         tip(a.body, w.dx, w.dz, mix(-0.11, 0.15, Math.min(1, u * 2.2)) * (1 - 0.6 * u));
@@ -239,7 +268,7 @@ export class Acts {
       }, linear);
       const here = new Vector3(w.a.x + w.dx * (i + 1) * step, 0, w.a.z + w.dz * (i + 1) * step);
       this.rattle(s, at, here, stop ? 1.7 : 0.5, [a]);
-      if (stop) this.kick(s, at, 0.05);
+      if (stop) { this.kick(s, at, 0.05); this.step(s, at, a, 1); }
       const s1 = a.parts.s1!, s2 = a.parts.s2!;
       s.tween(at, 260, (_, u) => {
         s1.position.y = PIVOT.slice + Math.abs(Math.sin(u * 9)) * 0.07 * (1 - u) ** 2;
@@ -260,6 +289,9 @@ export class Acts {
       a.spin.rotation.y = a.facing + Math.sin(u * Math.PI) * 0.35;
       lid.position.y = PIVOT.lid + 0.022 * Math.abs(Math.sin(u * 30)) * Math.sin(Math.PI * u);
     }, inOut);
+    this.step(s, t + dur, a, 0.8);
+    this.cue(s, t + dur + 60, 'lid', 0.4, w.b.x);
+    if (this.brief) return t + dur;
     s.tween(t + dur, 380, (_, u) => {
       a.root.position.y = 0;
       squash(a.body, 1 - ring(1.5, 4)(u) * 0.09);
@@ -272,6 +304,7 @@ export class Acts {
   /** The old mill winds itself across: one click of the crank, one careful shuffle, and again. */
   private king(s: Scene, t: number, a: Actor, w: Way) {
     const clicks = Math.max(3, Math.round(w.dist * 3)), beat = 150, crank = a.parts.crank!, c0 = crank.rotation.y;
+    for (let i = 0; i < clicks; i++) this.cue(s, t + 90 + i * beat, 'crank', 0.6, w.a.x);
     for (let i = 0; i < clicks; i++) s.tween(t + 90 + i * beat, beat, (v, u) => {
       along(a.root, w, ((i + v) / clicks) * w.dist);
       const side = i % 2 ? 1 : -1;
@@ -282,250 +315,82 @@ export class Acts {
     return t + 90 + clicks * beat;
   }
 
-  // Captures ----------------------------------------------------------------------------------------------
+  // Sound: named by what makes it, so that the world can be mute without anybody noticing here ---------------
 
-  private bit(key: string, tint?: Bit['tint']): Bit {
-    const b: Bit = { node: new Object3D(), key, tint, wet: false, pos: new Vector3(), rot: new Object3D().rotation.clone(), scale: new Vector3(1, 1, 1), luck: 0.5 };
+  cue(s: Scene, t: number, name: string, strength = 1, x = 0) { s.effect(t, () => this.t.cue(name, strength, x)); }
+  /** A foot coming down: china or iron, light or heavy. */
+  step(s: Scene, t: number, a: Actor, strength: number) {
+    this.cue(s, t, a.type === 'r' ? 'thud' : a.side === 'w' ? 'china' : 'iron', strength * { p: 0.5, n: 0.7, b: 0.5, r: 1, q: 0.6, k: 0.7 }[a.type], a.root.position.x);
+  }
+  crash(s: Scene, t: number, victim: Actor, strength = 1) {
+    const x = victim.root.position.x;
+    if (victim.type === 'p') { this.cue(s, t, 'crack', strength, x); this.cue(s, t + 90, 'splat', strength, x); }
+    this.cue(s, t, victim.side === 'w' ? 'smash' : 'clang', strength * (victim.type === 'p' ? 0.5 : 1), x);
+  }
+
+  // Tools for scenes with loose things -----------------------------------------------------------------------
+
+  bit(key: string, tint?: Bit['tint']): Bit {
+    const b: Bit = { node: new Object3D(), key, tint, wet: false, swept: false, pos: new Vector3(), rot: new Euler(), scale: new Vector3(1, 1, 1), luck: 0.5 };
     b.node.visible = false;
     this.t.loose.push(b);
     return b;
   }
 
-  /** Breaks the victim into exactly what will lie on the cloth afterwards. */
-  private burst(s: Scene, t: number, trace: Trace, from: Vector3, force = 1, skip: Bit[] = []) {
+  /** Breaks something into exactly what will lie on the cloth afterwards. */
+  burst(s: Scene, t: number, trace: Trace, from: Vector3, force = 1, skip: Bit[] = []) {
     for (const b of trace.bits) {
-      if (skip.includes(b)) continue;
+      if (skip.includes(b) || (b.hatch && !skip.length && trace.bits.some((o) => !o.hatch))) continue;
       if (b.wet) spill(s, t + 60 + b.luck * 90, 620, b);
       else if (this.t.calm()) { b.node.visible = false; s.tween(t, 300, (v) => { settle(b); b.node.scale.multiplyScalar(Math.max(0.01, v)); }, outQuad); }
       else fling(s, t, 380 + b.luck * 260, b, from.clone().setY(from.y + b.luck * 0.2), (0.35 + b.luck * 0.75) * force, b.key === 'crumb' ? 1 : 0.8 + b.luck * 1.6);
     }
   }
 
-  capture(s: Scene, beat: Beat, hero: Actor, victim: Actor, trace: Trace): number {
-    if (this.t.calm()) return this.gentle(s, beat, hero, victim, trace);
-    if (beat.piece === 'r') return this.toast(s, beat, hero, victim, trace);
-    if (beat.piece === 'b') return this.sneeze(s, beat, hero, victim, trace);
-    return this.knock(s, beat, hero, victim, trace);
+  /** A breath of steam or dust: rises, widens and is gone. */
+  puff(s: Scene, t: number, at: Vector3 | (() => Vector3), size = 0.35, rise = 0.6, strength = 0.35, grey = 1, life = 700) {
+    if (this.t.calm()) strength *= 0.6;
+    const b = this.bit('steam', new Color(strength, grey, 0));
+    const o = new Vector3(), r = rng(`${t}${size}`)();
+    s.tween(t, life, (_, u) => {
+      if (!b.node.visible) { o.copy(typeof at === 'function' ? at() : at); b.node.visible = true; }
+      b.node.position.set(o.x + (r - 0.5) * 0.3 * u, o.y + rise * outQuad(u), o.z);
+      b.node.quaternion.copy(this.t.stage.camera.quaternion);
+      b.node.scale.setScalar(size * (0.5 + 1.1 * outQuad(u)));
+      b.tint!.setRGB(strength * Math.sin(Math.PI * Math.min(1, u * 1.02)) ** 0.8, grey, 0);
+      if (u >= 1) b.node.visible = false;
+    }, linear);
   }
 
-  private gentle(s: Scene, beat: Beat, hero: Actor, victim: Actor, trace: Trace) {
-    const p = victim.root.position.clone();
-    const from = at(beat.from), to = at(beat.to);
-    const w = way(from, p);
-    s.tween(0, 420, (v) => tip(victim.body, w.dx, w.dz, v * 0.5), inOut);
-    s.tween(300, 260, (v) => victim.body.scale.setScalar(1 - v * 0.98), inQuad);
-    s.call(560, () => { victim.visible = false; });
-    this.burst(s, 420, trace, p);
-    return this.travel(s, 520, hero, from, to) + 260;
-  }
-
-  /** The toaster does not go to the egg. It aims, and sends breakfast. */
-  private toast(s: Scene, beat: Beat, hero: Actor, victim: Actor, trace: Trace) {
-    const from = at(beat.from), to = at(beat.to), target = victim.root.position.clone();
-    const w = way(from, target);
-    const { s1, s2, knob } = hero.parts as Record<string, Object3D>;
-    const egg = victim.type === 'p';
-    const face = hero.facing;
-    // The long side turns to the target, so that everybody sees both barrels.
-    const aim = turnTo(face, Math.abs(w.dx) > Math.abs(w.dz) ? face + (w.dx * w.dz >= 0 ? 0.5 : -0.5) : face);
-
-    // Lever down: the slices go in, the wires begin to glow.
-    s.tween(0, 190, (v) => {
-      knob!.position.y = mix(0.46, 0.25, v);
-      s1!.position.y = mix(PIVOT.slice, 0.27, v);
-      s2!.position.y = mix(PIVOT.slice - 0.02, 0.27, v);
-      squash(hero.body, 1 - 0.05 * v);
-      hero.spin.rotation.y = mix(face, aim, v);
-    }, inBack(1.2));
-    s.tween(190, 130, (_, u) => squash(hero.body, 0.95 + 0.05 * outBack(3)(u)), linear);
-    this.rattle(s, 190, from, 0.3, [hero, victim]);
-    s.tween(190, 560, (v) => { hero.heat = v; }, inQuad);
-    // It hums, and leans back to aim.
-    s.tween(320, 430, (v, u) => {
-      tip(hero.body, -w.dx, -w.dz, 0.2 * v);
-      hero.lean.position.set(Math.sin(u * 95) * 0.006 * u, 0, Math.cos(u * 83) * 0.004 * u);
-    }, inOut);
-    // The victim has noticed. It leans to look, and then rather wishes it had not.
-    const eye = victim.parts.egg ?? victim.body;
-    s.tween(230, 170, (v) => tip(eye, -w.dx, -w.dz, 0.3 * v), outBack(1.5));
-    s.tween(520, 110, (v) => tip(eye, -w.dx, -w.dz, mix(0.3, -0.22, v)), outCubic);
-    s.tween(630, 130, (_, u) => tip(eye, w.dx + Math.sin(u * 40) * 0.3, w.dz + Math.cos(u * 40) * 0.3, 0.22), linear);
-
-    // Fire.
-    const pop = 780;
-    s.tween(pop, 60, (v) => {
-      knob!.position.y = mix(0.25, 0.46, v);
-      s1!.position.y = mix(0.27, PIVOT.slice + 0.16, v);
-      hero.lean.position.set(0, 0, 0);
-    }, outCubic);
-    s.tween(pop + 60, 260, (v) => { s1!.position.y = mix(PIVOT.slice + 0.16, PIVOT.slice, v); }, outBack(2));
-    s.tween(pop, 420, (_, u) => {
-      tip(hero.body, -w.dx, -w.dz, 0.2 * (1 - u) + ring(1.6, 3)(u) * 0.42);
-      hero.body.position.set(-w.dx * 0.16 * thereAndBack(Math.sqrt(u)), 0.07 * Math.max(0, Math.sin(u * Math.PI * 1.5)) * (1 - u), -w.dz * 0.16 * thereAndBack(Math.sqrt(u)));
-      hero.heat = (1 - u) ** 2;
-    }, linear);
-    this.kick(s, pop, 0.035);
-
-    const slice = trace.bits.find((b) => b.key === `r${hero.side}:slice` && b !== undefined)!;
-    const mouth = new Vector3(from.x + w.dx * 0.1, 0.75, from.z + w.dz * 0.1);
-    const hit = new Vector3(target.x - w.dx * 0.17, 0.5, target.z - w.dz * 0.17);
-    const flight = 150 + w.dist * 42, contact = pop + 30 + flight, hold = 130, go = contact + hold;
-    const roll = (w.dx * Math.cos(aim) - w.dz * Math.sin(aim)) >= 0 ? -1 : 1;
-    s.call(pop, () => { s2!.visible = false; });
-    slice.node.visible = false;
-    s.tween(pop + 20, flight + 10, (_, u) => {
-      slice.node.visible = true;
-      slice.node.position.lerpVectors(mouth, hit, u);
-      slice.node.position.y += Math.sin(Math.PI * u) * (0.32 + w.dist * 0.07) - 0.18 * u;
-      slice.node.rotation.set(0.25, aim, roll * (0.35 + Math.PI * 2 * u), 'YXZ');
-      slice.node.scale.setScalar(1);
-    }, linear);
-    // Contact, held: nobody on the table moves.
-    s.tween(contact, 45, (v) => {
-      squash(victim.body, 1 - 0.16 * v);
-      tip(victim.body, w.dx, w.dz, 0.2 * v);
-      if (egg) { victim.parts.egg!.key = `p${victim.side}:cracked`; tip(eye, w.dx, w.dz, 0.12); }
-    }, outQuad);
-    // Consequence.
-    const heart = target.clone().setY(0.42);
-    s.call(go, () => { if (egg) victim.parts.egg!.visible = false; else victim.visible = false; });
-    this.burst(s, go, trace, heart, 1, [slice]);
-    fling(s, go, 640, slice, new Vector3(hit.x, 0.42, hit.z), 0.75, 1);
-    slice.node.visible = false;
-    if (egg) {
-      // The cup is left with nothing to do. It rocks, considers, and falls over.
-      s.tween(go, 420, (_, u) => { squash(victim.body, 1); tip(victim.body, w.dx, w.dz, 0.2 * (1 - u) + ring(1.5, 1.2)(u) * 0.55); }, linear);
-      s.tween(go + 420, 170, (v) => tip(victim.body, w.dx, w.dz, 1.5 * v), inQuad);
-      s.call(go + 590, () => { victim.visible = false; });
-      const cup = trace.bits.filter((b) => b.key === 'shard').slice(5);
-      for (const b of cup) { b.node.visible = false; fling(s, go + 580, 300, b, target.clone().add(new Vector3(w.dx * 0.25, 0.08, w.dz * 0.25)), 0.16, 0.6); }
-    }
-    this.flinch(s, go, target, victim.side, [hero, victim], 480);
-    this.kick(s, go, 0.04);
-
-    // Then it comes to collect, in no hurry.
-    const start = go + 640;
-    s.tween(start - 200, 200, (v) => { hero.spin.rotation.y = mix(aim, face, v); }, inOut);
-    const land = this.travel(s, start, hero, from, to);
-    s.call(land + 120, () => { s2!.visible = true; s2!.position.y = 0.2; });
-    s.tween(land + 130, 230, (v) => { s2!.position.y = mix(0.2, PIVOT.slice - 0.02, v); }, outBack(2.4));
-    return land + 420;
-  }
-
-  /** The shaker never touches anybody. It leans over, once, twice, and waits. */
-  private sneeze(s: Scene, beat: Beat, hero: Actor, victim: Actor, trace: Trace) {
-    const from = at(beat.from), to = at(beat.to), target = victim.root.position.clone();
-    const w = way(from, target);
-    const near = target.clone().addScaledVector(new Vector3(w.dx, 0, w.dz), -0.86);
-    const come = w.dist > 1.5 ? this.travel(s, 0, hero, from, near) + 60 : (s.tween(0, 160, (v) => hero.root.position.lerpVectors(from, near, v), inOut), 200);
-    const egg = victim.type === 'p';
-    const lift = Math.max(0.34, { p: 0.5, n: 0.72, b: 0.9, r: 0.6, q: 0.85, k: 1 }[victim.type]);
-
-    // Over the victim's head, upside down, two shakes of pepper.
-    const tilt = 2.05;
-    s.tween(come, 210, (v) => {
-      tip(hero.body, w.dx, w.dz, tilt * v);
-      hero.body.position.set(-w.dx * 0.1 * v, lift * v, -w.dz * 0.1 * v);
-    }, outBack(1.1));
-    const shake = come + 215;
-    s.tween(shake, 280, (_, u) => {
-      const k = Math.sin(u * Math.PI * 6);
-      hero.body.position.y = lift + 0.09 * k;
-      tip(hero.body, w.dx, w.dz, tilt + 0.16 * k);
-    }, linear);
-    const r = rng(beat.ply + 'pepper');
-    for (let i = 0; i < 36; i++) {
-      const b = this.bit('crumb', PEPPER);
-      const x = target.x + (r() - 0.5) * 0.85, z = target.z + (r() - 0.5) * 0.85, size = 0.03 + r() * 0.03, top = lift + 0.32;
-      const spin = r() * 9;
-      s.tween(shake + 20 + Math.floor(r() * 3) * 88 + r() * 40, 260, (_, u) => {
-        b.node.visible = u > 0 && u < 1;
-        b.node.position.set(mix(target.x + w.dx * 0.1, x, u), mix(top, 0.02, u * u), mix(target.z + w.dz * 0.1, z, u));
-        b.node.rotation.set(spin * u, spin, 0);
-        b.node.scale.setScalar(size);
+  /** A liquid falling from one place to another for a while: a row of drops that overlap. */
+  stream(s: Scene, t: number, dur: number, from: () => Vector3, to: Vector3, tint: Color, size = 0.05, arc = 0.25) {
+    const N = 14;
+    for (let i = 0; i < N; i++) {
+      const b = this.bit('drop', tint), a = new Vector3();
+      s.tween(t, dur + 240, (_, u) => {
+        const ms = u * (dur + 240), age = ((ms / 240 + i / N) % 1), born = ms - age * 240;
+        b.node.visible = u < 1 && born >= 0 && born < dur;
+        if (!b.node.visible) return;
+        a.copy(from());
+        b.node.position.lerpVectors(a, to, age);
+        b.node.position.y = mix(a.y, to.y, age * age) + arc * age * (1 - age) * 2;
+        const k = size * (0.75 + 0.35 * Math.sin(i * 2.7 + ms * 0.05));
+        b.node.scale.set(k, k * 2.3, k);
       }, linear);
     }
-    const back = shake + 285;
-    s.tween(back, 230, (v) => {
-      tip(hero.body, w.dx, w.dz, tilt * (1 - v));
-      hero.body.position.set(-w.dx * 0.1 * (1 - v), lift * (1 - v), -w.dz * 0.1 * (1 - v));
-    }, inOut);
-    s.tween(back + 230, 300, (_, u) => tip(hero.body, w.dx, w.dz, ring(2, 3)(u) * -0.14), linear);
-
-    // Ah. Ahh. AHH.
-    const vb = victim.body;
-    s.tween(shake + 60, 280, (_, u) => tip(vb, w.dz, -w.dx, Math.sin(u * 34) * 0.05), linear);
-    const breaths: [number, number, number, number][] = [[shake + 210, 130, 1.08, 0.14], [shake + 370, 130, 1.15, 0.26], [shake + 530, 150, 1.24, 0.42]];
-    let prev = [1, 0];
-    for (const [t0, d, size, lean] of breaths) {
-      const [p, l] = prev as [number, number];
-      s.tween(t0, d, (v) => { vb.scale.set(mix(p, size, v) * 0.98, mix(p, size, v), mix(p, size, v) * 0.98); tip(vb, w.dx, w.dz, mix(l, lean, v)); }, outBack(1.6));
-      prev = [size, lean];
-    }
-    // The pause in which everybody nearby already knows.
-    const sneeze = shake + 530 + 150 + 150;
-    const heart = target.clone().setY(egg ? 0.5 : 0.45);
-    s.tween(sneeze, 75, (v) => { squash(vb, mix(1.24, 0.74, v)); tip(vb, -w.dx, -w.dz, mix(-0.42, 0.75, v)); }, inQuad);
-    const boom = sneeze + 75;
-    if (egg) {
-      // The egg leaves the cup, reaches the top, has time to look around, and comes down.
-      const e = victim.parts.egg!;
-      const up = 470;
-      s.tween(boom, 200, (_, u) => { squash(vb, 0.74 + 0.26 * outBack(2)(u)); tip(vb, -w.dx, -w.dz, 0.75 * (1 - u) ** 2); }, linear);
-      s.tween(boom, up, (_, u) => {
-        const h = u < 0.45 ? outCubic(u / 0.45) : u < 0.6 ? 1 : 1 - inQuad((u - 0.6) / 0.4);
-        e.position.y = PIVOT.egg + 1.25 * h - 0.2 * inQuad(u);
-        e.position.x = 0; e.position.z = 0;
-        tip(e, w.dz, -w.dx, u * Math.PI * 2.5);
-        const side = (trace.bits[1]!.pos);
-        const f = inQuad(u);
-        e.position.x += (side.x - target.x) * f;
-        e.position.z += (side.z - target.z) * f;
-      }, linear);
-      const splat = boom + up;
-      s.call(splat, () => { e.visible = false; });
-      this.burst(s, splat, trace, trace.bits[1]!.pos.clone().setY(0.08), 0.42);
-      s.tween(splat, 260, (_, u) => tip(vb, w.dx, w.dz, ring(1.5, 1)(u) * 0.3), linear);
-      this.flinch(s, boom, target, victim.side, [hero, victim], 760);
-      s.tween(splat + 130, 140, (v) => tip(vb, w.dx, w.dz, 1.5 * v), inQuad);
-      s.call(splat + 270, () => { victim.visible = false; });
-      const land = splat + 200;
-      s.tween(land, 330, (v) => hero.root.position.lerpVectors(near, to, v), inOut);
-      s.tween(land, 330, (_, u) => tip(hero.body, w.dx, w.dz, Math.sin(Math.PI * u) * 0.14), linear);
-      s.tween(boom, 260, (_, u) => tip(hero.body, -w.dx, -w.dz, thereAndBack(u) * 0.22), linear);
-      return land + 360;
-    }
-    s.call(boom, () => { victim.visible = false; });
-    this.burst(s, boom, trace, heart, 1.15);
-    this.kick(s, boom, 0.05);
-    this.rattle(s, boom, target, 0.8, [hero, victim]);
-    this.flinch(s, boom, target, victim.side, [hero, victim], 520);
-    s.tween(boom, 320, (_, u) => tip(hero.body, -w.dx, -w.dz, thereAndBack(Math.sqrt(u)) * 0.34), linear);
-    s.tween(boom + 420, 340, (v, u) => { hero.root.position.lerpVectors(near, to, v); tip(hero.body, w.dx, w.dz, Math.sin(Math.PI * u) * 0.14); }, inOut);
-    return boom + 820;
   }
 
-  /** Everybody else, until they get scenes of their own: come close, draw back, strike, stay. */
-  private knock(s: Scene, beat: Beat, hero: Actor, victim: Actor, trace: Trace) {
-    const from = at(beat.from), to = at(beat.to), target = victim.root.position.clone();
-    const w = way(from, target);
-    const near = target.clone().addScaledVector(new Vector3(w.dx, 0, w.dz), -0.72);
-    const come = w.dist > 1.6 ? this.travel(s, 0, hero, from, near) : (s.tween(0, 140, (v) => hero.root.position.lerpVectors(from, near, v), inOut), 140);
-    const v3 = new Vector3();
-    s.tween(come + 40, 260, (v) => { tip(hero.body, -w.dx, -w.dz, 0.5 * v); hero.body.position.set(-w.dx * 0.16 * v, 0, -w.dz * 0.16 * v); }, outCubic);
-    s.tween(come + 120, 200, (v) => tip(victim.body, w.dx, w.dz, 0.16 * v), outBack(2));
-    const hit = come + 390;
-    s.tween(hit - 80, 80, (v) => { tip(hero.body, w.dx, w.dz, mix(-0.5, 0.62, v)); hero.body.position.set(w.dx * mix(-0.16, 0.2, v), 0, w.dz * mix(-0.16, 0.2, v)); }, inCubic);
-    s.tween(hit, 30, (v) => { squash(victim.body, 1 - 0.15 * v); if (victim.type === 'p') victim.parts.egg!.key = `p${victim.side}:cracked`; }, outQuad);
-    const go = hit + 110;
-    s.call(go, () => { victim.visible = false; });
-    this.burst(s, go, trace, target.clone().setY(0.35));
-    this.flinch(s, go, target, victim.side, [hero, victim], 460);
-    this.rattle(s, go, target, 0.5, [hero, victim]);
-    this.kick(s, go, 0.04);
-    s.tween(go + 40, 300, (v) => { tip(hero.body, w.dx, w.dz, 0.62 * (1 - v)); hero.body.position.set(w.dx * 0.2 * (1 - v), 0, w.dz * 0.2 * (1 - v)); }, outBack(1.4));
-    s.tween(go + 340, 260, (v, u) => { hero.root.position.copy(v3.lerpVectors(near, to, v)); hero.root.position.y = 0.12 * Math.sin(Math.PI * u); }, inOut);
-    return go + 760;
+  /** The lamp holds its breath; so does everybody else. */
+  hush(s: Scene, t: number, where: Vector3, depth: number, dur: number, except: Actor[]) {
+    const { place } = this.t, full = place.light;
+    s.tween(t, 260, (v) => { place.light = mix(full, full * (1 - depth), v); place.relight(); }, inOut);
+    s.tween(t + dur - 380, 380, (v) => { place.light = mix(full * (1 - depth), full, v); place.relight(); }, inOut);
+    for (const o of this.t.actors.values()) {
+      if (except.includes(o)) continue;
+      const w = way(o.root.position, where), late = w.dist * 38;
+      s.tween(t + late, 320, (v) => tip(o.lean, w.dx, w.dz, 0.17 * v), inOut);
+      s.tween(t + dur - 340 + late * 0.4, 340, (v) => tip(o.lean, w.dx, w.dz, 0.17 * (1 - v)), inOut);
+    }
   }
 
   // The beginning ---------------------------------------------------------------------------------------
@@ -554,6 +419,8 @@ export class Acts {
     const held = { ...near, distance: near.distance * 1.05, yaw: near.yaw + 3 };
     s.tween(march, 1150, (v) => { stage.view = mixView(held, stage.home(), v); }, inOut);
 
+    this.cue(s, click, 'lamp', 1, -3);
+    for (let i = 0; i < 15; i++) this.cue(s, 60 + i * 88, ['china', 'iron', 'lid', 'clink'][i % 4]!, 0.3 + 0.3 * ((i * 7) % 5) / 5, ((i * 5) % 7) - 3);
     // The lamp comes on the way old bulbs do, and swings from the pull of the cord.
     s.tween(click, 90, (v) => { place.light = 1.25 * v; relight(); }, outQuad);
     s.tween(click + 90, 260, (v) => { place.light = mix(1.25, 1, v); relight(); }, inOut);
@@ -640,8 +507,9 @@ export class Acts {
       if (a.type === 'p') s.tween(att + 160, 420, (_, u) => tip(a.parts.egg!, Math.cos(a.facing * 9), 0.6, ring(2.2, 2.6)(u) * 0.3), linear);
     }
     this.kick(s, att + 155, 0.05);
+    this.cue(s, att + 155, 'thud', 0.7);
+    this.cue(s, att + 160, 'china', 0.6);
     return att + 620;
   }
 }
 const IDENTITY = new Quaternion();
-const MILK = new Color('#f7f2e6'), PEPPER = new Color('#1d1815');

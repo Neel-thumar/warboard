@@ -400,6 +400,7 @@ export function cutCast(deck: Deck): Record<Color, Record<PieceSymbol, Role>> {
     const fold = (half: number, depth: number): [number, number][] => [[-half, -depth], [0, 0], [half, -depth]];
     card('pBody', [-32, -52, 32, 8], pawnBody(c), fold(27, 7));
     for (let i = 0; i < 4; i++) card(`pHead${i}`, [-36, -112, 36, -36], pawnHead(c, 'calm', i), undefined, pawnHead(c, 'fright', i));
+    for (const h of ['pHead0', 'pHead1', 'pHead2', 'pHead3', 'nHead', 'bHead', 'qHead', 'kHead']) deck.twin(id(`${h}~`), id(h));
     card('pArm', [0, -92, 42, 4], pawnArm(c));
     card('nBody', [-54, -110, 52, 8], horseBody(c), [[-46, -8], [-4, 0], [46, -10]]);
     card('nHead', [-10, -128, 64, -44], horseHead(c, 'calm'), undefined, horseHead(c, 'fright'));
@@ -423,12 +424,12 @@ export function cutCast(deck: Deck): Record<Color, Record<PieceSymbol, Role>> {
     card('rBoot', [-14, -22, 24, 2], boot(c));
     const wall = (turn: number, out: number) => new Matrix4().makeRotationY(turn).multiply(new Matrix4().makeTranslation(0, 0, out));
     // Four walls glued along their edges, a wider ring of battlements on top, and a floor inside it.
-    const up = new Matrix4().makeTranslation(0, 0.035, 0).multiply(new Matrix4().makeScale(1, 1.08, 1));
+    const up = new Matrix4().makeTranslation(0, 0.035, 0).multiply(new Matrix4().makeScale(1, 0.94, 1));
     const tower: [string, Matrix4][] = [0, 1, 2, 3].flatMap((i) => [
       [id(i ? 'rSide' : 'rFace'), up.clone().multiply(wall((i * Math.PI) / 2, 0.285))],
       [id('rTop'), up.clone().multiply(wall((i * Math.PI) / 2, 0.355))],
     ] as [string, Matrix4][]);
-    tower.push([id('rDeck'), new Matrix4().makeTranslation(0, 0.88, 0).multiply(new Matrix4().makeRotationX(-Math.PI / 2))]);
+    tower.push([id('rDeck'), new Matrix4().makeTranslation(0, 0.77, 0).multiply(new Matrix4().makeRotationX(-Math.PI / 2))]);
     deck.build(id('rTower'), tower);
 
     const limb = (n: string, name: Limb['name'], x = 0, y = 0, z = 0, on?: Limb['name']): Limb => ({ card: id(n), name, pivot: [x / 100, -y / 100], z, on });
@@ -438,8 +439,17 @@ export function cutCast(deck: Deck): Record<Color, Record<PieceSymbol, Role>> {
       b: { height: 1.48, half: 0.25, size: 0.92, lean: LEAN, yaw: 0, limbs: [limb('bBody', 'body'), limb('bHead', 'head', 0, -80, 0.045, 'body'), limb('bArm', 'arm', 8, -72, 0.09, 'body')] },
       q: { height: 1.4, half: 0.4, size: 0.93, lean: LEAN, yaw: 0, limbs: [limb('qSkirt', 'skirt', 0, -58, 0.03, 'body'), limb('qBody', 'body'), limb('qHead', 'head', 0, -78, 0.05, 'body'), limb('qArm', 'arm', 10, -74, 0.09, 'body')] },
       k: { height: 1.46, half: 0.38, size: 0.93, lean: LEAN, yaw: 0, limbs: [limb('kBody', 'body'), limb('kHead', 'head', 0, -82, 0.05, 'body'), limb('kArm', 'arm', 22, -74, 0.09, 'body')] },
-      r: { height: 1.08, half: 0.36, size: 0.94, lean: 22, yaw: -15, limbs: [limb('rTower', 'body'), limb('rBoot', 'leg', -13, -12, 0.2, undefined), limb('rBoot', 'leg2', 13, -12, 0.2, undefined)] },
+      r: { height: 0.95, half: 0.36, size: 0.88, lean: 25, yaw: -15, limbs: [limb('rTower', 'body'), limb('rBoot', 'leg', -13, -12, 0.2, undefined), limb('rBoot', 'leg2', 13, -12, 0.2, undefined)] },
     };
   }
   return cast;
+}
+
+/** The same drawings, flat, for the poster and the interface: a whole figure on any canvas. */
+export function portrait(k: Ink, c: Color, type: PieceSymbol, who = 0, mood: Mood = 'calm') {
+  const all: Record<PieceSymbol, Draw[]> = {
+    p: [pawnBody(c), pawnHead(c, mood, who), pawnArm(c)], n: [horseBody(c), horseHead(c, mood), horseLeg(c)], b: [bishopBody(c), bishopHead(c, mood), bishopArm(c)],
+    q: [queenBody(c), queenSkirt(c), queenHead(c, mood), queenArm(c)], k: [kingBody(c), kingHead(c, mood), kingArm(c)], r: [towerWall(c, true), towerTop(c)],
+  };
+  for (const draw of all[type]) draw(k);
 }

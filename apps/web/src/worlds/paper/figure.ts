@@ -12,9 +12,14 @@ const tmp = new Matrix4();
 const SIZE = new Vector3();
 const tmp2 = new Matrix4();
 
+/** Where a rosette is pinned on. */
+const PIN: Record<PieceSymbol, [number, number, number]> = {
+  p: [-0.13, 0.24, 0.12], n: [-0.14, 0.6, 0.12], b: [-0.12, 0.52, 0.13], r: [-0.2, 0.68, 0.42], q: [-0.14, 0.62, 0.13], k: [-0.2, 0.56, 0.13],
+};
 export type LimbName = Limb['name'];
 export class Figure {
-  readonly slips: { limb: Limb; slip: Slip }[];
+  /** `back`: the calm face for when the figure looks to the left. */
+  readonly slips: { limb: Limb; slip: Slip; back?: boolean }[];
   readonly shadow: Slip;
   /** Where its square is, in the reader's space. */
   homeX = 0;
@@ -32,6 +37,16 @@ export class Figure {
   bend = 0;
   curl = 0;
   shade = 1;
+  pleat = 0;
+  /** Folded along its two creases, in degrees; positive folds the upper part towards the reader. */
+  foldA = 0;
+  foldB = 0;
+  crush = 0;
+  /** This one was folded inside a pawn for most of its life. */
+  creased = 0;
+  fade = 0;
+  /** Paper rosettes pinned on by the stagehand: one at the third capture, another at the fifth. */
+  private pins: Slip[] = [];
   /** Point of the card that x, z, lift and the rotations refer to; the foot unless it was torn off. */
   pivotX = 0;
   pivotY = 0;
@@ -39,11 +54,14 @@ export class Figure {
   /** 0..180: the head turned over to its frightened side. */
   head = 0;
   grounded = true;
+  /** Out of sight without leaving the company. */
+  hide = false;
   busy = false;
   readonly root = new Matrix4();
 
   constructor(readonly deck: Deck, prints: Deck, readonly role: Role, public piece: PieceState) {
-    this.slips = role.limbs.map((limb) => ({ limb, slip: deck.deal(limb.card.replace('pHead0', `pHead${'abcdefgh'.indexOf(piece.id[2]!) % 4}`)) }));
+    const own = (card: string) => deck.deal(card.replace('pHead0', `pHead${'abcdefgh'.indexOf(piece.id[2]!) % 4}`));
+    this.slips = role.limbs.flatMap((limb) => (limb.name === 'head' ? [{ limb, slip: own(limb.card), back: false }, { limb, slip: own(`${limb.card}~`), back: true }] : [{ limb, slip: own(limb.card) }]));
     this.shadow = prints.deal('shade');
   }
   get type(): PieceSymbol { return this.piece.type; }
@@ -54,11 +72,17 @@ export class Figure {
     this.x = this.homeX;
     this.z = this.homeZ;
     this.lift = this.lean = this.turn = this.yaw = this.roll = this.bend = this.curl = this.head = this.pivotX = this.pivotY = 0;
+    this.pleat = this.foldA = this.foldB = this.crush = this.fade = 0;
     this.rise = this.shade = 1;
     this.joints = {};
     this.grounded = true;
-    this.busy = false;
+    this.busy = this.hide = false;
   }
+  decorate(count: number) {
+    while (this.pins.length > count) this.pins.pop()!.remove();
+    while (this.pins.length < count) this.pins.push(this.deck.deal('rosette'));
+  }
+  get rosettes() { return this.pins.length; }
   tear(lo: number, hi: number, angle: number, seed: number) {
     for (const { slip } of this.slips) Object.assign(slip, { lo, hi, angle, seed });
   }
@@ -91,11 +115,13 @@ export class Figure {
       root.multiply(tmp.makeRotationY((role.yaw + this.yaw) * RAD)).multiply(tmp.makeRotationX(-lean * RAD));
     }
     root.multiply(tmp.makeRotationY(this.turn * RAD)).multiply(tmp.makeRotationZ(roll));
-    if (this.pivotY) root.multiply(tmp.makeTranslation(-this.pivotX * role.size, -this.pivotY * role.size, 0));
+    if (this.pivotY || this.pivotX) root.multiply(tmp.makeTranslation(-this.pivotX * role.size, -this.pivotY * role.size, 0));
     root.scale(SIZE.setScalar(role.size));
     root.premultiply(side);
 
-    for (const { limb, slip } of this.slips) {
+    const away = Math.cos(this.turn * RAD) < 0;
+    for (const { limb, slip, back } of this.slips) {
+      slip.on = !this.hide && (back === undefined || back === away);
       const [px, py] = limb.pivot;
       const angle = (this.joints[limb.name] ?? 0) * RAD;
       if (this.type === 'r' && limb.name !== 'body') {
@@ -113,8 +139,21 @@ export class Figure {
       slip.bend = this.bend;
       slip.curl = limb.name === 'body' || limb.name === 'skirt' ? this.curl : 0;
       slip.shade = this.shade;
+      slip.pleat = this.pleat;
+      slip.foldA = this.foldA * RAD;
+      slip.foldB = this.foldB * RAD;
+      slip.layer = limb.z;
+      slip.crush = this.crush;
+      slip.creased = this.creased;
+      slip.fade = this.fade;
     }
-    this.shadow.on = this.grounded && this.rise > 0.5;
+    this.pins.forEach((pin, i) => {
+      const [x, y, z] = PIN[this.type];
+      pin.m.copy(root).multiply(tmp.makeTranslation(x + i * 0.07, y - i * 0.17, z + i * 0.02)).multiply(tmp.makeRotationZ(-0.12 + i * 0.3));
+      pin.shade = this.shade;
+      pin.on = !this.hide && !this.crush && !this.pleat && !this.foldA && !this.foldB;
+    });
+    this.shadow.on = !this.hide && this.grounded && this.rise > 0.5;
     this.shadow.shade = clamp(1 - this.lift * 2.2) * clamp(this.rise * 2 - 1);
     const w = role.half * 2.5;
     this.shadow.m.makeRotationX(-Math.PI / 2).scale(SIZE.set(w, 1, 1)).setPosition(this.x, 0.03, this.z + (this.type === 'r' ? 0.2 : FOOT - 0.02)).premultiply(side);
@@ -132,6 +171,7 @@ export class Figure {
   }
   remove() {
     for (const { slip } of this.slips) slip.remove();
+    this.pins.forEach((p) => p.remove());
     this.shadow.remove();
   }
 }
