@@ -4,7 +4,7 @@
  * Open /lab.html?world=ink&live to play in it with the mouse.
  */
 import {
-  getPosition, getTimeline, legalTargets, makeMove, needsPromotion, newGame, tellStory,
+  getPosition, getTimeline, legalTargets, makeMove, keyMoments, needsPromotion, newGame, tellStory,
   type Beat, type GameState, type Move, type Result, type Square,
 } from '@chess/core';
 import { Chess } from 'chess.js';
@@ -87,6 +87,10 @@ const lab = {
   },
   shot: (s: Parameters<NonNullable<World['shot']>>[0]) => world.shot?.(s),
   poke: (x: number, y: number) => world.poke(x, y),
+  drag: (at: Parameters<World['drag']>[0]) => world.drag(at),
+  gesture: (...a: Parameters<NonNullable<World['gesture']>>) => world.gesture?.(...a),
+  caption: () => keyMoments(beats).map((m) => `${m.ply} ${m.why}: ${mod.caption(m, beats)}`),
+  story: () => beats.map((_, i) => `${i + 1}. ${beats[i]!.san}  ${mod.narrate(beats.slice(0, i + 1))}`),
   project: (s: Square) => world.project(s),
   squareAt: (x: number, y: number) => world.squareAt(x, y),
   busy: () => world.busy(),
