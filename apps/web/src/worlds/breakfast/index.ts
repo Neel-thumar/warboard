@@ -95,6 +95,9 @@ class Breakfast implements World {
     const past = [...this.past, beat];
     const hero = this.actors.get(beat.id);
     if (!hero || pace === 'instant') { this.settle(after, past); return; }
+    // Moved by hand: it is already nearly there and only has to be set down.
+    const hand = this.held?.from === beat.from ? this.held.now.clone() : null;
+    if (this.held) { this.on(this.held.from)?.rest(); this.held = null; }
     const s = this.scenes.start();
     const victim = beat.capture && this.actors.get(beat.capture.id);
     let end: number;
@@ -103,6 +106,11 @@ class Breakfast implements World {
       for (const b of trace.bits) b.node.visible = false;
       this.traces.push(trace);
       end = this.acts.capture(s, beat, hero, victim, trace);
+    } else if (hand) {
+      const to = at(beat.to);
+      s.tween(0, 170, (v, u) => { hero.root.position.lerpVectors(hand, to, v); hero.root.position.y = hand.y * (1 - u * u); }, outCubic);
+      this.acts.rattle(s, 165, to, hero.type === 'r' ? 0.9 : 0.3, [hero]);
+      end = 200;
     } else end = this.acts.travel(s, 0, hero, at(beat.from), at(beat.to)) + 60;
     if (beat.castle) {
       const rook = this.actors.get(beat.castle.rookId);
@@ -214,6 +222,8 @@ class Breakfast implements World {
     if (this.flipped !== this.host.flipped()) {
       this.flipped = this.host.flipped();
       this.place.flip(this.flipped);
+      Actor.flipped = this.flipped;
+      if (!this.scenes.busy()) for (const a of this.actors.values()) a.rest();
       this.stage.view = this.stage.home();
       this.dirty = true;
     }
@@ -264,6 +274,7 @@ class Breakfast implements World {
   }
 
   resize(width: number, height: number, dpr: number) {
+    // The interface may have changed the free area; a running shot simply continues from home.
     this.stage.resize(width, height, dpr);
     this.place.resize(width, height);
     this.dirty = true;
