@@ -1,0 +1,66 @@
+/* Pieces */
+.army-defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+svg.piece { display: block; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+svg.sigil { display: block; width: 100%; height: 100%; }
+
+/* Frame corner boss: the frame only has to size and place it. */
+svg.frame-corner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.6));
+}
+
+/* Scenery */
+.backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.backdrop > * { position: absolute; }
+.backdrop-clouds, .backdrop-shade, .backdrop-heat { inset: 0; }
+.backdrop-skyline { left: 0; bottom: 0; width: 100%; height: min(72vh, 820px); }
+
+.backdrop-dawn { background: linear-gradient(#1c1a3a 0%, #43305a 35%, #8a4f6c 60%, #d98a6c 82%, #f0b183 100%); }
+.backdrop-storm { background: linear-gradient(#141a23 0%, #2b3644 45%, #4d5d70 78%, #6c7d8e 100%); }
+.backdrop-ember { background: linear-gradient(#0d0708 0%, #220c0c 45%, #4d1a14 75%, #7a2b18 100%); }
+.backdrop-frost { background: linear-gradient(#06121c 0%, #0c2a39 45%, #16505a 75%, #2e7377 100%); }
+
+.backdrop-dawn .backdrop-clouds {
+  background:
+    radial-gradient(40% 4% at 72% 46%, rgb(255 184 148 / 0.28), transparent),
+    radial-gradient(34% 3% at 24% 34%, rgb(255 170 160 / 0.2), transparent),
+    radial-gradient(50% 5% at 46% 58%, rgb(255 205 160 / 0.22), transparent);
+}
+.backdrop-storm .backdrop-clouds {
+  background:
+    radial-gradient(42% 16% at 18% 12%, rgb(8 12 20 / 0.75), transparent 72%),
+    radial-gradient(50% 18% at 74% 6%, rgb(8 12 20 / 0.7), transparent 72%),
+    radial-gradient(38% 12% at 52% 26%, rgb(150 168 190 / 0.2), transparent 70%),
+    radial-gradient(44% 14% at 92% 34%, rgb(14 20 30 / 0.55), transparent 70%),
+    radial-gradient(40% 10% at 4% 42%, rgb(150 168 190 / 0.18), transparent 70%);
+}
+.backdrop-ember .backdrop-clouds {
+  background:
+    radial-gradient(48% 14% at 30% 14%, rgb(0 0 0 / 0.55), transparent 72%),
+    radial-gradient(40% 12% at 76% 28%, rgb(90 30 20 / 0.4), transparent 72%),
+    radial-gradient(70% 30% at 50% 104%, rgb(255 96 32 / 0.3), transparent 70%);
+}
+.backdrop-frost .backdrop-clouds {
+  background:
+    radial-gradient(46% 7% at 30% 20%, rgb(90 230 190 / 0.17), transparent 70%),
+    radial-gradient(36% 5% at 52% 28%, rgb(120 180 240 / 0.14), transparent 70%);
+}
+
+/* Darkens the margins so the board and panels stay the focus. */
+.backdrop-shade {
+  background:
+    radial-gradient(ellipse 62% 58% at 50% 46%, rgb(8 6 10 / 0.38), transparent),
+    radial-gradient(ellipse 120% 100% at 50% 45%, transparent 55%, rgb(4 3 6 / 0.65));
+}
+
+/* Escalation: a firelit vignette creeps in as material leaves the board. */
+.backdrop-heat {
+  background: radial-gradient(ellipse 105% 90% at 50% 48%, transparent 45%, rgb(255 98 28 / 0.28) 78%, rgb(190 28 8 / 0.55));
+  opacity: 0;
+  transition: opacity 2s;
+}
+.backdrop[data-stage='1'] .backdrop-heat { opacity: 0.5; }
+.backdrop[data-stage='2'] .backdrop-heat { opacity: 1; }

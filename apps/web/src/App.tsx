@@ -1,84 +1,454 @@
 import {
-  getPosition, legalTargets, makeMove, needsPromotion, newGame,
-  type Move, type Square, type Status,
+  BANNERS, answerDraw, escalationStage, legalTargets, materialBalance, needsPromotion, newMatch, offerDraw,
+  playMove, resign, setPaused, getPosition,
+  type Color, type Move, type PieceSymbol, type Square,
 } from '@chess/core';
-import { useMemo, useState } from 'react';
-import { Board } from './Board';
-import { colorName } from './names';
-import { PromotionDialog } from './PromotionDialog';
+import { Chess } from 'chess.js';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ArmyDefs, Backdrop } from './art';
+import { audio } from './audio';
+import { Board, cell, type ShownPiece } from './board/Board';
+import { chronicleLine, recap, resultText } from './chronicle';
+import type { Director } from './contract';
+import { Ambient, createDirector } from './fx';
+import { colorName, pieceName } from './names';
+import { HoldButton } from './panels/HoldButton';
+import { Modal } from './panels/Modal';
+import { formatTime, PlayerPlate } from './panels/PlayerPlate';
+import { PromotionDialog } from './panels/PromotionDialog';
+import { ResultCard } from './panels/ResultCard';
+import { SettingsSheet } from './panels/SettingsSheet';
+import { SetupSheet } from './panels/SetupSheet';
+import { SidePanel } from './panels/SidePanel';
+import { addScore, readScore, resetScore, type Settings } from './state/storage';
+import { surprise, useGame } from './useGame';
 
-const drawText = {
-  stalemate: 'stalemate',
-  repetition: 'threefold repetition',
-  'fifty-move': 'the fifty-move rule',
-  material: 'insufficient material',
-};
-
-function statusText(status: Status, turn: 'w' | 'b', inCheck: boolean): string {
-  if (status.kind === 'checkmate') return `Checkmate. ${colorName[status.winner]} wins.`;
-  if (status.kind === 'draw') return `Draw by ${drawText[status.reason]}.`;
-  return `${colorName[turn]} to move${inCheck ? ' (check)' : ''}`;
-}
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
 export function App() {
-  const [game, setGame] = useState(newGame);
-  const [flipped, setFlipped] = useState(false);
+  const g = useGame();
+  const { settings, setSettings, match, setMatch, timeline, field, flipped, setFlipped } = g;
+  const { events } = timeline;
+  const total = events.length;
+  const level = settings.level ?? (reducedMotion.matches ? 'calm' : 'epic');
+
   const [selected, setSelected] = useState<Square | null>(null);
-  const [promotion, setPromotion] = useState<Pick<Move, 'from' | 'to'> | null>(null);
+  const [promotion, setPromotion] = useState<(Pick<Move, 'from' | 'to'> & { dropped: boolean }) | null>(null);
+  const [review, setReview] = useState<number | null>(null);
+  const [sheet, setSheet] = useState<'setup' | 'settings' | 'history' | null>(null);
+  const [announcement, setAnnouncement] = useState<{ text: string; key: number; top: boolean } | null>(null);
+  const [showResult, setShowResult] = useState(!!match.result);
+  const [gameId, setGameId] = useState(0);
 
-  const position = useMemo(() => getPosition(game), [game]);
-  const targets = useMemo(() => (selected ? legalTargets(game, selected) : []), [game, selected]);
+  const view = review ?? total;
+  const position = useMemo(() => getPosition(match.game), [match.game]);
+  const turn = position.turn;
+  const playing = !match.result;
+  const paused = playing && !!match.clock?.paused;
+  const names: Record<Color, string> = {
+    w: settings.players.w.name.trim() || colorName.w,
+    b: settings.players.b.name.trim() || colorName.b,
+  };
+  const banners = { w: BANNERS[settings.players.w.banner], b: BANNERS[settings.players.b.banner] };
+  const army = { w: settings.players.w.army, b: settings.players.b.army };
 
-  function play(move: Move) {
-    const next = makeMove(game, move);
-    if (next) setGame(next);
+  const shown: ShownPiece[] = useMemo(() => {
+    const kills = new Map<string, number>();
+    const fallen: ShownPiece[] = [];
+    events.slice(0, view).forEach((e, i) => {
+      if (!e.capture) return;
+      kills.set(e.id, (kills.get(e.id) ?? 0) + 1);
+      const victim = timeline.pieces[i]!.find((p) => p.id === e.capture!.id)!;
+      fallen.push({ ...victim, captured: true, pips: 0 });
+    });
+    return [...timeline.pieces[view]!.map((p) => ({ ...p, captured: false, pips: 0 })), ...fallen]
+      .map((p) => ({ ...p, pips: Math.min(3, kills.get(p.id) ?? 0) }))
+      // A stable order, so React never moves a node that is animating.
+      .sort((a, b) => a.id.localeCompare(b.id));
+  }, [timeline, events, view]);
+
+  const targets = useMemo(
+    () => (selected && playing && review === null ? legalTargets(match.game, selected) : []),
+    [match.game, selected, playing, review],
+  );
+  const lastEvent = events[view - 1];
+  const scars = useMemo(
+    () =>
+      settings.scars && level === 'epic'
+        ? events.slice(0, view).flatMap((e) => (e.capture ? [{ square: e.capture.square, ply: e.ply }] : []))
+        : [],
+    [events, view, settings.scars, level],
+  );
+  const stage = escalationStage(timeline.pieces[view]!);
+
+  // ----- effects director -----
+  const frameRef = useRef<HTMLDivElement>(null);
+  const director = useRef<Director>(null);
+  const latest = useRef({ settings, level, flipped });
+  latest.current = { settings, level, flipped };
+
+  useLayoutEffect(() => {
+    const find = <T extends Element>(selector: string) => frameRef.current?.querySelector<T>(selector) ?? null;
+    const d = createDirector(
+      {
+        frame: () => frameRef.current,
+        motion: (id) => find<HTMLElement>(`.slot[data-id="${id}"] .motion`),
+        overlay: () => find<HTMLElement>('.fx-overlay'),
+        canvas: () => find<HTMLCanvasElement>('.fx-canvas'),
+        center: (square) => {
+          const { col, row } = cell(square, latest.current.flipped);
+          return { x: (col + 0.5) / 8, y: (row + 0.5) / 8 };
+        },
+        level: () => latest.current.level,
+        motionAllowed: () => latest.current.settings.level !== null || !reducedMotion.matches,
+        army: (color) => latest.current.settings.players[color].army,
+        banner: (color) => BANNERS[latest.current.settings.players[color].banner],
+        announce: (text, destination, ms) => {
+          if (!latest.current.settings.banners) return;
+          const top = destination !== null && cell(destination, latest.current.flipped).row >= 4;
+          const key = performance.now();
+          setAnnouncement({ text, key, top });
+          setTimeout(() => setAnnouncement((a) => (a?.key === key ? null : a)), Math.max(ms, 900));
+        },
+      },
+      audio,
+    );
+    director.current = d;
+    return () => {
+      d.destroy();
+      introDone.current = g.resumed ? 0 : -1;
+    };
+  }, []);
+
+  useEffect(() => {
+    audio.setVolume(settings.volume);
+    audio.setMuted(!settings.sound);
+  }, [settings.volume, settings.sound]);
+
+  // Pieces march in at the start of each new game (not when a saved game is restored).
+  const introDone = useRef(g.resumed ? 0 : -1);
+  useLayoutEffect(() => {
+    if (introDone.current === gameId) return;
+    introDone.current = gameId;
+    director.current?.intro(timeline.pieces[0]!);
+  }, [gameId, timeline]);
+
+  // Animate only moves and results that happen now, never restored or reviewed ones.
+  const seen = useRef({ ply: total, result: match.result });
+  const dropped = useRef(false);
+  const resultTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLayoutEffect(() => {
+    if (total === seen.current.ply + 1) director.current?.play(events[total - 1]!, { dropped: dropped.current });
+    seen.current.ply = total;
+    dropped.current = false;
+
+    const result = match.result;
+    if (result && !seen.current.result) {
+      const loser = result.winner && other(result.winner);
+      const pieces = timeline.pieces[total]!;
+      director.current?.end(result, {
+        loserKing: pieces.find((p) => p.type === 'k' && p.color === loser)?.id ?? null,
+        winners: pieces.filter((p) => p.color === result.winner).map((p) => p.id),
+      });
+      setSelected(null);
+      setPromotion(null);
+      setReview(null);
+      const { w, b } = settings.players;
+      if (w.name.trim() && b.name.trim() && w.name.trim() !== b.name.trim()) {
+        addScore(w.name.trim(), b.name.trim(), result.winner && names[result.winner]);
+      }
+      const delay = level === 'off' ? 300 : result.reason === 'checkmate' ? 2500 : 1300;
+      resultTimer.current = setTimeout(() => setShowResult(true), delay);
+    }
+    seen.current.result = result;
+  }, [total, match.result]);
+
+  // ----- auto flip -----
+  const flipTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  function flipTo(value: boolean) {
+    clearTimeout(flipTimer.current);
+    flipTimer.current = undefined;
+    director.current?.finishAll();
+    setFlipped(value);
+    frameRef.current?.classList.add('flipping');
+    setTimeout(() => frameRef.current?.classList.remove('flipping'), 160);
+  }
+  const autoFlip = settings.autoFlip && !settings.tabletop;
+  useEffect(() => {
+    if (!autoFlip || !playing || flipped === (turn === 'b')) return;
+    flipTimer.current = setTimeout(() => flipTo(turn === 'b'), 750);
+    return () => clearTimeout(flipTimer.current);
+  }, [turn, autoFlip]);
+
+  // ----- any press fast-forwards running effects -----
+  const state = useRef({ turn, autoFlip });
+  state.current = { turn, autoFlip };
+  useEffect(() => {
+    const skip = (event: Event) => {
+      audio.unlock();
+      let consume = director.current?.finishAll() ?? false;
+      if (consume) {
+        clearTimeout(resultTimer.current);
+        setShowResult(true);
+      }
+      if (flipTimer.current !== undefined && state.current.autoFlip) {
+        flipTo(state.current.turn === 'b');
+        consume = true;
+      }
+      if (consume) {
+        event.stopPropagation();
+        event.preventDefault();
+      }
+    };
+    window.addEventListener('pointerdown', skip, true);
+    window.addEventListener('keydown', skip, true);
+    return () => {
+      window.removeEventListener('pointerdown', skip, true);
+      window.removeEventListener('keydown', skip, true);
+    };
+  }, []);
+
+  // ----- low time tick -----
+  const running = match.clock?.running;
+  const left = running ? g.time(running)! : Infinity;
+  const lowMark = left <= 10_000 ? 2 : left <= 20_000 ? 1 : 0;
+  useEffect(() => {
+    if (playing && lowMark) audio.play('lowTime');
+  }, [lowMark, running]);
+
+  // ----- actions -----
+  function play(move: Move, wasDropped: boolean) {
+    dropped.current = wasDropped;
+    setMatch((m) => playMove(m, move, Date.now()));
     setSelected(null);
     setPromotion(null);
   }
 
-  function move(from: Square, to: Square) {
-    if (needsPromotion(game, from, to)) setPromotion({ from, to });
-    else play({ from, to });
+  function move(from: Square, to: Square, wasDropped: boolean) {
+    if (needsPromotion(match.game, from, to)) setPromotion({ from, to, dropped: wasDropped });
+    else play({ from, to }, wasDropped);
   }
 
-  function restart() {
-    const unfinished = game.moves.length > 0 && position.status.kind === 'playing';
-    if (unfinished && !window.confirm('Abandon this game and start a new one?')) return;
-    setGame(newGame());
-    setSelected(null);
+  function select(square: Square | null) {
+    setSelected(square);
+    const id = square && timeline.pieces[total]!.find((p) => p.square === square)?.id;
+    if (id) director.current?.select(id);
   }
+
+  function start(next: Settings, flip: boolean) {
+    director.current?.finishAll();
+    clearTimeout(resultTimer.current);
+    setSettings(next);
+    setMatch(newMatch(next.timeControl));
+    g.setField(next.battlefield === 'surprise' ? surprise(field) : next.battlefield);
+    seen.current = { ply: 0, result: null };
+    setFlipped(flip);
+    setSelected(null);
+    setPromotion(null);
+    setReview(null);
+    setSheet(null);
+    setShowResult(false);
+    setAnnouncement(null);
+    setGameId((id) => id + 1);
+  }
+
+  // Colours swap and the board turns, so both players keep their seats.
+  const rematch = () => start({ ...settings, players: { w: settings.players.b, b: settings.players.w } }, !flipped);
+
+  function changeSettings(patch: Partial<Settings>) {
+    director.current?.finishAll();
+    setSettings((s) => ({ ...s, ...patch }));
+    if (patch.battlefield && patch.battlefield !== 'surprise') g.setField(patch.battlefield);
+  }
+
+  const openSetup = () => setSheet('setup');
+
+  // ----- view -----
+  const bottom: Color = flipped ? 'b' : 'w';
+  const plate = (color: Color) => {
+    const taken: PieceSymbol[] = shown.filter((p) => p.captured && p.color !== color).map((p) => p.type);
+    const balance = materialBalance(timeline.pieces[view]!);
+    const isTop = color !== bottom;
+    return (
+      <PlayerPlate
+        color={color}
+        name={names[color]}
+        player={settings.players[color]}
+        active={playing && turn === color}
+        time={g.time(color)}
+        taken={taken}
+        takenArmy={army[other(color)]}
+        lead={color === 'w' ? balance : -balance}
+        announcement={announcement && (settings.tabletop || announcement.top === isTop) ? announcement : null}
+        turned={settings.tabletop && isTop}
+      />
+    );
+  };
+
+  const latestLine = events.map(chronicleLine).filter(Boolean).at(-1) ?? 'The armies take the field.';
+  const said = lastEvent
+    ? `${colorName[lastEvent.color]} ${pieceName[lastEvent.piece]} ${lastEvent.from} to ${lastEvent.to}` +
+      (lastEvent.capture ? `, captures ${pieceName[lastEvent.capture.type]}` : '') +
+      (lastEvent.check ? ', check' : '')
+    : '';
+  const result = match.result && resultText(match.result, names);
+
+  const [w, b] = [settings.players.w.name.trim(), settings.players.b.name.trim()];
+  const score = match.result && w && b && w !== b ? readScore(w, b) : null;
+  const [, rerender] = useState(0);
+
+  const pgn = () => {
+    const chess = new Chess();
+    for (const m of match.game.moves) chess.move(m);
+    chess.setHeader('White', names.w);
+    chess.setHeader('Black', names.b);
+    return chess.pgn();
+  };
+
+  const history = <SidePanel events={events} view={view} onView={(p) => setReview(p === total ? null : p)} />;
 
   return (
-    <main>
-      <p className="status" role="status">
-        {statusText(position.status, position.turn, position.inCheck)}
+    <>
+      <ArmyDefs colors={banners} />
+      <Backdrop theme={field} stage={stage} />
+      <Ambient theme={field} stage={stage} enabled={level === 'epic' && !reducedMotion.matches} />
+      <header>
+        <h1>Warboard</h1>
+        <div>
+          <button type="button" aria-label={settings.sound ? 'Mute' : 'Unmute'} onClick={() => changeSettings({ sound: !settings.sound })}>
+            {settings.sound ? '🔊' : '🔇'}
+          </button>
+          <button type="button" aria-label="Settings" onClick={() => setSheet('settings')}>⚙</button>
+        </div>
+      </header>
+
+      <main style={{ '--light': `var(--${field}-light)`, '--dark': `var(--${field}-dark)` } as React.CSSProperties} className={`field-${field}`}>
+        <div className="arena">
+          {plate(other(bottom))}
+          <Board
+            frameRef={frameRef}
+            pieces={shown}
+            army={army}
+            turn={turn}
+            flipped={flipped}
+            tabletop={settings.tabletop}
+            coords={settings.coords}
+            hints={settings.hints}
+            interactive={playing && !paused && review === null}
+            selected={selected}
+            targets={targets}
+            lastMove={lastEvent ?? null}
+            check={lastEvent?.check?.king ?? null}
+            scars={scars}
+            onSelect={select}
+            onMove={move}
+          />
+          {plate(bottom)}
+        </div>
+
+        <aside>
+          <div className="wide">{history}</div>
+          <button type="button" className="ticker" onClick={() => setSheet('history')}>{latestLine}</button>
+          {review !== null && (
+            <button type="button" className="primary return" onClick={() => setReview(null)}>Return to battle</button>
+          )}
+          <div className="bar">
+            {playing ? (
+              <>
+                <button
+                  type="button"
+                  disabled={!!match.drawOffer || match.offeredAt[turn] === total || review !== null}
+                  onClick={() => setMatch((m) => offerDraw(m, turn))}
+                >
+                  Offer draw
+                </button>
+                <HoldButton label="Resign" disabled={total === 0} onConfirm={() => setMatch((m) => resign(m, turn, Date.now()))} />
+                {match.clock?.running && (
+                  <button type="button" onClick={() => setMatch((m) => setPaused(m, !paused, Date.now()))}>
+                    {paused ? 'Continue' : 'Pause'}
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <button type="button" className="primary" onClick={rematch}>Rematch</button>
+                <button type="button" onClick={() => setShowResult(true)}>Result</button>
+              </>
+            )}
+            <button type="button" onClick={() => flipTo(!flipped)}>Flip</button>
+            <button type="button" onClick={openSetup}>New battle</button>
+          </div>
+        </aside>
+      </main>
+
+      <p className="sr-only" role="status">
+        {said}. {result ? `${result.title} ${result.detail}` : `${colorName[turn]} to move`}
+        {match.clock && running ? `, ${formatTime(left).split(':')[0]} minutes` : ''}
       </p>
-      <Board
-        position={position}
-        flipped={flipped}
-        selected={selected}
-        targets={targets}
-        onSelect={setSelected}
-        onMove={move}
-      />
-      <div className="controls">
-        <button type="button" onClick={() => setFlipped(!flipped)}>
-          Flip board
-        </button>
-        <button type="button" onClick={restart}>
-          New game
-        </button>
-      </div>
+
+      {paused && !sheet && (
+        <Modal title="Battle paused" onClose={() => setMatch((m) => setPaused(m, false, Date.now()))}>
+          <div className="actions">
+            <button type="button" onClick={openSetup}>New battle</button>
+            <button type="button" className="primary" onClick={() => setMatch((m) => setPaused(m, false, Date.now()))}>Continue</button>
+          </div>
+        </Modal>
+      )}
+      {match.drawOffer && playing && (
+        <Modal
+          title={`${names[other(match.drawOffer)]}, do you accept a draw?`}
+          className={settings.tabletop && other(match.drawOffer) !== bottom ? 'turned' : ''}
+          onClose={() => setMatch((m) => answerDraw(m, false, Date.now()))}
+        >
+          <div className="actions">
+            <button type="button" onClick={() => setMatch((m) => answerDraw(m, false, Date.now()))}>Decline</button>
+            <button type="button" className="primary" onClick={() => setMatch((m) => answerDraw(m, true, Date.now()))}>Accept</button>
+          </div>
+        </Modal>
+      )}
       {promotion && (
         <PromotionDialog
-          color={position.turn}
-          onChoose={(piece) => play({ ...promotion, promotion: piece })}
+          color={turn}
+          army={army[turn]}
+          turned={settings.tabletop && turn !== bottom}
+          onChoose={(piece) => play({ from: promotion.from, to: promotion.to, promotion: piece }, promotion.dropped)}
           onCancel={() => {
             setPromotion(null);
             setSelected(null);
           }}
         />
       )}
-    </main>
+      {showResult && result && !sheet && (
+        <ResultCard
+          title={result.title}
+          detail={result.detail}
+          facts={recap(events, timeline.pieces)}
+          score={
+            score && {
+              text: `${w} ${(score[w] ?? 0) / 2} - ${(score[b] ?? 0) / 2} ${b}`,
+              onReset: () => {
+                resetScore(w, b);
+                rerender((n) => n + 1);
+              },
+            }
+          }
+          pgn={pgn()}
+          onRematch={rematch}
+          onNew={openSetup}
+          onClose={() => setShowResult(false)}
+        />
+      )}
+      {sheet === 'setup' && <SetupSheet settings={settings} onStart={(s) => start(s, false)} onClose={() => setSheet(null)} />}
+      {sheet === 'settings' && <SettingsSheet settings={settings} level={level} onChange={changeSettings} onClose={() => setSheet(null)} />}
+      {sheet === 'history' && (
+        <Modal title="The battle so far" onClose={() => setSheet(null)}>
+          {history}
+          <div className="actions">
+            <button type="button" className="primary" onClick={() => setSheet(null)}>Close</button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
