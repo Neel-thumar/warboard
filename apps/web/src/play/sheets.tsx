@@ -57,16 +57,17 @@ export function SettingsSheet({ settings, reduced, onChange, onClose }: {
 }
 
 /** The game as the storyteller tells it; every line is a place to return to. */
-export function StorySheet({ mod, beats, view, onView, onClose }: {
-  mod: WorldModule; beats: Beat[]; view: number; onView(ply: number): void; onClose(): void;
+export function StorySheet({ mod, opening, goal, beats, view, onView, onClose }: {
+  mod: WorldModule; opening: string; goal?: string | undefined; beats: Beat[]; view: number; onView(ply: number): void; onClose(): void;
 }) {
   const lines = useMemo(() => beats.map((_, i) => mod.narrate(beats.slice(0, i + 1))), [mod, beats]);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => list.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'center' }), []);
   return (
     <Sheet title="The story so far" className="story" onClose={onClose}>
+      {goal && <p className="goal">{goal}</p>}
       <ol ref={list}>
-        <li><button type="button" aria-current={view === 0 || undefined} onClick={() => onView(0)}><b /><span>{mod.opening()}</span></button></li>
+        <li><button type="button" aria-current={view === 0 || undefined} onClick={() => onView(0)}><b /><span>{opening}</span></button></li>
         {beats.map((b, i) => (
           <li key={b.ply} className={b.color}>
             <button type="button" aria-current={view === b.ply || undefined} onClick={() => onView(b.ply)}>

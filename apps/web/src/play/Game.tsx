@@ -43,9 +43,11 @@ type Props = {
   next?: { label: string; run(): void } | undefined;
   /** Story mode: words before and after the chapter. */
   prologue?: string | undefined;
+  /** A chapter of the longer story: told on a card before it begins. */
+  chapter?: { title: string; goal: string };
 };
 
-export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip, onFound, onAgain, onLeave, next, prologue }: Props) {
+export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip, onFound, onAgain, onLeave, next, prologue, chapter }: Props) {
   const { match, mode, flipped, names } = session;
   const { beats, pieces, time } = useMatch(match, !!net, onMatch);
   const total = beats.length;
@@ -92,8 +94,10 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const paceNow = useRef(pace);
   if (paceNow.current !== pace) paceNow.current = pace;
 
+  const [card, setCard] = useState(!!chapter && session.fresh && total === 0);
+
   // ----- narration -----
-  const [line, setLine] = useState(() => ({ text: total ? '' : (prologue ?? mod.opening()), key: 0 }));
+  const [line, setLine] = useState(() => ({ text: chapter ? chapter.goal : total ? '' : mod.opening(), key: 0 }));
   const say = (text: string) => setLine((l) => ({ text, key: l.key + 1 }));
   const told = useRef(total);
   useEffect(() => {
@@ -180,7 +184,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }, [selected, targets, shown, focus, settings.hints, position]);
 
   // ----- the computer opponent -----
-  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !film, onMove: commit, onMatch });
+  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !film && !card, onMove: commit, onMatch });
 
   // ----- the end -----
   const over = useRef(!!match.result);
@@ -300,7 +304,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
   } else add('ending', 'The end', () => setEnding(true), { primary: true });
   if (canFlip) add('flip', 'Turn the table', () => onFlip(!flipped));
-  add('leave', 'Leave', () => (playing && total > 1 ? setSheet('leave') : onLeave()));
+  add('leave', 'Leave', () => (net && playing && total > 1 ? setSheet('leave') : onLeave()));
 
   const tools: HudAction[] = [
     { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
@@ -355,7 +359,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       <Stage
         ref={stage}
         mod={mod}
-        gameKey={session.key}
+        gameKey={`${session.key}${card}`}
         beats={beats}
         pieces={pieces}
         view={view}
@@ -365,7 +369,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         motion={motion === 'full' ? 'full' : 'calm'}
         flipped={flipped}
         insets={insets}
-        arrive={session.fresh}
+        arrive={session.fresh && !card}
         onPress={press}
         onDrop={drop}
         onHover={() => {}}
@@ -432,9 +436,19 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           </div>
         </Sheet>
       )}
+      {card && chapter && (
+        <Sheet title={chapter.title} onClose={() => setCard(false)}>
+          <p>{prologue}</p>
+          <p className="goal">{chapter.goal}</p>
+          <div className="actions">
+            <button type="button" className="action" onClick={onLeave}>Not this one</button>
+            <button type="button" className="action primary" data-autofocus onClick={() => setCard(false)}>Begin</button>
+          </div>
+        </Sheet>
+      )}
       {sheet === 'leave' && (
         <Sheet title="Leave the table?" onClose={() => setSheet(null)}>
-          <p>{net ? 'The other player will be left waiting. You can come back with the same link.' : 'The game stays where it is. You can come back to it.'}</p>
+          <p>The other player will be left waiting. You can come back with the same link.</p>
           <div className="actions">
             <button type="button" className="action" onClick={() => setSheet(null)}>Stay</button>
             <button type="button" className="action primary" data-autofocus onClick={onLeave}>Leave</button>
@@ -454,6 +468,8 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       {sheet === 'story' && (
         <StorySheet
           mod={mod}
+          opening={prologue ?? mod.opening()}
+          goal={chapter?.goal}
           beats={beats}
           view={view}
           onClose={() => setSheet(null)}

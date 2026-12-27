@@ -5,7 +5,9 @@ import { ONLINE, createRoom, inviteLink, rememberRoom } from '../online/api';
 import { Face, OPPONENTS } from '../opponents';
 import type { Wish } from '../state/storage';
 import { BLURBS } from '../worlds/blurbs';
-import type { WorldModule } from '../worlds/types';
+import type { Motion, WorldModule } from '../worlds/types';
+import { useInsets } from '../play/useInsets';
+import { Waiting } from '../stage/Waiting';
 
 const TIMES: (TimeControl | null)[] = [
   null,
@@ -14,6 +16,8 @@ const TIMES: (TimeControl | null)[] = [
 ];
 const timeWords = (t: TimeControl | null) =>
   !t ? 'all the time in the world' : `${t.minutes} ${t.minutes === 1 ? 'minute' : 'minutes'} each${t.increment ? `, and ${t.increment} seconds a move` : ''}`;
+/** The part of it that is underlined; the rest follows in the sentence. */
+const timeWord = (t: TimeControl | null) => timeWords(t).split(',')[0]!;
 const same = (a: TimeControl | null, b: TimeControl | null) => a?.minutes === b?.minutes && a?.increment === b?.increment;
 
 type Props = {
@@ -25,10 +29,14 @@ type Props = {
   onSave(wish: Wish): void;
   onBegin(wish: Wish): void;
   onBack(): void;
+  motion: Motion | 'off';
+  /** The world itself lies behind this page now; the table is no longer seen. */
+  onCovered(): void;
 };
+const wide = matchMedia('(min-aspect-ratio: 1/1)');
 
 /** A word in the sentence that opens its alternatives right below. */
-function Word<T>({ value, options, name, onChange }: { value: string; name: string; options: { value: T; label: string }[]; onChange(v: T): void }) {
+function Word<T>({ value, options, name, onChange }: { value: string; name: string; options: { value: T; label: string; here: boolean }[]; onChange(v: T): void }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -68,7 +76,7 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
         <span ref={list} className="word-options" role="listbox" aria-label={name}>
           {options.map((o) => (
             <button
-              key={o.label} type="button" role="option" aria-selected={o.label === value} tabIndex={-1}
+              key={o.label} type="button" role="option" aria-selected={o.here} tabIndex={-1}
               onClick={() => { onChange(o.value); setOpen(false); }}
             >{o.label}</button>
           ))}
@@ -78,10 +86,32 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
   );
 }
 
-export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin, onBack }: Props) {
+export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin, onBack, motion, onCovered }: Props) {
   const known = [...OPPONENTS.map((o) => o.id), 'beside', ...(ONLINE ? ['far'] : [])];
   const [w, setWish] = useState<Wish>({ ...wish, against: known.includes(wish.against) ? wish.against : OPPONENTS[0]!.id });
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
+  const page = useRef<HTMLFormElement>(null);
+  const [beside, setBeside] = useState(wide.matches);
+  useEffect(() => {
+    const turn = () => setBeside(wide.matches);
+    wide.addEventListener('change', turn);
+    return () => wide.removeEventListener('change', turn);
+  }, []);
+  const insets = useInsets(page, false, `${!!mod}${beside}`);
+  // The camera first falls into the object on the table; then the world itself is there.
+  const [seen, setSeen] = useState(false);
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    if (!seen) return;
+    const show = setTimeout(() => setShown(true), Math.max(0, (motion === 'full' ? 1000 : 250) - (performance.now() - taken.current)));
+    return () => clearTimeout(show);
+  }, [seen]);
+  const taken = useRef(performance.now());
+  useEffect(() => {
+    if (!shown) return;
+    const covered = setTimeout(onCovered, 520);
+    return () => clearTimeout(covered);
+  }, [shown]);
   const sentence = useRef<HTMLParagraphElement>(null);
   const change = (patch: Partial<Wish>) => setWish((old) => ({ ...old, ...patch }));
   const opponent = OPPONENTS.find((o) => o.id === w.against);
@@ -96,20 +126,22 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   const lead = (
     <Word
       name="Your side"
-      value={w.you === 'random' ? 'whichever side falls to me' : `${sides[w.you]}${w.you === 'w' ? ', who move first' : ''}`}
+      value={w.you === 'random' ? 'whichever side falls to me' : sides[w.you]}
       options={[
         { value: 'w', label: `${sides.w}, who move first` }, { value: 'b', label: sides.b }, { value: 'random', label: 'whichever side falls to me' },
-      ] as { value: Wish['you']; label: string }[]}
+      ].map((o) => ({ ...o, here: o.value === w.you })) as { value: Wish['you']; label: string; here: boolean }[]}
       onChange={(you) => change({ you })}
     />
   );
   const clock = (
     <Word
-      name="Time" value={timeWords(w.timeControl)}
-      options={(TIMES.some((t) => same(t, w.timeControl)) ? TIMES : [...TIMES, w.timeControl]).map((t) => ({ value: t, label: timeWords(t) }))}
+      name="Time" value={timeWord(w.timeControl)}
+      options={(TIMES.some((t) => same(t, w.timeControl)) ? TIMES : [...TIMES, w.timeControl]).map((t) => ({ value: t, label: timeWords(t), here: same(t, w.timeControl) }))}
       onChange={(timeControl) => change({ timeControl })}
     />
   );
+
+  const more = timeWords(w.timeControl).slice(timeWord(w.timeControl).length);
 
   async function begin(e: React.FormEvent) {
     e.preventDefault();
@@ -126,9 +158,15 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   }
 
   return (
-    <form className="invitation" onSubmit={begin} aria-label="Set up a game">
-      <button type="button" className="invitation-back" onClick={onBack}>Put it back</button>
-      <div className="invitation-body">
+    <form ref={page} className={`invitation ${shown ? 'shown' : ''}`} onSubmit={begin} aria-label="Set up a game">
+      {mod && (
+        <Waiting
+          mod={mod} insets={insets} side={w.you === 'b' && w.against !== 'beside' ? 'b' : 'w'}
+          motion={motion === 'full' ? 'full' : 'calm'} still={motion === 'off'} onSeen={() => setSeen(true)}
+        />
+      )}
+      <button type="button" className="invitation-back" onClick={onBack}>Back to the table</button>
+      {(mod || failed) && <div className="invitation-body" data-edge={beside ? 'right' : 'bottom'}>
         <h1>{BLURBS[world].title}</h1>
         <p className="invitation-line">{BLURBS[world].line}</p>
         <div className="chairs" role="radiogroup" aria-label="Who sits across from you?">
@@ -152,8 +190,8 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
         <p className="who">{opponent ? <>{opponent.intro} <em>{opponent.plays}</em></> : w.against === 'far' ? 'You get a link to send. The game waits until they sit down.' : 'One table, two chairs, one device.'}</p>
         <p className="sentence" ref={sentence}>
           {w.against === 'beside'
-            ? <>{name('w', 'Name of the first player')} leads {sides.w}, {name('b', 'Name of the second player')} leads {sides.b}, and we have {clock}.</>
-            : <>I lead {lead}, against {opponent?.name ?? 'a friend far away'}, and we have {clock}.</>}
+            ? <>{name('w', 'Name of the first player')} leads {sides.w}, {name('b', 'Name of the second player')} leads {sides.b}, and we have {clock}{more}.</>
+            : <>I lead {lead}{w.you === 'w' && ', who move first'}, against {opponent?.name ?? 'a friend far away'}, and we have {clock}{more}.</>}
           {w.against === 'far' && <> My friend knows me as {name('w', 'Your name')}.</>}
         </p>
         {state === 'failed' && <p role="alert">The post is not running just now. Please try again.</p>}
@@ -166,7 +204,7 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
             {w.against === 'beside' ? `${w.names.w || 'Somebody'} and ${w.names.b || 'somebody else'}` : opponent?.name ?? 'A friend far away'}, {timeWords(w.timeControl)}
           </button>
         </div>
-      </div>
+      </div>}
     </form>
   );
 }

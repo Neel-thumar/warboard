@@ -1,9 +1,9 @@
 /** Hosts one world: keeps it in step with the game, turns touches into moves, and says when a scene has ended. */
 import type { Beat, Gesture, Color, PieceState, Result, Square } from '@chess/core';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
-import { sound } from '../state/sound';
 import { Runner } from '../worlds/runner';
-import type { Host, Insets, Marks, Motion, Pace, World, WorldModule } from '../worlds/types';
+import type { Insets, Marks, Motion, Pace, World, WorldModule } from '../worlds/types';
+import { closeBerth, openBerth, type Berth } from './berth';
 
 export type StageHandle = {
   /** Resolves when no scene is running. */
@@ -58,6 +58,9 @@ export function Stage(props: Props) {
   const runner = useRef<Runner | null>(null);
   const waiting = useRef<(() => void)[]>([]);
   const filming = useRef(false);
+  /** When the armies began to enter, and the frame the board was last put in. */
+  const entered = useRef(-1e4);
+  const framed = useRef('');
   const shown = useRef({ key: '' as string | number, ply: -1, ended: false });
   const { mod, beats, pieces, view, gameKey, result } = props;
 
@@ -68,19 +71,7 @@ export function Stage(props: Props) {
   };
 
   useLayoutEffect(() => {
-    let quality: 0 | 1 | 2 = (navigator.hardwareConcurrency ?? 4) <= 2 ? 0 : 1;
-    let w: World;
-    const host: Host = {
-      root: root.current!,
-      flipped: () => live.current.flipped,
-      motion: () => live.current.motion,
-      insets: () => live.current.insets,
-      quality: () => quality,
-      wake: () => runner.current?.wake(),
-      audio: () => sound.output(),
-      say: (line) => live.current.onSay(line),
-      found: (secret) => live.current.onFound(secret),
-    };
+    let berth: Berth;
     // Whatever happens to the picture, the game goes on: on the plain board, with nobody left waiting.
     const fail = (error: unknown) => {
       console.warn('This world cannot be shown here; using the plain board.', error);
@@ -89,16 +80,27 @@ export function Stage(props: Props) {
       settle();
     };
     try {
-      w = mod.create(host);
+      berth = openBerth(mod, root.current!, {
+        flipped: () => live.current.flipped,
+        motion: () => live.current.motion,
+        insets: () => live.current.insets,
+        wake: () => runner.current?.wake(),
+        say: (line) => live.current.onSay(line),
+        found: (secret) => live.current.onFound(secret),
+      });
     } catch (error) {
-      root.current!.replaceChildren();
       fail(error);
       return;
     }
+    const w = berth.world;
     world.current = w;
+    let width = 0;
     const fit = () => {
       const box = root.current!.getBoundingClientRect();
       if (!box.width || !box.height) return;
+      // The device was turned: no scene goes on in a frame it was not made for.
+      if (width && width !== box.width) w.skip();
+      width = box.width;
       w.resize(box.width, box.height, devicePixelRatio || 1);
       runner.current?.wake();
     };
@@ -118,8 +120,8 @@ export function Stage(props: Props) {
       },
     };
     const r = new Runner(watched, () => {
-      if (!quality) return;
-      quality--;
+      if (!berth.quality) return;
+      berth.quality--;
       fit();
     });
     runner.current = r;
@@ -139,9 +141,8 @@ export function Stage(props: Props) {
       element.removeEventListener('webglcontextlost', lost, true);
       observer.disconnect();
       r.stop();
-      w.dispose();
+      closeBerth(berth);
       settle();
-      element.replaceChildren();
       world.current = runner.current = null;
       shown.current = { key: '', ply: -1, ended: false };
     };
@@ -152,8 +153,20 @@ export function Stage(props: Props) {
   useLayoutEffect(() => {
     const box = root.current!.getBoundingClientRect();
     if (!world.current || !box.width) return;
-    world.current.skip();
-    world.current.resize(box.width, box.height, devicePixelRatio || 1);
+    const w = world.current;
+    const fit = () => w === world.current && w.resize(box.width, box.height, devicePixelRatio || 1);
+    const turned = framed.current !== `${flipped}${props.motion}${box.width}`;
+    framed.current = `${flipped}${props.motion}${box.width}`;
+    // The interface is measured just after the armies have begun to enter: they begin again, in the right frame.
+    const entering = w.busy() && performance.now() - entered.current < 600;
+    if (w.busy() && !turned && !entering) {
+      // A line of text more or less is no reason to cut a scene short.
+      waiting.current.push(() => { fit(); runner.current?.wake(); });
+      return;
+    }
+    w.skip();
+    fit();
+    if (entering) w.arrive(live.current.pace);
     runner.current?.wake();
   }, [insets.top, insets.right, insets.bottom, insets.left, flipped, props.motion]);
 
@@ -166,7 +179,10 @@ export function Stage(props: Props) {
     if (was.key !== gameKey || was.ply < 0) {
       w.skip();
       w.show(pieces[view]!, beats.slice(0, view));
-      if (arrive && view === 0 && pace !== 'instant') w.arrive(pace);
+      if (arrive && view === 0 && pace !== 'instant') {
+        w.arrive(pace);
+        entered.current = performance.now();
+      }
       shown.current = { key: gameKey, ply: view, ended: !!result };
     } else {
       if (view !== was.ply) {

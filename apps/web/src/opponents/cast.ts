@@ -156,7 +156,7 @@ export const cast: Record<OpponentId, Character> = {
     home: 'The lamp above the open book',
     lines: {
       greeting: [
-        'So many pieces. It will be lovelier later.',
+        'I like a board best when it is nearly empty. So do moths.',
         'I read the last page first. I still like the story.',
         'Is this seat lit? Then I will take it.',
         'Good evening. It is always evening when I arrive.',

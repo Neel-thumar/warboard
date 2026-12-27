@@ -30,6 +30,8 @@ export function House({ state }: { state: SavedState }) {
   const [place, setPlace] = useState<'table' | 'invitation' | 'chapters'>('table');
   const { module, failed, retry } = useWorld(session?.world ?? world);
   const [leaving, setLeaving] = useState(false);
+  /** The world lies behind its setup page; the table is not seen. */
+  const [covered, setCovered] = useState(false);
 
   const skin = module && (session || place === 'invitation') ? module.skin : null;
   useEffect(() => {
@@ -50,6 +52,8 @@ export function House({ state }: { state: SavedState }) {
   function begin(mode: Mode, worldId: WorldId, wish: Wish, match: Match, flipped: boolean, fresh = true) {
     setLeaving(true);
     setTimeout(() => setLeaving(false), 900);
+    // Once a world lies behind the setup page, the table is not shown again on the way into the game.
+    if (covered) setLeaving(false);
     setSession({ key: newKey(), match, world: worldId, mode, flipped, names: seatNames(mode, wish), fresh });
     setPlace('table');
   }
@@ -69,6 +73,7 @@ export function House({ state }: { state: SavedState }) {
   function leave() {
     setSession(null);
     setWorld(null);
+    setCovered(false);
     setPlace(session?.mode.kind === 'story' ? 'chapters' : 'table');
   }
   function again() {
@@ -109,6 +114,7 @@ export function House({ state }: { state: SavedState }) {
           onAgain={again}
           onLeave={leave}
           prologue={chapter?.before}
+          {...(chapter && { chapter: { title: chapter.title, goal: chapter.goal } })}
           next={chapter && (won
             ? following
               ? { label: `Next: ${following.title}`, run: () => open(following) }
@@ -125,7 +131,7 @@ export function House({ state }: { state: SavedState }) {
       {(!session || leaving) && (
         <Table
           held={world}
-          gone={!!session}
+          gone={!!session || covered}
           found={saved.found}
           motion={saved.settings.motion}
           unfinished={unfinished && { world: unfinished.world, resume: () => resume(unfinished) }}
@@ -142,7 +148,9 @@ export function House({ state }: { state: SavedState }) {
           wish={{ ...saved.wish, world }}
           onSave={(wish) => state.now({ wish })}
           onBegin={start}
-          onBack={() => { setWorld(null); setPlace('table'); }}
+          onBack={() => { setWorld(null); setCovered(false); setPlace('table'); }}
+          onCovered={() => setCovered(true)}
+          motion={saved.settings.motion ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full')}
         />
       )}
       {!session && place === 'chapters' && (
