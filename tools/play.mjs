@@ -24,6 +24,7 @@ const GAMES = {
   stalemate: { moves: 'e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6', end: /stalemate/ },
   repetition: { moves: 'Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8', end: /repetition/ },
   underpromotion: { moves: 'a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6 bxa8=N', then: 'draw', end: /Draw by agreement/ },
+  rook: { moves: 'a4 h5 a5 h4 a6 h3 axb7 hxg2 bxa8=R', then: 'draw', end: /Draw by agreement/ },
   timeout: { clock: true, moves: 'e4 e5', then: 'flag', end: /on time/ },
   refresh: { moves: 'e4 e5 Nf3 Nc6', then: 'refresh', end: null },
   fast: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O dxc3 Qb3 Qf6 e5 Qg6 Nxc3 Nge7', quick: true, end: null },

@@ -239,7 +239,8 @@ input.word-value { outline-offset: 1px; }
 @media (min-aspect-ratio: 105/100) { /* the board is in the middle, so the card goes to the side */
   .ending { left: auto; right: 12px; transform: none; width: clamp(214px, calc((100vw - 100dvh) / 2 - 16px), 420px); max-height: 92dvh; padding: 18px; animation: words .5s; }
   .ending h2 { font-size: clamp(24px, 2.6vw, 36px); }
-  .ending .actions { display: grid; }
+  .ending { padding-bottom: 0; }
+  .ending .actions { display: grid; position: sticky; bottom: 0; margin-inline: -18px; padding: 8px 18px 14px; background: var(--sheet); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .post { padding: 10px 16px 26px; }
@@ -250,7 +251,8 @@ input.word-value { outline-offset: 1px; }
   .letter .actions { margin-top: 12px; }
   .ending { padding: 10px 14px; font-size: 16px; line-height: 1.25; }
   .ending h2 { font-size: 22px; }
-  .ending .actions { gap: 6px; margin-top: 8px; }
+  .ending .actions { grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px -14px 0; padding: 6px 14px 10px; }
+  .ending .action { padding-inline: .3em; line-height: 1.1; }
   .film-bar + .film-bar { min-height: 26dvh; }
 }
 @media (prefers-reduced-motion: reduce) {

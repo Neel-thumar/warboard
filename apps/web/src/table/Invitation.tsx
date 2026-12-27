@@ -52,11 +52,14 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
     const l = list.current;
     if (!l) return;
     const word = box.current!.querySelector('button')!.getBoundingClientRect();
-    const below = innerHeight - word.bottom - 12, above = word.top - 12;
+    // The sheet scrolls, and cuts off whatever sticks out of it.
+    const page = l.closest('.invitation-body')?.getBoundingClientRect();
+    const bar = l.closest('form')?.querySelector('.begin-bar')?.getBoundingClientRect();
+    const below = (bar?.top ?? innerHeight) - word.bottom - 8, above = word.top - Math.max(0, page?.top ?? 0) - 8;
     const up = below < l.offsetHeight && above > below;
     l.style.cssText = `max-height:${Math.max(120, up ? above : below)}px;${up ? 'top:auto;bottom:100%;' : ''}`;
     const r = l.getBoundingClientRect();
-    l.style.marginLeft = `${Math.min(0, innerWidth - 12 - r.right)}px`;
+    l.style.marginLeft = `${Math.min(0, Math.min(innerWidth, page?.right ?? innerWidth) - 12 - r.right)}px`;
   }, [open]);
   const move = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
