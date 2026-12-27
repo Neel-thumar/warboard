@@ -35,7 +35,7 @@ try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(o.dpr) });
   page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && console.error(r.status(), r.url()));
   page.on('pageerror', (e) => console.error('PAGE ERROR', e.stack ?? e));
-  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && console.error(m.type(), m.text()));
+  page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver|vite|WebSocket/i.test(m.text()) && console.error(m.type(), m.text()));
   // Another builder saving a file must not reload the page halfway.
   await page.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u, p); if (String(p).includes('vite')) this.close(); } }; });
   await page.goto(`http://localhost:5173/lab.html?world=${world}&${o.query}`);
