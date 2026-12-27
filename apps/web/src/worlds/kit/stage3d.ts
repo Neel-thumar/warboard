@@ -24,6 +24,8 @@ export type Framing = {
   half: number;
   /** Height of the tallest piece, so the far row is not cut off. */
   height: number;
+  /** Scenery behind the far edge that must also stay in view: its height, for wide and for tall screens. */
+  scenery?: { wide: number; tall: number };
 };
 
 export class Stage3D {
@@ -97,6 +99,12 @@ export class Stage3D {
     const { half, height } = this.framing;
     const v = new Vector3();
     const out = { left: 9, right: -9, top: -9, bottom: 9 };
+    const { scenery } = this.framing;
+    if (scenery) {
+      const far = view.yaw ? half : -half;
+      const tall = this.width < this.height;
+      out.top = v.set(0, tall ? scenery.tall : scenery.wide, far).project(this.camera).y;
+    }
     for (const x of [-half, half]) for (const z of [-half, half]) for (const y of [0, height]) {
       // Pieces stand inside their squares, half a square from the edge.
       v.set(y ? x * 0.93 : x, y, y ? z * 0.93 : z).project(this.camera);
