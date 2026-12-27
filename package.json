@@ -1,0 +1,19 @@
+{
+  "name": "chess",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @chess/web",
+    "build": "npm run typecheck && npm run build -w @chess/web",
+    "typecheck": "tsc -p packages/core && tsc -p apps/web",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vitest": "^4.1.12"
+  }
+}
