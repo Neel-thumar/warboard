@@ -20,7 +20,7 @@ const [width, height] = o.size.split('x').map(Number);
 const GAMES = {
   mate: { moves: 'e4 e5 Bc4 Nc6 Qh5 Nf6 Qxf7#', end: /won by checkmate/ },
   // Castling on both sides, en passant, promotion with capture, check.
-  specials: { moves: 'e4 d5 e5 f5 exf6 Nc6 fxg7 Be6 gxh8=Q Qd6 Nf3 O-O-O Be2 Nf6 O-O Rg8 Qxg8+ Nxg8', then: 'resign', end: /by resignation/ },
+  specials: { moves: 'e4 d5 e5 f5 exf6 Nc6 fxg7 Be6 gxh8=Q Qd6 Nf3 O-O-O Be2 Nf6 O-O Ng4 Qxh7 Nxh2 Qg6 Kb8 Nxh2 Qxh2+ Kxh2', then: 'resign', end: /by resignation/ },
   stalemate: { moves: 'e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6', end: /stalemate/ },
   repetition: { moves: 'Nf3 Nf6 Ng1 Ng8 Nf3 Nf6 Ng1 Ng8', end: /repetition/ },
   underpromotion: { moves: 'a4 b5 axb5 a6 bxa6 Bb7 axb7 Nc6 bxa8=N', then: 'draw', end: /Draw by agreement/ },
@@ -28,6 +28,7 @@ const GAMES = {
   refresh: { moves: 'e4 e5 Nf3 Nc6', then: 'refresh', end: null },
   fast: { moves: 'e4 e5 Nf3 Nc6 Bc4 Bc5 b4 Bxb4 c3 Ba5 d4 exd4 O-O dxc3 Qb3 Qf6 e5 Qg6 Nxc3 Nge7', quick: true, end: null },
 };
+for (const g of Object.values(GAMES)) g.moves.split(' ').reduce((c, m) => (c.move(m), c), new Chess()); // throws on a typing mistake
 const names = o.only ? o.only.split(',') : Object.keys(GAMES);
 const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
 let failed = 0;
@@ -63,7 +64,7 @@ try {
         const m = chess.move(san);
         await press(m.from);
         await press(m.to);
-        if (m.promotion) await page.getByRole('button', { name: new RegExp({ q: 'queen', n: 'knight', r: 'rook', b: 'bishop' }[m.promotion], 'i') }).first().click();
+        if (m.promotion) await page.locator('dialog[open]').getByRole('button', { name: new RegExp({ q: 'queen', n: 'knight', r: 'rook', b: 'bishop' }[m.promotion], 'i') }).first().click();
         await page.waitForFunction(([a, b]) => document.querySelector('.game > p[role=status]').textContent.includes(`${a} to ${b}`), [m.from, m.to]);
         if (!game.quick) await page.waitForTimeout(120);
       }
@@ -87,6 +88,8 @@ try {
       const board = await page.locator('.board button').evaluateAll((all) => all.filter((b) => !b.getAttribute('aria-label').includes('empty')).length);
       const expected = chess.board().flat().filter(Boolean).length;
       if (board !== expected) throw new Error(`${board} pieces shown, ${expected} expected`);
+      const slid = await page.evaluate(() => [...document.querySelectorAll('html, body, .game, .game *')].filter((e) => getComputedStyle(e).overflow === 'hidden' && e.scrollTop > 0).map((e) => `${e.className || e.tagName} ${e.scrollTop}px`));
+      if (slid.length) throw new Error(`scrolled out of place: ${slid.join(', ')}`);
       if (errors.length) throw new Error(errors[0]);
       console.log(`ok    ${name} (${((Date.now() - started) / 1000).toFixed(1)} s)`);
     } catch (e) {
