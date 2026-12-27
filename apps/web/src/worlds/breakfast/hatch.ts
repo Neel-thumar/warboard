@@ -1,7 +1,7 @@
 /** Promotion. The egg has walked the whole table, and it turns out that it was never about the walk. */
 import { Vector3 } from 'three';
 import type { Beat } from '@chess/core';
-import { mixView } from '../kit/stage3d';
+import { mixView, type View } from '../kit/stage3d';
 import { clamp, inOut, inQuad, linear, mix, outBack, outCubic, outQuad, ring, thereAndBack, type Scene } from '../kit/timeline';
 import { SIZE, TALL, squash, tip, type Actor } from './actors';
 import { fling, type Acts } from './acts';
@@ -10,8 +10,8 @@ import type { Trace } from './traces';
 
 const EGG = SIZE.p;
 
-/** `t` is when the egg has arrived. Returns the end. `close` = the camera may come and look. */
-export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, trace: Trace, close: boolean): number {
+/** `t` is when the egg has arrived. Returns the end. `close`: the camera comes and looks; in the film it also stays. */
+export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, trace: Trace, close: 'full' | 'film' | null): number {
   const type = beat.promotion!, side = hero.side, o = new Vector3('abcdefgh'.indexOf(beat.to[0]!) - 3.5, 0, 4.5 - Number(beat.to[1]));
   const bits = trace.bits.filter((b) => b.hatch);
   const born = () => {
@@ -24,29 +24,27 @@ export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, tra
   };
   if (a.t.calm()) {
     // No jumping: the egg grows pale, and somebody else is standing there.
-    s.tween(t + 500, 360, (v) => hero.body.scale.setScalar(1 - 0.94 * v), inOut);
-    s.call(t + 861, born);
-    s.tween(t + 862, 520, (v) => hero.body.scale.setScalar(0.06 + 0.94 * v), inOut);
+    const { egg, cup } = hero.parts;
+    s.tween(t + 380, 320, (_, u) => tip(egg!, 1, 0, Math.sin(u * Math.PI * 4) * 0.07), linear);
+    s.call(t + 560, () => { egg!.key = `p${side}:cracked`; });
+    // Steam, and behind it one thing becomes another; neither ever shrinks to nothing.
+    for (let i = 0; i < 5; i++) a.puff(s, t + 620 + i * 60, o.clone().add(new Vector3((i % 3 - 1) * 0.16, 0.3 + (i % 2) * 0.35, 0.3)), 1.1, 0.45, 0.95, 1, 900);
+    s.tween(t + 700, 200, (v) => { for (const p of [egg!, cup!]) p.scale.setScalar(1 - 0.35 * v); }, inOut);
+    s.call(t + 901, born);
+    s.tween(t + 902, 420, (v) => hero.body.scale.setScalar(0.6 + 0.4 * v), inOut);
     a.cue(s, t + 700, 'crack', 0.5, o.x);
     a.burst(s, t + 760, trace, o, 1, trace.bits.filter((b) => !b.hatch));
-    return t + 1500;
+    return t + 1600;
   }
 
-  // Who looks: everybody. The lamp too, a little.
-  const { stage } = a.t;
-  if (close) {
-    const home = stage.home(), near = { ...home, target: o.clone().add(new Vector3(0, 0.55, 0)), distance: home.distance * 0.36, pitch: 15, yaw: home.yaw + (o.x > 0 ? -14 : 14) };
-    const v0 = { ...home };
-    s.tween(t + 80, 900, (v) => { stage.view = mixView(v0, near, v); }, inOut);
-    s.tween(t + 980, 2900, (_, u) => { stage.view = { ...near, distance: near.distance * (1 - 0.06 * u), yaw: near.yaw * (1 - 0.12 * u) + home.yaw * 0.12 * u }; }, linear);
-    const end = { ...near, distance: near.distance * 0.94, yaw: near.yaw * 0.88 + home.yaw * 0.12 };
-    s.tween(t + 4040, 820, (v) => { stage.view = mixView(end, stage.home(), v); }, inOut);
+  const { stage } = a.t, quick = !!beat.capture;
+  const near = close && a.t.frame([{ at: o, tall: TALL[type] + 0.3, wide: 0.5 }], [hero], { round: 24, pitch: 20, steep: 40, fill: stage.width < stage.height ? { w: 0.6, h: 0.4 } : { w: 0.4, h: 0.62 } });
+  if (near) {
+    let v0: View | null = null;
+    s.tween(Math.max(0, t - 160), 640, (v) => { v0 ??= { ...stage.view, target: stage.view.target.clone() }; stage.view = mixView(v0, near, v); }, inOut);
   }
-  a.hush(s, t + 300, o, 0.28, 3300, [hero]);
 
-  // It has arrived, and it does not know what one does now.
   const egg = hero.parts.egg!;
-  s.tween(t + 460, 420, (_, u) => tip(egg, 1, 0, Math.sin(u * Math.PI * 2) * 0.16), linear);
   const tok = (when: number, k: number, dx: number) => {
     a.cue(s, when, 'tok', 0.5 + k * 0.4, o.x);
     s.tween(when, 260, (_, u) => {
@@ -55,14 +53,16 @@ export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, tra
       tip(egg, dx, 0.4, ring(2, 2.6)(u) * 0.34 * k);
     }, linear);
   };
-  // A knock. From inside.
-  tok(t + 1080, 0.55, 1);
-  tok(t + 1560, 0.9, -1);
-  s.call(t + 1560, () => { egg.key = `p${side}:cracked`; });
-  a.cue(s, t + 1570, 'crack', 0.4, o.x);
-  tok(t + 1730, 1.1, 1);
+  // A knock. From inside. After a fight there is no time to wonder about it.
+  const knock = t + (quick ? 60 : 420);
+  if (!quick) tok(knock, 0.55, 1);
+  const second = knock + (quick ? 0 : 400);
+  tok(second, 0.9, -1);
+  s.call(second, () => { egg.key = `p${side}:cracked`; });
+  a.cue(s, second + 10, 'crack', 0.4, o.x);
+  tok(second + 170, 1.1, 1);
   // Nothing. Long enough to begin to worry.
-  const open = t + 2380;
+  const open = second + (quick ? 480 : 700);
 
   // The scenery of birth: cup, lower shell, hat.
   const cup = a.bit(`p${side}:cup`), low = a.bit(`p${side}:torn`), hat = a.bit(`p${side}:hat`);
@@ -111,15 +111,15 @@ export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, tra
   };
   const peek = (when: number) => {
     // The hat rises by a finger. It looks left. It looks right.
-    s.tween(when, 170, (v) => { stand(small, inside + 0.09 * v); wear(small, inside + 0.09 * v); }, outBack(2));
-    s.tween(when + 230, 620, (_, u) => {
+    s.tween(when, 140, (v) => { stand(small, inside + 0.09 * v); wear(small, inside + 0.09 * v); }, outBack(2));
+    s.tween(when + 170, 440, (_, u) => {
       const turn = Math.sin(Math.min(1, u * 1.15) * Math.PI * 2) * 0.5;
       hero.spin.rotation.y = hero.facing + turn * 1.6;
       tip(hero.body, Math.sign(turn) || 1, 0, Math.abs(turn) * 0.34);
       wear(small, inside + 0.09, -turn * 0.32);
       hat.node.position.x = o.x + turn * 0.12;
     }, linear);
-    return when + 880;
+    return when + 630;
   };
 
   let done: number;
@@ -208,5 +208,14 @@ export function hatch(a: Acts, s: Scene, t: number, hero: Actor, beat: Beat, tra
     s.tween(when, 260, (_, u) => { f.root.position.y = 0.16 * Math.sin(Math.PI * u) * (f.type === 'r' ? 0.3 : 1); }, linear);
     a.step(s, when + 255, f, 0.35);
   }
-  return Math.max(done + 420, close ? t + 4880 : 0);
+  // Who looks: everybody. The lamp too, a little.
+  a.hush(s, t, o, 0.28, done - t + 300, [hero]);
+  if (!near) return done + 420;
+  // One has to be allowed to look at it for a while.
+  const hold = done + 1100;
+  s.tween(t + 500, hold - t - 500, (_, u) => { stage.view = { ...near, distance: near.distance * (1 - 0.06 * u) }; }, linear);
+  if (close === 'film') return hold;
+  const end = { ...near, distance: near.distance * 0.94 };
+  s.tween(hold, 600, (v) => { stage.view = mixView(end, stage.home(), v); }, inOut);
+  return hold + 600;
 }

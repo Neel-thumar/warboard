@@ -29,8 +29,15 @@ type Told = {
   us: string; Us: string; them: string; Them: string;
   king: string; foe: string;
   sq: string; n: number;
+  /** Of each side: pieces still standing after this move, king included; and teapots on the whole table. */
+  mine: number; theirs: number; pots: number;
+  /** Is this the first check this king has ever heard? */
+  news: boolean;
 };
-type Line = string | ((t: Full) => string);
+/** null = would not be true of this game, so it is not said. */
+type Line = string | ((t: Full) => string | null);
+/** Where each house lives. */
+const HOME: Record<Color, string> = { w: 'in the cupboard', b: 'on the shelf' };
 
 const LINES: Record<string, Line[]> = {
   first: [
@@ -55,7 +62,7 @@ const LINES: Record<string, Line[]> = {
     'The refrigerator has been neutral since it was delivered.',
     (t) => `${t.H} left a ring on the cloth. It will be there longer than any of us.`,
     'The spoons were asked to take part. The spoons remained in the drawer.',
-    (t) => `${t.Us} wrote no letters home. Home is the second shelf.`,
+    (t) => `${t.Us} wrote no letters home. Home is ${HOME[t.b.color]}, and can be seen from here.`,
     'Outside, the neighbour turned a page.',
     (t) => `${t.H} moved up in good order, handle to the rear.`,
     'A crumb from Sunday was found, and left where it lay.',
@@ -65,7 +72,7 @@ const LINES: Record<string, Line[]> = {
   ],
   eggMoves: [
     (t) => `${t.H} was laid on a Monday. This is a long way from Monday.`,
-    (t) => `${t.H} took one step. For an egg that is a policy.`,
+    (t) => (Math.abs(Number(t.b.to[1]) - Number(t.b.from[1])) === 1 ? `${t.H} took one step. For an egg that is a policy.` : null),
     (t) => `They do not go back, eggs. It has been pointed out to them.`,
     (t) => `${t.H} went forward with nothing but a cup.`,
   ],
@@ -136,22 +143,40 @@ const LINES: Record<string, Line[]> = {
   kingTakes: [
     (t) => `${t.H} dealt with ${t.v} himself. Three turns of the handle.`,
     (t) => `They forget that ${t.h} was made for grinding. ${t.V} was reminded.`,
-    (t) => `There was nobody else to send. ${t.H} went.`,
+    (t) => (t.mine === 1 ? `There was nobody else to send. ${t.H} went.` : null),
+    (t) => (t.mine > 1 ? `There were others he could have sent. ${t.H} went.` : null),
+    (t) => `${t.H} sat down on ${t.sq}. ${t.V} had been standing there.`,
   ],
   recapture: [
     (t) => `The answer came to the same square before the pieces had stopped turning.`,
     (t) => `${t.H} took the place on ${t.sq} while it was still warm.`,
     (t) => `One for one. Someone ought to have been writing the names down. We have.`,
     (t) => `${t.V} held ${t.sq} for exactly as long as it takes to say so.`,
+    (t) => `Nobody had told ${t.v} that ${t.sq} was already spoken for.`,
+    (t) => `${t.H} had been watching ${t.sq}. It is good to have something to watch.`,
+    (t) => `The dust on ${t.sq} had to begin again from the top.`,
+    (t) => `${t.V} was still being congratulated. ${t.H} came in without knocking.`,
+    (t) => `The square ${t.sq} changed hands. It had not yet cooled from the last ones.`,
   ],
   siege: [
     (t) => `${Cap(count(t.b.fallenHere))} have now been lost on ${t.sq}. It is ten centimetres across.`,
     (t) => `They swept ${t.sq} again. It will want bleach.`,
+    (t) => `${Cap(count(t.b.fallenHere))} on ${t.sq} so far. Somebody has begun to call it the front.`,
+    (t) => `The dustpan has stopped going back to its hook. It waits beside ${t.sq}.`,
+    (t) => `Again ${t.sq}. The thread there is not holding up well either.`,
+    (t) => `One cannot stand on ${t.sq} without standing on somebody.`,
+    (t) => `The laundry will ask about ${t.sq}. It has been agreed to say beetroot.`,
+    (t) => `${t.V} went down on ${t.sq}, among ${t.b.fallenHere > 2 ? 'the others' : 'what was left of the first'}.`,
     (t) => `Nobody can say any more what ${t.sq} was for.`,
   ],
   giant: [
     (t) => `${t.V} was brought down by ${t.h}. Both of them seemed surprised, one of them briefly.`,
-    (t) => `They will tell it in the cupboard for years, and make ${t.h} taller each time.`,
+    (t) => `They will tell it ${HOME[t.b.color]} for years, and make ${t.h} taller each time.`,
+    (t) => `${t.V} had been afraid of a good many things. ${t.H} had never been one of them.`,
+    (t) => `One could have put ${t.h} inside ${t.v}. It is too late to try.`,
+    (t) => `${t.H} looked round to see who had done it.`,
+    (t) => `It was ${t.h}. They have been asked to write it down twice, and they have written it down twice.`,
+    (t) => `${t.V} fell the way large things do: all at once, and for some time.`,
     (t) => `${t.H}, against ${t.v}. The saucers have asked us to check this. We have checked it.`,
   ],
   home: [
@@ -161,22 +186,32 @@ const LINES: Record<string, Line[]> = {
   ],
   lastOfKind: [
     (t) => `${t.V} was the last ${WORD[t.b.capture!.type]} of ${t.them}. The word can be taken off the list.`,
-    (t) => `${t.Them} have no ${WORD[t.b.capture!.type]} left. There is a gap on the shelf in that shape.`,
+    (t) => `${t.Them} have no ${WORD[t.b.capture!.type]} left. There is a gap ${HOME[t.b.capture!.id[0] as Color]} in that shape.`,
   ],
   veteran: [
     (t) => `Three, for ${t.h}. Somebody put a little jam on it. It did not ask for any.`,
     (t) => `${t.H} was decorated on ${t.sq}. Strawberry, with seeds.`,
   ],
   queenFalls: [
-    (t) => `${t.V} is broken. There will be no tea this morning, whoever wins.`,
-    (t) => `Nobody moved for a while. It was ${t.v}, after all; they had all been filled by her.`,
-    (t) => `${t.V} had belonged to a grandmother. The lid rolled a long way.`,
+    (t) => (t.pots === 0 ? `${t.V} is broken. There will be no tea this morning, whoever wins.` : null),
+    (t) => (t.pots === 1 ? `${t.V} is broken. There is one teapot left, and it has all the breakfast to itself.` : null),
+    (t) => (t.b.capture!.id[1] === 'q' ? `Nobody moved for a while. It was ${t.v}, after all; half of them had been filled by her.` : null),
+    (t) => (t.b.capture!.id[1] === 'q' ? `${t.V} had belonged to a grandmother. The lid rolled a long way.` : null),
+    (t) => `The lid of ${t.v} went round and round on the cloth. Everybody waited for it to finish.`,
+    (t) => `${t.V} was still warm. That was what nobody could get over.`,
+    (t) => (t.b.capture!.id[1] === 'p' ? `${t.V} had been a teapot for a short time only, and had liked it very much.` : null),
   ],
   check: [
     (t) => `${Cap(t.foe)} was addressed directly.`,
+    (t) => `${t.H} cleared its throat. It has no throat. ${Cap(t.foe)} heard it all the same.`,
+    (t) => `Every handle on the table was pointing at ${t.foe}.`,
+    (t) => `${Cap(t.foe)} had thought that he was standing behind somebody.`,
+    (t) => `One word, from ${t.b.to}. ${Cap(t.foe)} stopped turning.`,
+    (t) => (t.news ? null : `They said it to ${t.foe} again. One does not get used to it.`),
+    (t) => (t.news ? null : `${Cap(t.foe)} has been asked to move so often that he has stopped unpacking.`),
     (t) => `The word was said, politely, across the cloth. ${Cap(t.foe)}'s handle turned by itself.`,
     (t) => `${t.H} had a clear view of ${t.foe}, and wished him to know it.`,
-    (t) => `${Cap(t.foe)} is thirty years old and has never been spoken to in that tone.`,
+    (t) => (t.news ? `${Cap(t.foe)} is thirty years old and has never been spoken to in that tone.` : null),
     'A small red ring appeared around the king. Nobody has admitted to the jam.',
   ],
   doubleCheck: [
@@ -258,15 +293,24 @@ const LINES: Record<string, Line[]> = {
     'Everybody stopped. It took a moment to see that it was for good.',
   ],
 };
-function count(n: number) { return ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'][n] ?? String(n); }
+function count(n: number): string { if (n > 20 && n < 40) return ['twenty', 'thirty'][Math.floor(n / 10) - 2]! + (n % 10 ? `-${count(n % 10)}` : ''); return ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'][n] ?? String(n); }
 
 type Full = Told & { King: string; alone: string };
-function facts(b: Beat): Full {
+/** `before` = everything up to and including this beat, or the whole game: only what came earlier is read. */
+function facts(b: Beat, game: readonly Beat[]): Full {
+  let pots = 2, news = true;
+  const men = { w: 16, b: 16 };
+  for (const o of game) {
+    if (o.ply > b.ply) break;
+    if (o.capture) { men[o.capture.id[0] as Color]--; if (o.capture.type === 'q') pots--; }
+    if (o.promotion === 'q') pots++;
+    if (o.ply < b.ply && o.check && o.color === b.color) news = false;
+  }
   const other: Color = b.color === 'w' ? 'b' : 'w', h = name(b.id), v = b.capture ? name(b.capture.id) : '';
   const king = b.color === 'w' ? REST.wke! : REST.bke!, foe = b.color === 'w' ? REST.bke! : REST.wke!;
   return {
     b, h, H: Cap(h), v, V: v && Cap(v), us: SIDE[b.color], Us: Cap(SIDE[b.color]), them: SIDE[other], Them: Cap(SIDE[other]), king, foe, King: king,
-    alone: foe, sq: b.capture?.square ?? b.to, n: b.ply,
+    alone: foe, mine: men[b.color], theirs: men[other], pots, news, sq: b.capture?.square ?? b.to, n: b.ply,
   };
 }
 
@@ -314,17 +358,18 @@ function tell(beats: readonly Beat[]): string {
   const used = new Set<Line>();
   let trail = '', said = '', silent = 9;
   for (const b of beats) {
+    const t = facts(b, beats);
     trail += b.san;
     const r = rng(trail);
     said = '';
     const quiet = !b.capture && !b.check && !b.castle && !b.promotion && b.ply > 1;
     for (const [topic, chance] of topics(b)) {
       if (r() > chance || (quiet && chance < 0.2 && silent < 4)) continue;
-      const free = LINES[topic]!.filter((l) => !used.has(l));
+      const free = LINES[topic]!.filter((l) => !used.has(l) && (typeof l === 'string' || l(t) !== null));
       if (!free.length) continue;
       const line = free[Math.floor(r() * free.length)]!;
       used.add(line);
-      said = typeof line === 'string' ? line : line(facts(b));
+      said = typeof line === 'string' ? line : line(t)!;
       break;
     }
     silent = said ? 0 : silent + 1;
@@ -340,7 +385,7 @@ type Past = Full & { won: Color | null; survived: boolean };
 type Shot = (t: Past) => string | null;
 const FILM: Record<string, Shot[]> = {
   opening: [
-    () => 'It began at twenty to six, with an egg.',
+    (t) => (t.b.piece === 'p' ? 'It began at twenty to six, with an egg.' : 'It began at twenty to six, and not even with an egg.'),
     () => 'This was the table, that morning, while it was still a table.',
     () => 'There were thirty-two of them. They had been washed together the night before.',
     () => 'Nobody had planned it. That is what they all say, and they say it in the same words.',
@@ -379,7 +424,7 @@ const FILM: Record<string, Shot[]> = {
   ],
   veteran: [(t) => `It was here that ${t.h} was given the jam.`, (t) => (t.survived ? `${t.H} has never spoken about the three.` : null)],
   giantFalls: [
-    (t) => (t.survived ? `${t.H} brought down ${t.v}. It is on the shelf today, and does not boast.` : `${t.H} brought down ${t.v}. It did not live to boast.`),
+    (t) => (t.survived ? `${t.H} brought down ${t.v}. It is ${HOME[t.b.color]} today, and does not boast.` : `${t.H} brought down ${t.v}. It did not live to boast.`),
     (t) => `Nobody had been watching ${t.h}. Least of all ${t.v}.`,
   ],
   revenge: [(t) => `${t.V} had something on its conscience. ${t.H} had come about that.`, (t) => `${t.H} had not forgotten. ${t.V} had.`],
@@ -403,7 +448,7 @@ const FILM: Record<string, Shot[]> = {
   ],
   other: [
     (t) => `${t.H} went to ${t.b.to}. It is the kind of thing one only sees later.`,
-    (t) => `${t.b.to}. ${t.H} stood here, and it mattered.`,
+    (t) => `This was ${t.b.to}. ${t.H} stood here, and it mattered.`,
     (t) => `Nothing was broken in this one. Watch ${t.h} all the same.`,
     () => 'They were all looking at the wrong end of the table.',
     (t) => `This is ${t.h}, just before anybody knew.`,
@@ -423,7 +468,7 @@ export function caption(moment: Moment, beats: readonly Beat[]): string {
   const film = keyMoments(beats);
   for (const m of film.some((o) => o.ply === moment.ply && o.why === moment.why) ? film : [...film, moment]) {
     const b = beats[Math.max(0, m.ply - 1)]!, mine = m.ply === moment.ply && m.why === moment.why;
-    const t: Past = { ...facts(b), won, survived: !beats.some((o) => o.ply > b.ply && o.capture?.id === b.id) };
+    const t: Past = { ...facts(b, beats), won, survived: !beats.some((o) => o.ply > b.ply && o.capture?.id === b.id) };
     let said = '';
     for (const key of [m.why, ...(b.capture ? ['capture'] : []), 'other']) {
       const free = (FILM[key] ?? []).filter((l) => !used.has(l) && l(t) !== null);
@@ -449,13 +494,13 @@ export function epilogue(result: Result, beats: readonly Beat[]) {
   const lives = (id: string) => !beats.some((b) => b.capture?.id === id);
   const [ace, most] = [...tally].filter(([id]) => lives(id)).sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
   const hatched = beats.find((b) => b.promotion && lives(b.id));
-  const winner = result.winner, W = winner && Cap(SIDE[winner]), loser = winner && (winner === 'w' ? REST.bke! : REST.wke!), L = winner && Cap(SIDE[winner === 'w' ? 'b' : 'w']);
-  const toll = lost.length === 0 ? pick(['Not one piece was broken, which has never happened before and was put down to the hour.', 'All thirty-two are back in the cupboard. They are not talking about it.'])
-    : lost.length < 5 ? pick([`${Cap(count(lost.length))} broken. The rest were put away wet.`, `${Cap(count(lost.length))} of them did not go back into the cupboard.`])
-      : pick([`${lost.length} of thirty-two were swept into one dustpan, where nobody asked them which side they had been on.`, `${left} are still standing. The other ${lost.length} fit into a shoebox, with the lid on.`, `They counted ${lost.length} broken, and then counted again, for something to do.`]);
+  const winner = result.winner, W = winner && Cap(SIDE[winner]), loser = winner && (winner === 'w' ? REST.bke! : REST.wke!);
+  const toll = lost.length === 0 ? pick(['Not one piece was broken, which has never happened before and was put down to the hour.', 'All thirty-two are back where they are kept. They are not talking about it.'])
+    : lost.length < 5 ? pick([`${Cap(count(lost.length))} broken. The rest were put away wet.`, `${Cap(count(lost.length))} of them did not have to be put away.`])
+      : pick([`${Cap(count(lost.length))} of thirty-two were swept into one dustpan, where nobody asked them which side they had been on.`, `${Cap(count(left))} are still standing. The other ${count(lost.length)} fit into a shoebox, with the lid on.`, `They counted ${count(lost.length)} broken, and then counted again, for something to do.`]);
   const one = hatched ? pick([`${Cap(name(hatched.id))} was seen by the window, turning in the light to look at its own handle.`, `${Cap(name(hatched.id))} kept a piece of the shell.`])
     : most >= 3 ? `${Cap(name(ace))} still has the jam on, and will not be washed.`
-      : pick(['The cat was not questioned.', 'At seven somebody came down, and saw a table, and thought nothing of it.', 'The stain on the cloth is explained to visitors as beetroot.', 'The clock still says twenty to six.']);
+      : pick([...(lost.length ? ['The stain on the cloth is explained to visitors as beetroot.'] : []), 'The cat was not questioned.', 'At seven somebody came down, and saw a table, and thought nothing of it.', 'The clock still says twenty to six.']);
   if (!winner) {
     const why: Partial<Record<Result['reason'], string[]>> = {
       stalemate: ['Nobody could take another step, and so nobody did.'], repetition: ['They had begun to say everything three times.'],
@@ -464,10 +509,11 @@ export function epilogue(result: Result, beats: readonly Beat[]) {
     };
     return { title: pick(['Breakfast for both', 'Two places were laid', 'Nobody will serve']), text: `${pick(why[result.reason] ?? ['It was morning, and nobody had won.'])} ${toll} ${one}` };
   }
-  if (result.reason === 'resign') return { title: pick([`${W} will serve`, 'Under the tea towel']), text: `${loser} bowed, and asked for the light to be put out. Somebody found a tea towel. ${toll} ${one}` };
-  if (result.reason === 'timeout') return { title: pick(['The egg timer', `${W} will serve`]), text: `Somebody had set it at the beginning, and everybody had forgotten. ${loser} ran down in the middle of a thought. ${toll} ${one}` };
+  if (result.reason === 'resign') return { title: `${W} will serve breakfast`, text: `${loser} bowed, and asked for the light to be put out. Somebody found a tea towel. ${toll} ${one}` };
+  if (result.reason === 'timeout') return { title: `${W} will serve breakfast`, text: `Somebody had set it at the beginning, and everybody had forgotten. ${loser} ran down in the middle of a thought. ${toll} ${one}` };
   return {
-    title: pick([`${W} will serve`, 'What the cat did', `${L} will be served`]),
+    // The same words every time: one must not have to work out who has won.
+    title: `${W} will serve breakfast`,
     text: `${pick([`${loser} had nowhere left to stand, and then not even that.`, `The rules only said that ${loser} was lost. The rest was the cat.`, `${loser} went over the edge at a walking pace, upright, and was heard to land.`])} ${toll} ${one}`,
   };
 }

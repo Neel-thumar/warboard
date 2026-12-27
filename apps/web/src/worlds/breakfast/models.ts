@@ -135,7 +135,7 @@ function knight(h: House, iron: boolean) {
   return { body: put(g, 0.02, 0, 0, 0.86) };
 }
 
-function bishop(h: House) {
+function bishop(h: House, iron: boolean) {
   const body = turn([
     c(0, 0, 0, { skin: h.body }), c(0.235, 0, 0.025), c(0.25, 0.05, 0.02, { skin: h.trim }), c(0.225, 0.085, 0.015, { skin: h.body }),
     c(0.2, 0.13, 0.04, { print: print(STRIP.vine, 1, 0.13, 0.42) }), c(0.158, 0.42, 0.1, { skin: h.band }), c(0.152, 0.445, 0.004, { skin: h.body }), c(0.137, 0.6, 0.06),
@@ -149,11 +149,12 @@ function bishop(h: House) {
   };
   const slot: Sdf = (x, y, z) => {
     const a = 0.85, px = x - 0.07, py = y - 0.98;
-    return Math.max(Math.abs(px * Math.sin(a) - py * Math.cos(a)) - 0.026, -(px * Math.cos(a) + py * Math.sin(a)) - 0.105, Math.abs(z) - 0.4);
+    return Math.max(Math.abs(px * Math.sin(a) - py * Math.cos(a)) - (iron ? 0.04 : 0.028), -(px * Math.cos(a) + py * Math.sin(a)) - 0.105, Math.abs(z) - 0.4);
   };
   const knob = ball(0, 1.115, 0, 0.042);
   const cap = sculpt('cap', [-0.24, 0.66, -0.24], [0.24, 1.18, 0.24], 0.0095, join(0.02, cut(0.012, bud, slot), knob), (p) =>
-    blend(h.dark, blend(h.trim, blend(h.band, h.body, zone(p.y - 0.722)), zone(knob(p.x, p.y, p.z) - 0.008)), zone(slot(p.x, p.y, p.z), 0.007)));
+    // On black iron a dark slot cannot be seen: there it is lined with polished copper.
+    blend(iron ? { ...skin('#f09a5c', 0.42, 0.55), wear: 0 } : h.dark, blend(h.trim, blend(h.band, h.body, zone(p.y - 0.722)), zone(knob(p.x, p.y, p.z) - 0.008)), zone(slot(p.x, p.y, p.z) - (iron ? 0.006 : 0), 0.007)));
   return { body, cap };
 }
 
@@ -197,13 +198,16 @@ function rook(h: House, iron: boolean) {
   const lever: Sdf = box(0.4, 0.4, 0, 0.012, 0.13, 0.016);
   const dial = (x: number, y: number, z: number) => Math.max(len(x - 0, y - 0.44) - 0.048, Math.abs(Math.abs(z) - 0.27) - 0.022);
   const lip: Sdf = (x, y, z) => Math.max(Math.abs(slots(x, y, z)) - 0.02, Math.abs(y - 0.612) - 0.02);
-  const all = cut(0.012, cut(0.014, join(0.012, join(0.02, shellForm, plinth), lip, feet), slots), join(0.004, ribs, lever));
+  // Four small battlements: from above they say "rook" before the toast says "toaster".
+  const tower: Sdf = (x, y, z) => box(0.318, 0.625, 0.196, 0.062, 0.085, 0.058, 0.016)(Math.abs(x), y, Math.abs(z));
+  const all = cut(0.012, cut(0.014, join(0.012, join(0.02, shellForm, plinth), lip, feet, tower), slots), join(0.004, ribs, lever));
   const form = join(0.006, all, dial);
   return {
-    body: sculpt('toaster', [-0.45, -0.02, -0.33], [0.45, 0.68, 0.33], 0.0145, form, (p, n) => {
+    body: sculpt('toaster', [-0.45, -0.02, -0.33], [0.45, 0.74, 0.33], 0.0145, form, (p, n) => {
       const { x, y, z } = p;
       let s = h.body;
       if (!iron) s = blend(h.band, s, zone(Math.abs(y - 0.505) - 0.012));
+      s = blend(h.trim, s, zone(Math.max(tower(x, y, z) - 0.003, 0.672 - y)));
       s = blend(h.band, s, zone(y - 0.108));
       s = blend(h.trim, s, Math.max(zone(ribs(x, y, z) - 0.002), zone(y - 0.02)));
       s = blend(h.dark, s, zone(lever(x, y, z) - 0.002));
@@ -216,7 +220,7 @@ function rook(h: House, iron: boolean) {
   };
 }
 
-function queen(h: House) {
+function queen(h: House, iron: boolean) {
   const belly = blob(0, 0.37, 0, 0.335, 0.275, 0.325);
   const spout = tube([[0.24, 0.28, 0], [0.4, 0.36, 0], [0.46, 0.52, 0], [0.57, 0.65, 0]], [0.1, 0.068, 0.047, 0.04], 12);
   const bore = limb([0.54, 0.61, 0], 0.026, [0.6, 0.7, 0], 0.034);
@@ -236,19 +240,21 @@ function queen(h: House) {
     Math.abs(n.z) > 0.25 && Math.abs(p.x) < 0.215 && p.y > 0.125 && p.y < 0.535 ? 1 : 0]);
   const points = 6;
   const crown = (a: number) => 0.5 + 0.5 * Math.cos(a * points);
+  // Larger than a lid needs, and on china paler than the rest of her: it is what one looks for on the board.
+  const gold = iron ? h.trim : skin('#8fb0ea', 0.16), big = 1.18;
   const lid = weld(
     turn([c(0, 0.0, 0, { skin: h.body }), c(0.195, 0.0, 0.01, { skin: h.trim }), c(0.198, 0.026, 0.012, { skin: h.body }), c(0.16, 0.075, 0.03), c(0.13, 0.09, 0.02), c(0, 0.1, 0)], 36),
     // The crown: a flared band whose upper edge rises into six points.
-    turn([
-      c(0.125, 0.07, 0, { skin: h.band }), c(0.138, 0.105, 0.012, { skin: h.body }), c(0.145, 0.17, 0.01, { skin: h.trim }), c(0.19, 0.31, 0.008), c(0.172, 0.31, 0.008), c(0.12, 0.17, 0.02, { skin: h.body }), c(0.1, 0.1, 0),
+    put(turn([
+      c(0.125, 0.07, 0, { skin: h.band }), c(0.138, 0.105, 0.012, { skin: h.body }), c(0.145, 0.17, 0.01, { skin: gold }), c(0.19, 0.31, 0.008), c(0.172, 0.31, 0.008), c(0.12, 0.17, 0.02, { skin: h.body }), c(0.1, 0.1, 0),
     ], 72, h.body, (a, r, y) => {
       if (y <= 0.171) return [r, y];
       const t = Math.pow(crown(a), 1.5), u = (y - 0.17) / 0.14;
       return [0.145 + (r - 0.145) * (0.35 + 0.65 * t) - (r < 0.18 && u > 0.5 ? 0 : 0), 0.17 + (0.03 + 0.12 * t) * u];
-    }),
+    }), 0, 0.07 * (1 - big), 0, big),
     ...Array.from({ length: points }, (_, k) => {
       const a = (k / points) * Math.PI * 2;
-      return put(turn([c(0, -0.034, 0), c(0.034, -0.034, 0.03), c(0.034, 0.034, 0.03), c(0, 0.034, 0)], 12, h.trim), Math.cos(a) * 0.186, 0.335, Math.sin(a) * 0.186);
+      return put(turn([c(0, -0.034, 0), c(0.034, -0.034, 0.03), c(0.034, 0.034, 0.03), c(0, 0.034, 0)], 12, gold), Math.cos(a) * 0.186 * big, 0.335 * big + 0.07 * (1 - big), Math.sin(a) * 0.186 * big, big);
     }),
     turn([c(0, 0.09, 0, { skin: h.body }), c(0.09, 0.095, 0.02), c(0.05, 0.22, 0.03), c(0.035, 0.27, 0.01, { skin: h.trim }), c(0.075, 0.31, 0.03), c(0.075, 0.37, 0.035), c(0, 0.395, 0)], 20),
   );
@@ -266,7 +272,8 @@ function king(h: House) {
   const arm = join(0.03,
     limb([-0.21, 0, 0], 0.042, [0.21, 0, 0], 0.042), drum(0, 0, 0, 0.062, 0.05, 0.015),
     limb([0, 0, 0], 0.046, [0, 0.2, 0], 0.036), ball(0, 0.235, 0, 0.055),
-    ball(-0.225, 0, 0, 0.055), limb([0.225, -0.045, 0], 0.055, [0.225, 0.06, 0], 0.058));
+    // Three equal ends: a handle that reads as the king's cross.
+    ball(-0.225, 0, 0, 0.052), ball(0.225, 0, 0, 0.052));
   const crank = sculpt('crank', [-0.32, -0.12, -0.1], [0.32, 0.32, 0.1], 0.011, arm, (p) => blend(h.trim, h.metal, Math.max(zone(0.175 - Math.abs(p.x)), zone(0.185 - p.y))));
   return { body, crank };
 }
@@ -281,8 +288,9 @@ function cat() {
   const skull = join(0.35, blob(0, 0, 0, 1.02, 0.84, 0.86), mirrorX(ball(0.42, -0.26, 0.4, 0.42)), blob(0, -0.05, 0.62, 0.3, 0.3, 0.3));
   const muzzle = join(0.12, mirrorX(ball(0.17, -0.32, 0.8, 0.235)), ball(0, -0.5, 0.68, 0.2));
   const nose = blob(0, -0.15, 1.0, 0.125, 0.085, 0.09);
-  const ear = mirrorX(limb([0.55, 0.52, -0.05], 0.36, [0.82, 1.38, -0.12], 0.035, 0.55));
-  const inner = mirrorX(limb([0.56, 0.6, 0.12], 0.24, [0.79, 1.24, 0.02], 0.02, 0.6));
+  // A cone turned a little outwards and hollowed deeply, with a round tip.
+  const ear = mirrorX(limb([0.55, 0.5, -0.08], 0.4, [0.8, 1.27, -0.14], 0.075, 0.82));
+  const inner = mirrorX(limb([0.575, 0.6, 0.2], 0.27, [0.785, 1.16, 0.06], 0.03, 0.8));
   const socket = mirrorX(ball(0.38, 0.09, 0.86, 0.2));
   const form = join(0.03, cut(0.08, join(0.14, join(0.12, skull, muzzle), cut(0.05, ear, inner)), socket), nose);
   const head = sculpt('cat', [-1.3, -1.05, -1.0], [1.3, 1.5, 1.2], 0.034, form, (p) => {
@@ -339,7 +347,7 @@ export function castAll(): Record<string, [BufferGeometry, BufferGeometry?]> {
   const out: Record<string, [BufferGeometry, BufferGeometry?]> = {};
   const [w, b] = (['w', 'b'] as Side[]).map((side) => {
     const h = HOUSE[side], iron = side === 'b';
-    return { p: pawn(h), n: knight(h, iron), b: bishop(h), r: rook(h, iron), q: queen(h), k: king(h) } as Record<PieceSymbol, Record<string, BufferGeometry>>;
+    return { p: pawn(h), n: knight(h, iron), b: bishop(h, iron), r: rook(h, iron), q: queen(h, iron), k: king(h) } as Record<PieceSymbol, Record<string, BufferGeometry>>;
   });
   for (const [type, parts] of Object.entries(w!)) for (const name of Object.keys(parts)) out[`${type}:${name}`] = [parts[name]!, b![type as PieceSymbol][name]!];
   for (const [name, g] of Object.entries({ ...cat(), towel: towel(), brush: brush() })) out[`x:${name}`] = [g];

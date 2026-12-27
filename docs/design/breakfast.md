@@ -11,7 +11,9 @@ character comes from tilt, weight, loose parts (egg, lid, crank, slices) and tim
 - `busy()` ends with the deed (`act.until`), while wobbling and sweeping go on; the next move cuts that short. So a scene must return the
   time when its deed is done, and everything later must be harmless to skip.
 - The room is photographed and blurred once per view. After moving anything in it call `place.touched()`, or nothing changes.
-- `caption()` replays the film from its first picture so no line is said twice. A line that says somebody lived on must return null unless `survived`.
+- A fight must leave `acts.duel` (where the two stand): the first queen's fall and the film aim the camera with it.
+- `caption()` replays the film from its first picture so no line is said twice. Any line that claims something about the board (who is left, a first check, a
+  teapot) must return null when it is not so. The China lives in the cupboard, the Iron on the shelf. Every win names the winner in its title.
 
 ## Who moves how
 - **Egg** (pawn): hops with its cup; the egg leaves the cup and lands late. **Creamer** (knight): rears, one bound; its milk arrives after it.
@@ -34,4 +36,6 @@ character comes from tilt, weight, loose parts (egg, lid, crank, slices) and tim
 - 2026-12 In motion the shadow map is drawn every other frame, because it is half the work and nobody sees one late frame.
 - 2026-12 On wide screens the room is lowered, because the window and the cat were cut off above.
 - 2026-12 On a phone the opponent's words replace the row of taken pieces, because two lines of both made the shelf jump; the row for them keeps its height.
-- 2026-12 The first queen's fall is filmed 30 degrees from the side, because from straight ahead the king stands in front of it on a phone.
+- 2026-12 No fixed angle for close-ups: `camera.ts` tries many and takes the one where nobody covers the actors. Every fixed one was blocked in some game.
+- 2026-12 Dried stains are a rim with a pale middle, egg white is not kept at all: filled patches looked like creatures or pieces.
+- 2026-12 The phone's action rows keep the height of two, because "Take back" appears after the first move and the board jumped.

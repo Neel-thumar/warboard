@@ -104,7 +104,19 @@ export function makeProps(scene: Scene, models: Models, s: Surfaces) {
   props.add('wet', models.puddle, new MeshStandardMaterial({ roughness: 0.09 }), 90, { tint: true, shadow: false });
   props.add('yolk', models.yolk, new MeshStandardMaterial({ roughness: 0.08, emissive: '#7a2c00', emissiveIntensity: 0.16 }), 40, { tint: true, shadow: false });
   props.add('film', models.puddle, new MeshStandardMaterial({ roughness: 0.06, transparent: true, opacity: 0.5, depthWrite: false }), 60, { tint: true, shadow: false, order: 2 });
-  props.add('stain', models.puddle, new MeshStandardMaterial({ roughness: 0.95, transparent: true, opacity: 0.45, depthWrite: false }), 40, { tint: true, shadow: false });
+  // What has dried is a rim with hardly anything inside, as every tablecloth knows; a full patch would be a thing.
+  const dried = (inside: number, rim: number, roughness: number) => {
+    const m = new MeshStandardMaterial({ roughness, transparent: true, depthWrite: false });
+    m.customProgramCacheKey = () => `dried-${inside}`;
+    m.onBeforeCompile = (p) => {
+      p.vertexShader = p.vertexShader.replace('#include <common>', '#include <common>\nvarying float vIn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvIn = uv.x;');
+      p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vIn;')
+        .replace('#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a = mix(${inside.toFixed(2)}, ${rim.toFixed(2)}, smoothstep(.72, .95, vIn)) * (1. - smoothstep(.975, 1., vIn));`);
+    };
+    return m;
+  };
+  props.add('stain', models.puddle, dried(0.13, 0.4, 0.95), 40, { tint: true, shadow: false });
+  props.add('tea', models.puddle, dried(0.55, 0.85, 0.5), 40, { tint: true, shadow: false });
   props.add('plate', new LatheGeometry([[0, 0.012], [0.2, 0.012], [0.23, 0], [0.25, 0.012], [0.4, 0.06], [0.42, 0.07], [0.41, 0.08], [0.26, 0.032], [0, 0.028]].map(([a, b]) => new Vector2(a, b)), 36), new MeshStandardMaterial({ roughness: 0.15, side: DoubleSide }), 4, { tint: true });
   props.add('drop', new SphereGeometry(1, 10, 7), new MeshStandardMaterial({ roughness: 0.1 }), 90, { tint: true });
   props.add('ring', new TorusGeometry(0.2, 0.045, 8, 14, Math.PI * 1.35), new MeshStandardMaterial({ roughness: 0.2 }), 8, { tint: true });

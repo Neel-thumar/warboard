@@ -71,7 +71,7 @@ export function still(pieces: PieceState[], past: readonly Beat[], result: Resul
   });
   // One spill, chosen by what really ran.
   const fell = new Set(lost.map((c) => c.type));
-  if (fell.has('q')) bit('wet', 0.1, 0.006, 2.2, [0.8, 0.014, 0.5], [0, r() * 6, 0], TEA);
+  if (fell.has('q')) bit('tea', 0.1, 0.006, 2.2, [0.8, 0.008, 0.5], [0, r() * 6, 0], TEA);
   else if (fell.has('n')) bit('wet', 0.1, 0.006, 2.2, [0.8, 0.02, 0.5], [0, r() * 6, 0], MILK);
   if (fell.has('p')) { bit('film', -0.75, 0.012, 1.95, [0.62, 0.014, 0.5], [0, 1, 0], new Color('#f3efe2')); bit('yolk', -0.79, 0.014, 1.97, [0.36, 0.1, 0.34], [0, 2, 0], YOLK); }
   if (!winner) {

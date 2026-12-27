@@ -3,10 +3,11 @@ import '@fontsource/grand-hotel/latin-400.css';
 import { Color as Tint, type BufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, Vector3 } from 'three';
 import type { Beat, Color, Gesture, PieceState, Result, Square } from '@chess/core';
 import { Stage3D, at, mixView, squareFrom } from '../kit/stage3d';
-import { Scenes, linear, outCubic, type Scene } from '../kit/timeline';
+import { Scenes, inOut, linear, outCubic, type Scene } from '../kit/timeline';
 import type { Host, Marks, Pace, World, WorldModule } from '../types';
-import { Actor, makeProps, tip, type Props } from './actors';
+import { Actor, FOOT, TALL, makeProps, tip, type Props } from './actors';
 import { Acts, type Troupe } from './acts';
+import { clearView, fit, type Post, type Shot } from './camera';
 import { Cat } from './cat';
 import { capture } from './fights';
 import { finale } from './finale';
@@ -55,6 +56,18 @@ class Breakfast implements World {
 
   constructor(private readonly host: Host) {
     this.stage = new Stage3D(host, { pitch: { wide: 42, tall: 56 }, fov: 30, half: 4.12, height: 1.25, scenery: { wide: 2.5, tall: 0 } });
+    // On a phone the interface covers what is behind the table; the table moves down as far as it can, for the kitchen's sake.
+    const home = this.stage.home.bind(this.stage);
+    this.stage.home = () => {
+      const view = home(), { width, height } = this.stage, { top, bottom } = host.insets(), sign = view.yaw ? -1 : 1;
+      if (width >= height * 0.8 || top + bottom < 40) return view;
+      this.stage.aim(view);
+      const edge = new Vector3(0, 0, 4.75 * sign).project(this.stage.camera).y, low = 1 - ((height - bottom - 8) / height) * 2;
+      const spare = Math.min(0.3, Math.max(0, edge - low));
+      // Down in the picture = the camera looks further away.
+      view.target.z -= (spare * Math.tan((view.fov * Math.PI) / 360) * view.distance * sign) / Math.sin((view.pitch * Math.PI) / 180);
+      return view;
+    };
     this.stage.renderer.toneMappingExposure = 1.05;
     this.stage.renderer.shadowMap.autoUpdate = false;
     this.stage.renderer.debug.checkShaderErrors = import.meta.env.DEV && location.search.includes('shaders');
@@ -80,6 +93,8 @@ class Breakfast implements World {
     const troupe: Troupe = {
       stage: this.stage, place: this.place, cloth: this.place.cloth, actors: this.actors, loose: this.loose, scenes: this.scenes,
       calm: () => host.motion() === 'calm',
+      frame: (seen, not, shot) => this.view(seen, not, shot),
+      front: (seen, pitch, fill, least) => { const h = this.stage.home(); return fit(this.stage, host.insets(), { ...h, pitch }, seen, fill, least); },
       cue: (name, strength, x) => this.sound?.cue(name, strength ?? 1, x ?? 0),
     };
     this.acts = new Acts(troupe);
@@ -90,6 +105,7 @@ class Breakfast implements World {
   }
 
   show(pieces: PieceState[], past: readonly Beat[]) {
+    this.filmed = 'wide';
     this.pending = null;
     this.scenes.skip(true);
     this.settle(pieces, past);
@@ -124,6 +140,7 @@ class Breakfast implements World {
     this.life.settle(pieces.length, this.actors);
     this.held = null;
     this.dirty = true;
+    if (this.marked) this.mark(this.marked);
   }
 
   /** The running move and when its deed is done. */
@@ -149,6 +166,7 @@ class Breakfast implements World {
     }
     let end: number;
     const to = at(beat.to);
+    acts.duel = null;
     if (victim) end = capture({ a: acts, s, beat, hero, victim, trace: trace!, variant: variantOf(past, past.length - 1) });
     else if (beat.castle && this.actors.has(beat.castle.rookId)) end = moments.castle(acts, s, 0, hero, this.actors.get(beat.castle.rookId)!, beat);
     else if (hand) {
@@ -157,8 +175,12 @@ class Breakfast implements World {
       acts.rattle(s, 165, to, hero.type === 'r' ? 0.9 : 0.3, [hero]);
       end = 200;
     } else end = acts.travel(s, 0, hero, at(beat.from), to) + 60;
-    if (victim && pace === 'full' && !beat.promotion && this.host.motion() === 'full') this.approach(s, at(beat.capture!.square), at(beat.from), beat.piece === 'r', end, beat.facts.includes('firstQueenFall'));
-    if (beat.promotion) end = hatch(acts, s, end, hero, beat, trace!, pace === 'full');
+    if (victim && pace === 'full' && !beat.promotion && this.host.motion() === 'full') {
+      if (beat.facts.includes('firstQueenFall') && acts.duel) this.mourn(s, hero, victim, end);
+      else this.approach(s, at(beat.capture!.square), at(beat.from), beat.piece === 'r', end);
+    }
+    if (pace === 'film' && this.filmed !== 'wide') this.film(s, beat, hero, victim || null, end);
+    if (beat.promotion) end = hatch(acts, s, end, hero, beat, trace!, pace === 'full' || pace === 'film' ? pace : null);
     // What the table makes of it. Only one thing at a time, the largest.
     const foe = beat.color === 'w' ? 'b' : 'w', king = this.actors.get(foe === 'w' ? 'wke1' : 'bke8');
     if (full && !beat.end) {
@@ -176,7 +198,7 @@ class Breakfast implements World {
       else if (beat.facts.includes('kingAlone') && king) end = moments.alone(acts, s, end, this.actors.get(after.filter((p) => p.color === 'w').length === 1 ? 'wke1' : 'bke8') ?? king);
       else if (beat.facts.includes('threshold') && !beat.capture) end = moments.stirring(acts, s, end, hero);
     }
-    if (beat.capture || beat.promotion) this.tidy(s, Math.max(600, end - 700), past, pace !== 'brisk');
+    this.tidy(s, beat.capture || beat.promotion ? Math.max(600, end - 700) : end, past, pace !== 'brisk');
     if (beat.capture) {
       const d0 = this.place.dawn, d1 = dawnAt(after.length), t0 = Math.max(300, end - 600);
       if (d1 !== d0) s.tween(t0, 600, (v) => { this.place.dawn = d0 + (d1 - d0) * v; this.place.relight(); });
@@ -189,7 +211,7 @@ class Breakfast implements World {
     if (full) {
       const big = beat.promotion || ['firstBlood', 'firstQueenFall', 'veteran', 'kingAlone'].some((f) => beat.facts.includes(f as Beat['facts'][number]));
       const room = big ? 4900 : victim ? 2550 : beat.castle || beat.check ? 1500 : 880;
-      s.speed = Math.min(1.35, Math.max(1, end / room));
+      s.speed = Math.min(beat.promotion && victim ? 1.5 : 1.35, Math.max(1, end / room));
     }
     if (pace === 'brisk') s.speed = Math.max(1, total / (beat.promotion ? 860 : victim ? 620 : 285));
     // What comes after the deed (wobbling, bowing, sweeping) nobody has to wait for; the next move may cut it short.
@@ -199,14 +221,55 @@ class Breakfast implements World {
     this.dirty = true;
   }
 
+  private post(a: Actor, p = a.root.position, extra = 0): Post { return { at: p.clone().setY(0), tall: TALL[a.type] + extra, wide: a.type === 'r' ? 0.42 : a.type === 'q' || a.type === 'n' ? 0.4 : FOOT[a.type] }; }
+  /** From where can all of `seen` be seen? Everybody else on the table may be in the way. */
+  private view(seen: Post[], not: Actor[], shot?: Shot) {
+    const others = [...this.actors.values()].filter((a) => a.visible && !not.includes(a)).map((a) => this.post(a));
+    return clearView(this.stage, this.host.insets(), this.stage.home(), seen, others, shot);
+  }
+  /** A queen does not fall every day: come much nearer, to a side where nobody is in the way, and stay for the silence. */
+  private mourn(s: Scene, hero: Actor, victim: Actor, end: number) {
+    const { near, target } = this.acts.duel!, home = this.stage.home();
+    const close = this.view([this.post(victim, target), this.post(hero, near, 0.12)], [hero, victim], { round: 54, pitch: 30, steep: 52 });
+    const v0 = { ...this.stage.view, target: this.stage.view.target.clone() };
+    s.tween(20, 560, (v) => { this.stage.view = mixView(v0, close, v); }, inOut);
+    s.tween(end + 1250, 620, (v) => { this.stage.view = mixView(close, home, v); }, inOut);
+  }
+  /** In the film the camera is already there when it happens, and comes a hand's breadth closer. */
+  private film(s: Scene, beat: Beat, hero: Actor, victim: Actor | null, end: number) {
+    const from = at(beat.from), to = at(beat.to), not = [hero], seen: Post[] = [];
+    if (victim && this.acts.duel) {
+      seen.push(this.post(victim, this.acts.duel.target), this.post(hero, this.acts.duel.near, 0.12));
+      not.push(victim);
+    } else {
+      seen.push(this.post(hero, to, 0.1));
+      // Where it comes from belongs to the story when it is not too far away.
+      if (from.distanceTo(to) < 3.2) seen.push(this.post(hero, from));
+      const rook = beat.castle && this.actors.get(beat.castle.rookId);
+      if (rook) { seen.push(this.post(rook, at(beat.castle!.to))); not.push(rook); }
+    }
+    const king = beat.check && this.actors.get(beat.color === 'w' ? 'bke8' : 'wke1');
+    // Far round the table if need be: a cut may do what a moving camera may not.
+    // Two in a fight want air for the pieces that fly; a mere move may fill the picture.
+    const tall = this.stage.width < this.stage.height;
+    const shot: Shot = { round: 110, steep: 55, ...(!victim && !tall && { fill: { w: 0.6, h: 0.82 } }) };
+    let { hidden, ...near } = this.view(seen, not, shot);
+    // Whoever is in check belongs in the picture too, unless he would stand in front of the rest.
+    if (king && king.root.position.distanceTo(to) < 2.5) {
+      const { hidden: h, ...wide } = this.view([...(victim ? seen : seen.slice(0, 1)), this.post(king)], [...not, king], shot);
+      if (h < Math.max(0.12, hidden + 0.05)) near = wide;
+    }
+    this.stage.view = near;
+    if (this.host.motion() === 'full') s.tween(0, Math.max(1200, end), (_, u) => { this.stage.view = { ...near, distance: near.distance * (1 - 0.05 * u) }; }, linear);
+  }
+  private filmed: 'wide' | 'close' | 'follow' | 'last' = 'wide';
+
   /** The camera leans in for a fight and is back before the next move can begin. */
-  private approach(s: Scene, square: Vector3, from: Vector3, far: boolean, end: number, great: boolean) {
+  private approach(s: Scene, square: Vector3, from: Vector3, far: boolean, end: number) {
     const home = this.stage.home();
     // A toaster shoots across the table: both ends of that belong in the picture.
     const d = far ? square.distanceTo(from) : 0, where = far ? square.clone().lerp(from, 0.45) : square;
-    // A queen does not fall every day: come much nearer, round whoever stands in front, and stay for the silence.
-    const near = { ...home, target: home.target.clone().lerp(where, great ? 0.85 : 0.62).setY(0.25), distance: home.distance * (great ? 0.4 : Math.min(0.95, 0.62 + 0.045 * Math.max(0, d - 1.5))), pitch: home.pitch - (great ? 14 : 9), yaw: home.yaw + (great ? 30 : 0) };
-    if (great) end += 1500;
+    const near = { ...home, target: home.target.clone().lerp(where, 0.62).setY(0.25), distance: home.distance * Math.min(0.95, 0.62 + 0.045 * Math.max(0, d - 1.5)), pitch: home.pitch - 9 };
     s.tween(40, 620, (v) => { this.stage.view = mixView(home, near, v); });
     s.tween(Math.max(700, end - 330), 520, (v) => { this.stage.view = mixView(near, this.stage.home(), v); });
   }
@@ -270,7 +333,7 @@ class Breakfast implements World {
     this.scenes.skip(true);
     this.dirty = true;
     const s = this.scenes.start();
-    finale({ a: this.acts, s, cat: this.cat, past: this.past, close: pace === 'full' || pace === 'film' }, result);
+    finale({ a: this.acts, s, cat: this.cat, past: this.past, close: pace === 'full' || pace === 'film', film: pace === 'film' }, result);
     if (pace === 'instant') this.scenes.skip(true);
     else s.speed = Math.max(1, s.end / (pace === 'brisk' ? 3900 : 8900));
   }
@@ -284,7 +347,16 @@ class Breakfast implements World {
     return this.scenes.busy() && !(this.act && !this.act.s.finished && this.act.s.time >= this.act.until);
   }
 
-  mark(marks: Marks) { this.marked = marks; this.marks.set(marks); this.dirty = true; }
+  mark(marks: Marks) {
+    this.marked = marks;
+    // On a square with remains the sugar would be one white lump among many: they are pushed aside, and it gets a dish.
+    const messy = new Set(marks.targets.filter((t) => !t.capture && this.traces.some((o) => o.bits.some((b) => b.node.visible && this.lies(b, t.square)))).map((t) => t.square));
+    this.aside = messy;
+    this.marks.set(marks, messy);
+    this.dirty = true;
+  }
+  private aside = new Set<Square>();
+  private lies(b: Bit, square: Square) { const c = at(square); return Math.abs(b.node.position.x - c.x) < 0.56 && Math.abs(b.node.position.z - c.z) < 0.56; }
 
   drag(to: { from: Square; x: number; y: number } | null) {
     this.dirty = true;
@@ -374,6 +446,9 @@ class Breakfast implements World {
     props.begin();
     props.detail(stage.view.distance < stage.home().distance * 0.62);
     let hot = 0;
+    // The jam belongs to the king, not to the square: when he is gone, so is the reason for it.
+    const king = this.marked?.check && this.actors.get(this.marked.check === this.actors.get('wke1')?.square ? 'wke1' : 'bke8');
+    this.marks.ring(!!king && king.visible && king.root.position.distanceTo(at(this.marked!.check!)) < 0.62);
     for (const w of this.wires) w.visible = false;
     for (const a of this.actors.values()) {
       a.draw(props);
@@ -385,7 +460,8 @@ class Breakfast implements World {
         w.material.color.setRGB(3.2 * a.heat, 0.75 * a.heat ** 1.5, 0.12 * a.heat ** 2);
       }
     }
-    for (const t of this.traces) drawBits(t.bits, props);
+    const { aside } = this;
+    for (const t of this.traces) drawBits(aside.size ? t.bits.filter((b) => b.wet || ![...aside].some((q) => this.lies(b, q))) : t.bits, props);
     drawBits(this.loose, props);
     props.finish();
     this.place.cloth.update();
@@ -402,13 +478,14 @@ class Breakfast implements World {
     this.dirty = true;
   }
   shot(shot: { kind: 'wide' | 'close' | 'follow' | 'last'; squares: Square[] }) {
-    const home = this.stage.home();
     this.dirty = true;
-    if (shot.kind === 'wide' || !shot.squares.length) { this.stage.view = home; return; }
-    const c = new Vector3();
-    for (const q of shot.squares) c.add(at(q));
-    c.divideScalar(shot.squares.length).setY(0.45);
-    this.stage.view = { ...home, target: c, distance: home.distance * { close: 0.24, follow: 0.42, last: 0.5 }[shot.kind], pitch: shot.kind === 'close' ? 26 : 34 };
+    this.filmed = shot.kind;
+    if (shot.kind === 'wide' || !shot.squares.length) { this.stage.view = this.stage.home(); return; }
+    // `play` finds the exact place once it knows how the scene goes; this is for the moment before.
+    const who = shot.squares.flatMap((q) => this.on(q) ?? []);
+    const seen = shot.squares.map((q): Post => { const a = this.on(q); return a ? this.post(a) : { at: at(q), tall: 1, wide: 0.4 }; });
+    const { hidden: _, ...view } = this.view(seen, who, { round: 110, steep: 55 });
+    this.stage.view = view;
   }
   async poster() {
     this.skip();

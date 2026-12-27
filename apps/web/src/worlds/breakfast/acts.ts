@@ -1,15 +1,16 @@
 /** The acting. Each kind has its own body language; every scene ends exactly at rest. */
 import { Color, Euler, Object3D, Quaternion, Vector3 } from 'three';
 import type { Square } from '@chess/core';
-import { at, mixView, type Stage3D } from '../kit/stage3d';
+import { at, mixView, type Stage3D, type View } from '../kit/stage3d';
 import {
   clamp, inBack, inCubic, inOut, inQuad, linear, mix, outBack, outCubic, outQuad, outQuint, ring, rng, thereAndBack,
   type Ease, type Scene, type Scenes,
 } from '../kit/timeline';
 import { FOOT, squash, tip, type Actor } from './actors';
 import { PIVOT } from './measure';
+import type { Post, Shot } from './camera';
 import type { Cloth, Place } from './place';
-import { MILK, settle, type Bit, type Trace } from './traces';
+import { MILK, PEPPER, settle, type Bit, type Trace } from './traces';
 
 export type Troupe = {
   stage: Stage3D;
@@ -20,6 +21,10 @@ export type Troupe = {
   loose: Bit[];
   scenes: Scenes;
   calm(): boolean;
+  /** The best place to see these from; `not` are the actors who are meant by `seen`. */
+  frame(seen: Post[], not: Actor[], shot?: Shot): View;
+  /** Straight from the player's seat, at this height angle: all of these, inside the free picture. */
+  front(seen: Post[], pitch: number, fill: { w: number; h: number }, least?: number): View;
   /** A sound: name, strength 0..1, x on the table for left and right. */
   cue(name: string, strength?: number, x?: number): void;
 };
@@ -71,6 +76,8 @@ export function spill(s: Scene, t: number, dur: number, bit: Bit) {
 }
 
 export class Acts {
+  /** Where the last fight took place: the camera needs to know. */
+  duel: { near: Vector3; target: Vector3 } | null = null;
   /** A walk that leads straight into something else: no settling at the end. */
   private brief = false;
   approach(s: Scene, t: number, a: Actor, from: Vector3, to: Vector3) {
@@ -229,6 +236,15 @@ export class Acts {
       tip(a.body, w.dx, w.dz, mix(-0.12, 0.34, Math.min(1, u * 3)) * (1 - inCubic(u)));
       a.spin.rotation.y = a.facing + Math.PI * 2 * v;
     }, inOut);
+    // Wherever it has been, there is a little pepper for a moment.
+    for (let i = 0; i < 9; i++) {
+      const b = this.bit('crumb', PEPPER), u0 = (i + 0.5) / 9, side = ((i * 7) % 5) * 0.05 - 0.1;
+      s.tween(t + 110 + dur * (0.2 + 0.7 * u0), 420, (_, u) => {
+        b.node.visible = u > 0 && u < 1;
+        b.node.position.set(w.a.x + w.dx * w.dist * u0 - w.dz * side * (1 + u), 0.95 * (1 - Math.min(1, u * 2.2) ** 2) + 0.012, w.a.z + w.dz * w.dist * u0 + w.dx * side * (1 + u));
+        b.node.scale.setScalar(0.045 * (u < 0.7 ? 1 : (1 - u) / 0.3));
+      }, linear);
+    }
     const land = t + 110 + dur;
     this.cue(s, t + 120, 'slide', 0.5, w.a.x);
     this.step(s, land - 40, a, 0.8);
@@ -281,13 +297,15 @@ export class Acts {
 
   /** The teapot sails. She does not hurry; only her lid gives away that she is nearly boiling. */
   private queen(s: Scene, t: number, a: Actor, w: Way) {
-    const dur = 420 + w.dist * 45, lid = a.parts.lid!;
+    const dur = 420 + w.dist * 45, lid = a.parts.lid!, go = turnTo(a.facing, heading(w));
     s.tween(t, dur, (v, u) => {
       along(a.root, w, v * w.dist);
-      a.root.position.y = 0.1 * Math.sin(Math.PI * u) ** 0.6;
-      tip(a.body, w.dx, w.dz, Math.sin(u * Math.PI * 2) * -0.13);
-      a.spin.rotation.y = a.facing + Math.sin(u * Math.PI) * 0.35;
-      lid.position.y = PIVOT.lid + 0.022 * Math.abs(Math.sin(u * 30)) * Math.sin(Math.PI * u);
+      a.root.position.y = 0.16 * Math.sin(Math.PI * u) ** 0.6;
+      // Spout first, quite upright, with a slow swell as on water; she never leans into anything.
+      a.spin.rotation.y = mix(a.facing, go, Math.sin(Math.PI * Math.min(1, u * 1.08)) ** 0.7);
+      tip(a.body, w.dz, -w.dx, Math.sin(u * Math.PI * 3) * 0.07 * Math.sin(Math.PI * u));
+      tip(lid, -w.dx, -w.dz, 0.3 * Math.sin(Math.PI * u) ** 2);
+      lid.position.y = PIVOT.lid + 0.03 * Math.abs(Math.sin(u * 30)) * Math.sin(Math.PI * u);
     }, inOut);
     this.step(s, t + dur, a, 0.8);
     this.cue(s, t + dur + 60, 'lid', 0.4, w.b.x);

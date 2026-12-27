@@ -10,7 +10,7 @@ import './breakfast.css';
 /** The crockery as printed on a label, 24 units high: filled body, then the lines drawn over it. */
 const PRINT: Record<PieceSymbol, [body: string, lines: string]> = {
   p: ['M12 2.500c3.300 0 5.600 4.300 5.600 8 0 1.100-.2 2-.6 2.800H7c-.4-.8-.6-1.700-.6-2.800 0-3.700 2.300-8 5.600-8zM6 13.300h12c-.3 3-2 4.700-4.500 5.200v1.300c2 .3 3 .9 3 1.700h-9c0-.8 1-1.400 3-1.700v-1.300C8 18 6.300 16.300 6 13.300z', 'M6 13.300h12'],
-  n: ['M8.500 9.500 9.300 3l2 2.200c1.700.6 3 1.700 4 3.400l3.200 2-1.200 2.200-3.300-.4c.4 1.200 1.700 1.600 2.500 3l.3 6h-3l-.6-3.400H9.600L9 21.500H6l-.2-6c-3.300.2-4.300-5.300-.5-5.800 1.200-.2 2.200.3 3.200-.2z', 'M5.700 13.500c-2 0-2.300-2-.6-2M9.300 3c-.5 3 0 5 1.500 7'],
+  n: ['M10.300 5.600 10.800 2.500l2.300 2.100c4.200.9 6.300 4.600 6.300 9.200 0 1.700-.2 3.200-.6 4.900H8.600c-.2-3 1.300-4.700 3.600-6.900-1.300.6-2.700.9-3.900 1-.6 1.300-1.700 2.200-3 1.800-1.400-.4-1.800-1.900-1-3.100l3.200-4.300c.6-.8 1.600-1.300 2.800-1.600zM7 19.500h12.700v2H7z', 'M14.600 6.800c2 1.500 2.700 4.200 2.400 7.700M9.900 8.100l.1.1'],
   b: ['M12 2.300c.7 0 1 .5 1 1.100 2.300.5 3.700 2.300 3.700 4.600 0 1.300-.4 2.300-1.200 3.200l1.700 8.200c.8.400 1.200 1 1.200 2.100H5.600c0-1.100.4-1.700 1.200-2.100l1.700-8.200C7.700 10.300 7.300 9.300 7.300 8c0-2.300 1.400-4.100 3.700-4.600 0-.6.300-1.100 1-1.100z', 'M8.300 11.300h7.400M10 8.800l4-2.600'],
   r: ['M6 8V4.200c0-1.300 5-1.300 5 0V8h2V4.200c0-1.300 5-1.300 5 0V8c1.700.2 2.500 1.200 2.500 2.800v8.700H22v2H2v-2h1.500v-8.700C3.500 9.200 4.300 8.200 6 8z', 'M4 8.200h16M7 13h10M7 15.500h10'],
   q: ['M12 1.800l1 1.700 1.800-.8-.4 2.400c2.500.5 3.700 1.700 4 3.600l1-.200 2.300-2.700 1 .9-2.900 6.300c-.3 2.700-1.300 4.700-3.100 6.300v2.200H7.300v-2.200c-1.500-1.300-2.400-2.900-2.900-4.900-4-.5-4-7.300.8-6.900.6-1.400 1.900-2.100 3.900-2.400l-.4-2.400 1.800.8z', 'M5.500 8.700h12.800M4.300 12.300c-1.700-.4-1.700-3.400.4-3.300'],
@@ -69,6 +69,14 @@ function Timer({ time, active }: { time: number; active: boolean }) {
   );
 }
 
+/** Labels, lace and towel hang loose: whoever touches them sets them swinging. */
+function swing(e: HTMLElement, far = 1) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  e.animate([0, 1, -0.7, 0.4, -0.2, 0].map((k) => ({ transform: `rotate(${k * 4 * far}deg) translateY(${Math.abs(k) * 2}px)` })), { duration: 620, easing: 'ease-in-out' });
+}
+/** Only the cloth itself, not what lies on it. */
+const brush = (e: React.PointerEvent<HTMLElement>) => { if (!(e.target as Element).closest('button, .bk-label')) swing(e.currentTarget, 0.12); };
+
 function Label({ side }: { side: HudSide }) {
   const taken = [...side.taken].sort((a, b) => 'qrbnp'.indexOf(a.type) - 'qrbnp'.indexOf(b.type));
   const words = [...new Set(taken.map((t) => t.type))].map((t) => { const n = taken.filter((o) => o.type === t).length; return `${n} ${WORD[t]}${n > 1 ? 's' : ''}`; });
@@ -76,7 +84,7 @@ function Label({ side }: { side: HudSide }) {
     <section className={`bk-side ${side.color} ${side.active ? 'active' : ''} ${side.check ? 'checked' : ''}`} aria-label={side.name}>
       {side.face && <div className="bk-face">{side.face}</div>}
       <div className="bk-who">
-        <p className={`bk-label ${side.name.length > 9 ? 'long' : ''} ${side.name.length > 20 ? 'vast' : ''}`}><Print type="k" side={side.color} /><span>{side.name}</span></p>
+        <p className={`bk-label ${side.name.length > 12 ? 'long' : ''} ${side.name.length > 20 ? 'vast' : ''}`} onPointerDown={(e) => swing(e.currentTarget)}><Print type="k" side={side.color} /><span>{side.name}</span></p>
         <div className={`bk-under ${side.status ? 'says' : ''}`}>
           {side.check && <b className="bk-check">Check</b>}
           {side.status && <p className="bk-status">{side.status}</p>}
@@ -121,7 +129,7 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
   );
   if (wide) return (
     <div className="bk wide">
-      <div className="bk-towel" data-edge="right">
+      <div className="bk-towel" data-edge="right" onPointerDown={brush}>
         <Label side={top} />
         {words}
         {row}
@@ -133,8 +141,8 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
   );
   return (
     <div className="bk tall">
-      <div className={`bk-shelf ${top.face || top.status ? 'talks' : ''}`} data-edge="top"><Label side={top} />{small}</div>
-      <div className="bk-towel" data-edge="bottom">
+      <div className={`bk-shelf ${top.face || top.status ? 'talks' : ''}`} data-edge="top" onPointerDown={brush}><Label side={top} />{small}</div>
+      <div className="bk-towel" data-edge="bottom" onPointerDown={brush}>
         <div className="bk-mine"><Label side={bottom} />{sign}</div>
         {row || words}
         {pegs}

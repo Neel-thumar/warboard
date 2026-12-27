@@ -1,6 +1,6 @@
 /**
  * What stays on the cloth. The same game always leaves the same mess, so refresh and review rebuild it.
- * A fresh loss lies where it happened. Two losses later it is swept home: a stain stays on the square, and the
+ * A fresh loss lies where it happened. Two losses or seven moves later it is swept home: a stain stays on the square, and the
  * remains join the row at the edge of the table, on the side they fought for.
  */
 import { Color, Euler, Object3D, Vector3 } from 'three';
@@ -47,7 +47,7 @@ export function tracesOf(past: readonly Beat[]): Trace[] {
   const square = (t: Trace) => { const b = past[t.ply - past[0]!.ply]!; return b.capture?.square ?? b.to; };
   list.forEach((t, i) => {
     const later = list.slice(i + 1);
-    t.swept = later.length >= 2 || later.some((o) => square(o) === square(t));
+    t.swept = later.length >= 2 || past.at(-1)!.ply - t.ply > 6 || later.some((o) => square(o) === square(t));
     // Old stains under newer ones are washed out.
     if (later.filter((o) => square(o) === square(t)).length > 1) for (const b of t.bits) if (b.wet) b.away = null;
     for (const b of t.bits) settle(b, t.swept);
@@ -70,7 +70,7 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
   const put = (key: string, x: number, y: number, z: number, scale: number | [number, number, number], rot: [number, number, number], tint?: Color, wet = false, away?: 'keep' | 'home') => {
     const s = typeof scale === 'number' ? new Vector3(scale, scale, scale) : new Vector3(...scale);
     const bit: Bit = { node: new Object3D(), key, tint, wet, swept: false, pos: new Vector3(c.x + x, y, c.z + z), rot: new Euler(...rot), scale: s, luck: r() };
-    if (wet) bit.away = { key: 'stain', pos: bit.pos, rot: bit.rot, scale: new Vector3(s.x * 0.86, 0.004, s.z * 0.86) };
+    if (wet) bit.away = { key: 'stain', pos: bit.pos, rot: bit.rot, scale: new Vector3(s.x * 0.8, 0.002, s.z * 0.8) };
     else if (away === 'home') bit.away = { key, pos: home.clone().add(new Vector3(0, y * 0.6, 0)), rot: bit.rot, scale: s.clone().multiplyScalar(0.62) };
     else if (away === 'keep') bit.away = { key, pos: bit.pos, rot: bit.rot, scale: s };
     else if (key === 'shard' && kept < 3) {
@@ -98,7 +98,7 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
     }
   };
   const pool = (tint: Color, size: number, x: number, z: number, height = 0.02, film = false) =>
-    put(film ? 'film' : tint === YOLK ? 'yolk' : 'wet', x, 0.006, z, [size, height, size * (0.8 + r() * 0.3)], [0, r() * 6.3, 0], tint, true);
+    put(film ? 'film' : tint === YOLK ? 'yolk' : tint === TEA ? 'tea' : 'wet', x, 0.006, z, [size, height, size * (0.8 + r() * 0.3)], [0, r() * 6.3, 0], tint, true);
 
   // Where the mess leans: beside the way the winner came, so that it is not stood on.
   const from = at(beat.from);
@@ -112,7 +112,8 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
   switch (beat.capture?.type) {
     case 'p': {
       const [x, z] = out(0.06, 0.36);
-      pool(EGGWHITE, 0.43, x, z, 0.014, true);
+      // Dry, only the yolk is remembered: white and yellow together would look back at us.
+      pool(EGGWHITE, 0.43, x, z, 0.014, true).away = null;
       pool(YOLK, 0.29, x + sx * 0.05, z + sz * 0.05, 0.085);
       const [hx, hz] = out(-0.3, 0.44);
       put(`p${side}:torn`, hx, 0.13, hz, 0.86, [1.35 * (sz || 0.4), r() * 2, -1.35 * (sx || 0.4)], undefined, false, 'home');
@@ -142,10 +143,11 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
       break;
     }
     case 'q': {
-      pool(TEA, 0.56, 0, 0, 0.012);
+      pool(TEA, 0.5, 0, 0, 0.004);
       shards(8, 0.3, GLAZE[side], TRIM[side]);
-      const [x, z] = out(0.24, 0.4);
-      put(`q${side}:lid`, x, 0.15, z, 0.82, [1.25, r() * 6, 0], undefined, false, 'home');
+      // Beside the puddle and on its back: standing in it with the crown up, it would be a small teapot.
+      const [x, z] = out(0.3, 0.46);
+      put(`q${side}:lid`, x, 0.21, z, 0.62, [2.35, r() * 6, 0], undefined, false, 'home');
       break;
     }
   }
@@ -158,7 +160,7 @@ export function traceOf(past: readonly Beat[], i: number): Trace {
     }
     if (beat.piece === 'b') crumbs(variant ? 34 : 16, PEPPER, variant ? 0.034 : 0.024, 0.56);
     if (beat.piece === 'n' && variant === 1 && beat.capture.type !== 'n') pool(MILK, 0.54, dx * 0.12 - sx * 0.1, dz * 0.12 - sz * 0.1, 0.016);
-    if (beat.piece === 'q' && beat.capture.type !== 'q') pool(TEA, variant ? 0.3 : 0.5, dx * 0.1 - sx * 0.12, dz * 0.1 - sz * 0.12, 0.012);
+    if (beat.piece === 'q' && beat.capture.type !== 'q') pool(TEA, variant ? 0.24 : 0.42, dx * 0.1 - sx * 0.12, dz * 0.1 - sz * 0.12, 0.004);
     if (beat.piece === 'k' && variant === 0) crumbs(26, beat.capture.type === 'p' ? SHELL[side] : GLAZE[side], 0.03, 0.5);
   }
   if (beat.promotion) {

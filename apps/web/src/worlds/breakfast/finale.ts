@@ -3,12 +3,13 @@ import { Color, Vector3 } from 'three';
 import type { Beat, Color as Side, Result } from '@chess/core';
 import { mixView, type View } from '../kit/stage3d';
 import { inOut, inQuad, linear, mix, outBack, outCubic, outQuad, ring, rng, type Scene } from '../kit/timeline';
-import { squash, tip, type Actor } from './actors';
+import type { Post } from './camera';
+import { TALL, squash, tip, type Actor } from './actors';
 import { way, type Acts } from './acts';
 import { RISE, type Cat } from './cat';
 import { PIVOT } from './measure';
 
-type Stage = { a: Acts; s: Scene; cat: Cat; past: readonly Beat[]; close: boolean };
+type Stage = { a: Acts; s: Scene; cat: Cat; past: readonly Beat[]; close: boolean; film: boolean };
 const EDGE = 4.72;
 
 export function finale(e: Stage, result: Result): number {
@@ -34,6 +35,16 @@ const towards = (e: Stage, p: Vector3, zoom: number, pitch: number) => (): View 
   return { ...h, target: h.target.clone().multiplyScalar(0.25).add(p.clone().multiplyScalar(0.75)).setY(0.4), distance: h.distance * zoom, pitch: h.pitch * pitch };
 };
 
+/** The cat's face at `x` (as the player sees it), as something that has to fit into the picture. */
+const catAt = (x: number, f: number): Post => ({ at: new Vector3(x * f, -0.35, -6.15 * f), tall: 2.75, wide: 1.25 });
+/** The last picture. The film's bars leave less room than the game does, and the cat must not lose its head to them. */
+const last = (e: Stage, x: () => number) => (): View => {
+  const h = e.a.t.stage.home();
+  if (!e.film) return h;
+  const corner = (px: number, pz: number): Post => ({ at: new Vector3(px, 0, pz), tall: 0.9, wide: 0.5 });
+  return e.a.t.front([corner(-3.6, -3.6), corner(3.6, -3.6), corner(-3.6, 3.6), corner(3.6, 3.6), catAt(x(), h.yaw ? -1 : 1)], h.pitch * 0.82, { w: 0.98, h: 0.95 });
+};
+
 /** Checkmate. The rules have done what they can; the rest is up to the cat. */
 function mate(e: Stage, king: Actor, winner?: Actor) {
   const { a, s, cat } = e;
@@ -54,8 +65,13 @@ function mate(e: Stage, king: Actor, winner?: Actor) {
   // Everybody turns. Then everybody hears something behind them.
   for (const o of rest) { const w = way(o.root.position, c); s.tween(80 + w.dist * 30, 320, (v) => tip(o.lean, w.dx, w.dz, 0.15 * v), inOut); }
   s.tween(140, 700, (_, u) => tip(king.body, 1, 0, Math.sin(u * 50) * 0.02), linear);
-  look(e, 250, 1000, towards(e, new Vector3(c.x * 0.6, 0, c.z * 0.55 - 1.2 * f), 0.66, 0.72));
   const x0 = Math.max(-2.6, Math.min(2.6, px - side * 0.9));
+  // Both in the picture all the time: he who falls and she who pushes.
+  const both = (kx: number, cx: number) => (): View => {
+    const h = a.t.stage.home();
+    return a.t.front([{ at: new Vector3(kx * f, 0, c.z), tall: TALL.k, wide: 0.5 }, catAt(cx, f)], h.pitch * 0.72, { w: 0.92, h: 0.84 }, h.distance * 0.58);
+  };
+  look(e, 250, 1000, both(px, x0));
   cat.go(s, 380, 420, { y: RISE.away, tail: 0 }, inQuad);
   cat.go(s, 801, 1, { x: x0 });
   cat.go(s, 830, 900, { y: RISE.face, tail: 1, pupil: 0.8, open: 1 }, outCubic);
@@ -112,7 +128,7 @@ function mate(e: Stage, king: Actor, winner?: Actor) {
       t += 470;
     }
   });
-  look(e, 3700, t - 3700, towards(e, new Vector3(side * 2.6 * f, 0, c.z * 0.7), 0.68, 0.62));
+  look(e, 3700, t - 3700, both(side * (EDGE + 0.75), x0 + goal * 0.35));
   // On the edge, for as long as an edge allows.
   const brink = t;
   s.tween(brink, 620, (_, u) => tip(king.body, side * f, 0, 0.12 + Math.sin(u * 9) * 0.1 + 0.16 * u), linear);
@@ -136,7 +152,7 @@ function mate(e: Stage, king: Actor, winner?: Actor) {
   }
   s.tween(land + 60, 460, (v) => { paw.at.x = side * (EDGE - 0.4) - side * 1.6 * v; paw.at.y = 1.3 * Math.sin(Math.PI * 0.5 * v); paw.at.z = mix(pz - 0.12, -5.4, v); paw.out = v < 1 ? 1 : 0; cat.update(); }, inOut);
   cat.blink(s, land + 480, true);
-  look(e, land + 200, 1100, () => a.t.stage.home());
+  look(e, land + 200, 1100, last(e, () => cat.pose.x));
   for (const o of others(a, [king])) s.tween(land + 700, 400, (v) => { tip(o.lean, 0, f, 0.14 * (1 - v)); if (o0.has(o)) shift(o, 1 - v); }, inOut);
   if (winner) crankOnce(a, s, land + 900, winner);
   cat.go(s, land + 1300, 500, { y: RISE.eyes + 0.3, open: 0.55, tilt: 0 });
@@ -262,6 +278,6 @@ function breakfast(e: Stage, white?: Actor, black?: Actor) {
   });
   cat.go(s, 1700, 900, { y: RISE.face - 0.15, tail: 1, pupil: 0.12 });
   cat.blink(s, 3400, true);
-  look(e, 3600, 1100, () => a.t.stage.home());
+  look(e, 3600, 1100, last(e, () => cat.pose.x));
   return 4900;
 }

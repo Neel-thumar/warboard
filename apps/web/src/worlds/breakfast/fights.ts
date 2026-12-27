@@ -17,6 +17,7 @@ type Ring = Fight & { from: Vector3; to: Vector3; target: Vector3; w: Way };
 /** Plays a capture and returns when it is over. */
 export function capture(f: Fight): number {
   const r: Ring = { ...f, from: at(f.beat.from), to: at(f.beat.to), target: f.victim.root.position.clone().setY(0), w: way(at(f.beat.from), f.victim.root.position) };
+  f.a.duel = { near: r.target.clone().addScaledVector(new Vector3(r.w.dx, 0, r.w.dz), -Math.min(1, r.w.dist)), target: r.target };
   if (f.a.t.calm()) return gentle(r);
   const pair = {
     p: f.victim.type === 'p' ? [tap, taps] : [headbutt, bowl], n: [stamp, flood], b: [sneeze, bury],
@@ -32,13 +33,20 @@ function approach(f: Ring, gap: number, t = 0): [number, Vector3] {
   const { a, s, hero, victim, from, target } = f;
   // Straight up or down the table one of the two would hide the other: then it comes round to the side.
   const free = (p: Vector3) => ![...a.t.actors.values()].some((o) => o !== hero && o !== victim && o.visible && Math.hypot(o.root.position.x - p.x, o.root.position.z - p.z) < 0.5);
-  if (Math.abs(f.w.dz) > 0.72) for (const side of target.x > 0 ? [1, -1] : [-1, 1]) {
+  // It prefers the side with fewer bystanders, for its own comfort and for the camera's.
+  const crowd = (side: number) => {
+    let n = side === Math.sign(target.x) ? -0.1 : 0;
+    for (const o of a.t.actors.values()) if (o !== hero && o !== victim && o.visible) n += Math.max(0, 1.7 - Math.hypot(o.root.position.x - target.x + side * 0.9, o.root.position.z - target.z));
+    return n;
+  };
+  if (Math.abs(f.w.dz) > 0.72) for (const side of crowd(1) <= crowd(-1) ? [1, -1] : [-1, 1]) {
     const dx = side * 0.88, dz = Math.sign(f.w.dz) * 0.47, p = new Vector3(target.x - dx * gap, 0, target.z - dz * gap);
     if (Math.abs(p.x) > 4.2 || !free(p)) continue;
     f.w = { ...f.w, dx, dz };
     break;
   }
   const near = target.clone().addScaledVector(new Vector3(f.w.dx, 0, f.w.dz), -gap);
+  a.duel = { near, target };
   const far = way(from, near).dist;
   if (far > 0.6) return [a.approach(s, t, hero, from, near) + 40, near];
   s.tween(t, 220, (v, u) => { hero.root.position.lerpVectors(from, near, v); hero.root.position.y = 0.06 * Math.sin(Math.PI * u); }, inOut);
@@ -98,15 +106,17 @@ function gentle(f: Ring) {
 /** Easter rules: both bow, one tap, and then everybody waits to find out who has won. */
 function tap(f: Ring) { return duel(f, [0.3]); }
 /** The same, between two who have waited for this all year. */
-function taps(f: Ring) { return duel(f, [0.12, 0.2, 0.42]); }
+function taps(f: Ring) { return duel(f, f.beat.facts.includes('firstBlood') ? [0.3] : [0.12, 0.2, 0.42]); }
 function duel(f: Ring, blows: number[]) {
   const { a, s, hero, victim, target } = f;
   const GAP = 0.8, [t0, near] = approach(f, GAP);
   const { w } = f;
+  // The first time nobody has any manners yet, and it is over before it is understood.
+  const first = f.beat.facts.includes('firstBlood');
   // A bow. Manners first.
-  s.tween(t0, 300, (_, u) => { const k = 0.2 * Math.sin(Math.PI * u); tip(hero.body, w.dx, w.dz, k); }, inOut);
-  s.tween(t0 + 130, 300, (_, u) => { const k = 0.2 * Math.sin(Math.PI * u); tip(victim.body, -w.dx, -w.dz, k); }, inOut);
-  let t = t0 + 440;
+  if (!first) s.tween(t0, 300, (_, u) => { const k = 0.2 * Math.sin(Math.PI * u); tip(hero.body, w.dx, w.dz, k); }, inOut);
+  if (!first) s.tween(t0 + 130, 300, (_, u) => { const k = 0.2 * Math.sin(Math.PI * u); tip(victim.body, -w.dx, -w.dz, k); }, inOut);
+  let t = t0 + (first ? 60 : 440);
   const lean = (v: number) => { tip(hero.body, w.dx, w.dz, v); tip(victim.body, -w.dx, -w.dz, v * 0.92); };
   // At this angle the shells touch.
   const MEET = 0.315;
@@ -120,13 +130,13 @@ function duel(f: Ring, blows: number[]) {
   a.kick(s, hit, 0.02);
   s.call(hit, () => { if (victim.parts.egg) victim.parts.egg.key = `p${victim.side}:cracked`; });
   // Held. Neither moves; nobody at the table breathes. Then one of them leans back to check itself.
-  const verdict = hit + 380;
+  const verdict = hit + (first ? 260 : 380);
   s.tween(verdict - 130, 200, (v) => tip(hero.body, w.dx, w.dz, mix(MEET, -0.12, v)), inOut);
   s.tween(verdict + 90, 260, (_, u) => tip(eyes(hero), Math.cos(u * 6), Math.sin(u * 6), 0.18 * Math.sin(Math.PI * u)), linear);
   s.tween(verdict - 60, 180, (v) => tip(victim.body, -w.dx, -w.dz, mix(MEET * 0.92, 0, v)), inOut);
   a.cue(s, verdict + 60, 'crack', 0.7, target.x);
   s.tween(verdict + 60, 150, (_, u) => tip(eyes(victim), w.dz, -w.dx, Math.sin(u * 30) * 0.05), linear);
-  const go = verdict + 250;
+  const go = verdict + (first ? 170 : 250);
   s.call(go, () => { if (victim.parts.egg) victim.parts.egg.visible = false; });
   const cup = f.trace.bits.filter((b) => b.key === 'shard').slice(4);
   a.burst(s, go, f.trace, target.clone().setY(0.4), 0.55, cup);
@@ -418,6 +428,7 @@ function bury(f: Ring) {
 function toast({ s, beat, hero, victim, trace, a: act }: Ring) {
   const from = at(beat.from), to = at(beat.to), target = victim.root.position.clone();
   const w = way(from, target);
+  act.duel = { near: from, target };
   const { s1, s2, knob } = hero.parts as Record<string, Object3D>;
   const egg = victim.type === 'p';
   const face = hero.facing;

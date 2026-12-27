@@ -65,9 +65,11 @@
   border: 1.500px solid var(--thread); background: #fffdf7; box-shadow: inset 0 0 0 2px #fffdf7, inset 0 0 0 3px #2c4c8c55;
   font: 400 19px/1.35 var(--font-title);
 }
+.bk-label { transform-origin: 20% -40%; }
 .bk-label span { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
-/* Long names take two lines in the height of one. */
-.bk .bk-label.long { font-size: 15px; line-height: 1.12; padding-block: 2px; }
+/* Long names take two lines, and end in dots if even that is not enough. The script is narrow, so it may stay large. */
+.bk .bk-label.long { font-size: 18px; line-height: 1.04; padding-block: 3px; }
+.bk .bk-label.vast { font-size: 17px; }
 .bk .bk-label.long .bk-print { display: none; }
 .bk .bk-label.long { padding-inline: 8px; }
 .bk-label .bk-print { width: 21px; height: 21px; flex: none; }
@@ -124,6 +126,8 @@
 .bk-line .hint { color: var(--soft); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .bk-line .said { animation: bk-said .5s ease-out; text-wrap: pretty; }
 @keyframes bk-said { from { opacity: 0; } }
+/* Room for three lines where the screen is long enough; the longest sentence needs them. */
+@media (min-height: 760px) { .tall .bk-line { min-height: 68px; display: grid; align-items: center; } }
 .bk-notice { min-height: 48px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 17px; }
 .wide .bk-line { flex: 1; min-height: 0; display: flex; align-items: center; overflow: hidden; }
 .wide .bk-line button { font-size: clamp(16px, 1.550vw, 21px); line-height: 1.32; }
@@ -137,8 +141,11 @@
 .bk-actions .action:disabled { opacity: 1; color: #6a7185; border-style: dashed; border-color: #2c4c8c44; background: none; }
 .bk-actions .action.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .wide .bk-actions { flex-wrap: wrap; }
-/* Up to three stand in one row, four make a square, more make rows of three: nobody is left alone below. */
-.tall .bk-actions { flex-wrap: wrap; }
+/* Always two rows, however many there are: "Take back" appears after the first move, and the table must not jump for it.
+   Three: one above two. Four: a square. More: rows of three. */
+.tall .bk-actions { flex-wrap: wrap; min-height: 96px; align-content: flex-end; }
+.tall .bk-actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) .action { flex-basis: 40%; }
+.tall .bk-actions:has(> :nth-child(3)):not(:has(> :nth-child(4))) .action:first-child { flex-basis: 100%; }
 .tall .bk-actions:has(> :nth-child(4)) .action { flex-basis: 40%; }
 .tall .bk-actions:has(> :nth-child(5)) .action { flex-basis: 30%; }
 .bk-tools { display: flex; }
@@ -155,20 +162,19 @@
 
 @media (max-width: 380px) {
   .bk-timer { font-size: 21px; } .bk-timer svg { width: 32px; height: 32px; }
-  .bk-label { font-size: 17px; padding-right: 8px; } .bk .bk-label.long { font-size: 13.5px; }
+  .bk-label { font-size: 17px; padding-right: 8px; } .bk .bk-label.long { font-size: 16px; }
   .bk-face { width: 34px; height: 34px; }
   .tall .bk-shelf { column-gap: 6px; }
 }
 @media (max-height: 700px) and (orientation: portrait) {
-  .tall .bk-actions { gap: 6px; }
-  .tall .bk-actions:has(> :nth-child(4)):not(:has(> :nth-child(5))) .action { flex-basis: auto; padding: 2px 5px; font-size: 14.500px; }
+  .tall .bk-actions { gap: 6px; min-height: 94px; }
   .bk-line button, .bk-notice { min-height: 44px; font-size: 16px; } }
 /* A phone on its side: everything a size smaller, and the words take what is left. */
 @media (max-height: 460px) and (orientation: landscape) {
   .wide .bk-towel { padding: 22px max(12px, env(safe-area-inset-right)) 6px 18px; gap: 3px; width: 232px; }
   .wide .bk-towel::before { inset: 7px 10px auto 18px; }
   .bk-face { width: 32px; height: 32px; } .bk .says .bk-taken { display: none; } .bk-under { min-height: 0; }
-  .bk-label { font-size: 16px; } .bk .bk-label.long { font-size: 14px; } .bk-timer { font-size: 20px; } .bk-timer svg { display: none; }
+  .bk-label { font-size: 16px; } .bk .bk-label.long { font-size: 16px; } .bk-timer { font-size: 20px; } .bk-timer svg { display: none; }
   .wide .bk-line button { font-size: 14px; line-height: 1.12; min-height: 44px; }
   .wide .bk-actions { flex-wrap: wrap; gap: 4px; }
   .bk-actions .action { font-size: 14px; padding: 0 6px; }
@@ -200,4 +206,3 @@
 .world-breakfast .sheet { background: var(--weave), var(--sheet); border-top: 8px solid transparent; border-image: var(--cross) 8 0 0 0 / 8px 0 0 0 round; }
 /* On a wide screen the ending card lies where the towel hangs. */
 .is-ended .bk.wide .bk-towel { visibility: hidden; }
-@media (max-width: 380px), (max-height: 460px) { .bk .bk-label.vast { font-size: 12px; } }

@@ -52,10 +52,16 @@ export class Cat {
           vec3 amber = mix(vec3(.62, .33, .02), vec3(.80, .66, .10), smoothstep(.1, .62, iris));
           float slit = length(q * vec2(mix(7.5, 1.7, uPupil), mix(1.75, 1.6, uPupil)));
           diffuseColor.rgb = mix(vec3(.006), amber, smoothstep(.92, 1.04, slit));
+          // Fibres, a dark ring, and the depth of a wet ball: it darkens towards the edge and under the lid.
+          diffuseColor.rgb *= .86 + .22 * sin(atan(q.y, q.x) * 34. + iris * 9.) * smoothstep(.12, .5, iris) * smoothstep(1.04, 1.3, slit);
+          diffuseColor.rgb *= 1. - smoothstep(.52, .74, iris) * .55;
           diffuseColor.rgb *= 1. - smoothstep(.70, .80, iris) * .93;
+          diffuseColor.rgb *= mix(1., .32, smoothstep(.5, .95, length(vE.xy)));
           // Lids: the upper one does nearly all the work.
           float lid = mix(-.35, .86, uOpen), low = mix(-.36, -.82, uOpen);
           float curve = vE.x * vE.x * .22;
+          diffuseColor.rgb *= 1. - .6 * smoothstep(lid - .42, lid, vE.y + curve);
+          diffuseColor.rgb += vec3(.95) * (1. - smoothstep(.07, .13, length(vE.xy - vec2(-.2, .3))));
           float shut = max(smoothstep(lid - .03, lid, vE.y + curve), 1. - smoothstep(low, low + .03, vE.y - curve));
           diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(.20, .165, .13), vec3(.03, .022, .018), 1. - smoothstep(.0, .09, abs(vE.y + curve - lid))), shut);`)
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(.1, .95, shut);')
@@ -72,14 +78,14 @@ export class Cat {
     this.arm.visible = false;
     // The tail: somewhere behind, and with a mind of its own.
     const pts = [[0, -4.2, 0], [0.1, -2.2, 0], [0.25, -0.6, 0], [0.05, 0.6, 0.05], [-0.3, 1.5, 0.1], [-0.2, 2.15, 0.1], [0.12, 2.35, 0.1]].map(([x, y, z]) => new Vector3(x, y, z));
-    const curve = new CatmullRomCurve3(pts), tube = new TubeGeometry(curve, 84, 0.2, 14);
+    const curve = new CatmullRomCurve3(pts), tube = new TubeGeometry(curve, 130, 0.2, 22);
     const n = tube.getAttribute('position').count, col = new Float32Array(n * 3), a = new Color('#8f8376'), b = new Color('#3a322b'), c = new Color();
     const uv = tube.getAttribute('uv');
     const p = tube.getAttribute('position'), v = new Vector3();
     for (let i = 0; i < n; i++) {
-      const u = uv.getX(i), k = u < 0.95 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.95) / 0.05) ** 2));
+      const u = uv.getX(i), k = u < 0.955 ? 1 : Math.sqrt(Math.max(0, 1 - ((u - 0.955) / 0.045) ** 2));
       // The end is round.
-      if (k < 1) { const m = curve.getPointAt(u); v.fromBufferAttribute(p, i).sub(m).multiplyScalar(k).add(m); p.setXYZ(i, v.x, v.y, v.z); }
+      if (k < 1) { const m = curve.getPointAt(u); v.fromBufferAttribute(p, i).sub(m).multiplyScalar(k).add(m); p.setXYZ(i, v.x, v.y, v.z); const N = tube.getAttribute('normal'), q = (u - 0.955) / 0.045, t = curve.getTangentAt(u); N.setXYZ(i, N.getX(i) * k + t.x * q, N.getY(i) * k + t.y * q, N.getZ(i) * k + t.z * q); }
       c.copy(u > 0.93 || Math.sin(u * 62) > 0.35 ? b : a);
       col.set([Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b)], i * 3);
     }

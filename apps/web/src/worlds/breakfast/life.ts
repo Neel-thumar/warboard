@@ -9,9 +9,9 @@ import { RISE, type Cat } from './cat';
 import { PIVOT } from './measure';
 import type { Bit } from './traces';
 
-const PETAL = new Color('#c8452f');
+const PETAL = new Color('#c8452f'), CRUMB = new Color('#c98f4e');
 /** The kitchen's touchable things: how large they are to a finger, in squares. */
-const REACH: Record<string, number> = { kettle: 1.25, plant: 0.95, plates: 1.9, bowl: 1.3, window: 1.5, clock: 1.1, lamp: 1.6, pans: 2.2 };
+const REACH: Record<string, number> = { kettle: 1.6, plant: 1.1, plates: 2.7, bowl: 1.3, window: 1.5, clock: 1.1, lamp: 1.6, pans: 2.2 };
 const LIFT: Record<string, number> = { kettle: 0.8, plant: 1.1, plates: 0.9, bowl: 0.2 };
 
 export class Life {
@@ -23,6 +23,9 @@ export class Life {
   private taps = new Map<string, number>();
   /** Petals and finger-crumbs: they stay until the table is laid again. */
   private readonly left: Bit[] = [];
+  /** Resting heights, so that a second touch during the first does not lift anything for good. */
+  private readonly base = new Map<string, number>();
+  private rack: number[] | null = null;
   private last = '';
   private pieces = 32;
 
@@ -145,9 +148,53 @@ export class Life {
     const p = stage.ground(x, y), on = p && Math.abs(p.x) < 4.6 && Math.abs(p.z) < 4.6;
     if (on) { this.dent(p); return true; }
     const id = this.under(x, y);
-    if (!id) return false;
-    this.thing(id);
+    if (id) this.thing(id);
+    else if (p && p.z * this.side > 4.5 && Math.abs(p.x) < 6.5 && y < stage.screen(new Vector3(0, -2.4, 4.75 * this.side)).y) this.hem(p);
+    else this.wall(x, y);
     return true;
+  }
+  /** Where the ray meets the back of the kitchen, or the floor before that. */
+  private far(x: number, y: number) {
+    const ray = this.a.t.stage.cast(x, y).ray, k = (-7.6 * this.side - ray.origin.z) / ray.direction.z;
+    const p = ray.origin.clone().addScaledVector(ray.direction, k > 0 ? k : 20);
+    if (p.y > -9.5) return p;
+    return ray.origin.clone().addScaledVector(ray.direction, (-9.5 - ray.origin.y) / ray.direction.y);
+  }
+  /** The wall, the sill, the shelf, the floor: dust, a sound, a cat's ears; and now and then an answer. */
+  private wall(x: number, y: number) {
+    const { cat } = this, s = this.scene(), p = this.far(x, y), f = this.side, floor = p.y < -5, n = this.count(floor ? 'floor' : 'wall');
+    this.a.cue(s, 0, floor ? 'pad' : 'tok', 0.8, p.x);
+    for (let i = 0; i < 3; i++) this.a.puff(s, i * 60, p.clone().add(new Vector3((i - 1) * 0.5, 0.1 * i, 0.4 * f)), 1.5, floor ? 0.5 : -0.6, 0.5, 0.9, 900);
+    if (cat.pose.y > RISE.away + 0.1) {
+      const was = { ...cat.pose };
+      cat.watch(s, 60, 220, p.x * f, p.z * f);
+      cat.go(s, 1300, 420, { yaw: was.yaw, nod: was.nod, lookX: was.lookX, lookY: was.lookY });
+    }
+    for (const o of this.all()) if (Math.abs(o.root.position.x - p.x) < 1.6 && o.root.position.z * f < (floor ? 9 : -1.5) && o.root.position.z * f > (floor ? 1.5 : -9)) {
+      s.tween(90, 200, (v) => tip(o.lean, 0, floor ? f : -f, 0.12 * v), outCubic);
+      s.tween(700, 320, (v) => tip(o.lean, 0, floor ? f : -f, 0.12 * (1 - v)), inOut);
+    }
+    if (!floor && n === 2) {
+      this.a.cue(s, 900, 'tok', 0.35, p.x);
+      this.a.cue(s, 1120, 'tok', 0.35, p.x);
+      s.effect(1250, () => this.host.say('The wall was knocked on. After a while it knocked back.'));
+    }
+  }
+  /** The part of the cloth that hangs: a tug at it goes through the whole table, and Sunday falls out of the seam. */
+  private hem(p: Vector3) {
+    const f = this.side, at = new Vector3(p.x, 0, 3.9 * f), n = this.count('hem'), { cloth } = this.a.t, s = this.scene(), r = rng(`hem${n}`);
+    this.a.cue(s, 0, 'cloth', 0.6, p.x);
+    s.tween(0, 620, (_, u) => { cloth.ruck.value.set(at.x, mix(4.2, 2.6, u) * f, 0, -f); cloth.ruckHeight.value = 0.13 * Math.sin(Math.PI * u); }, linear);
+    s.call(621, () => { cloth.ruckHeight.value = 0; });
+    for (const o of this.all()) {
+      const w = way(o.root.position, at);
+      if (w.dist < 2.6) s.tween(60 + w.dist * 90, 420, (_, u) => tip(o.lean, 0, f, ring(1.6, 2.4)(u) * 0.3 * (1 - w.dist / 3.4)), linear);
+    }
+    for (let i = 0; i < 7; i++) {
+      const b = this.a.bit('crumb', CRUMB), x = p.x + (r() - 0.5) * 1.6, late = r() * 200, size = 0.07 + r() * 0.07;
+      s.tween(120 + late, 700, (_, u) => { b.node.visible = u > 0 && u < 1; b.node.position.set(x, -0.1 - 7 * u * u, (4.95 + r() * 0.02 + 0.5 * u) * f); b.node.rotation.set(u * 9, x, u * 5); b.node.scale.setScalar(size); }, linear);
+    }
+    if (n === 2) s.effect(700, () => this.host.say('Somebody pulled at the edge of the world. It is being called weather.'));
   }
   private count(id: string) { const n = (this.taps.get(id) ?? 0) + 1; this.taps.set(id, n); return n; }
 
@@ -218,11 +265,19 @@ export class Life {
       if (n === 2) { this.host.found('cat'); this.host.say('The cat belongs to neither side. It has been offered a great deal by both.'); }
       return;
     }
-    const s = this.scene(), g = place.things[id]!;
+    const s = this.scene(), g = place.things[id]!, y0 = this.base.get(id) ?? g.position.y;
+    this.base.set(id, y0);
     const wobble = (dur: number, k: number, axis: 'x' | 'z' = 'z') => s.tween(0, dur, (_, u) => { g.rotation[axis] = ring(3, 2.4)(u) * k; place.touched(); }, linear);
     if (id === 'kettle') {
-      wobble(700, 0.09);
+      // It has been about to boil since midnight: a finger is enough.
+      wobble(800, 0.24);
+      s.tween(0, 420, (_, u) => { g.position.y = y0 + 0.35 * Math.abs(Math.sin(u * Math.PI * 2)) * (1 - u); place.touched(); }, linear);
       this.a.cue(s, 0, 'iron', 0.6, 3 * f);
+      const spout = place.spot('kettle').add(new Vector3(1.75 * f, 1.5, 0));
+      if (n % 3) for (let i = 0; i < 6; i++) this.a.puff(s, i * 90, spout, 0.9 + i * 0.12, 1.5, 0.75, 1, 1100);
+      // Also from under the lid: on a phone the spout is at the edge of the picture.
+      const lid = place.spot('kettle').add(new Vector3(-0.2 * f, 1.7, 0));
+      if (n % 3) for (let i = 0; i < 6; i++) this.a.puff(s, 40 + i * 90, lid, 1 + i * 0.14, 1.7, 0.95, 1, 1200);
       if (n % 3 === 0) {
         // Third time: it boils, and every teapot on the table answers.
         this.a.cue(s, 300, 'whistle', 0.7, 3 * f);
@@ -232,7 +287,7 @@ export class Life {
         s.effect(1500, () => { this.host.found('kettle'); this.host.say('The kettle is related to both queens and does not take calls.'); });
       }
     } else if (id === 'plant') {
-      wobble(900, 0.12);
+      wobble(900, 0.26);
       this.a.cue(s, 0, 'leaf', 0.7, -f);
       // A petal comes loose, crosses the kitchen and stays on the cloth.
       if (this.left.length < 9) {
@@ -250,7 +305,13 @@ export class Life {
         if (n === 3) this.host.say('Three petals down. The geranium is not in this, and would like that written somewhere.');
       }
     } else if (id === 'plates') {
-      wobble(800, 0.05, 'x');
+      const high = (this.rack ??= g.children.map((o) => o.position.y));
+      // Each in its own time, as plates do; children are plate and rim by turns.
+      g.children.forEach((o, i) => {
+        const k = Math.floor(i / 2), to = (k - 1) * 1.4;
+        s.tween(k * 90, 760, (_, u) => { const q = ring(5, 2.6)(u); o.position.x = to + q * 0.42; o.rotation.y = q * 0.4; o.position.y = high[i]! + Math.abs(q) * 0.38; place.touched(); }, linear);
+      });
+      for (let i = 0; i < 3; i++) this.a.puff(s, i * 80, place.spot('plates').add(new Vector3((i - 1) * 1.4 * f, 0.15, 0.6 * f)), 1.1, 0.4, 0.4, 0.9, 800);
       this.a.cue(s, 0, 'plate', 0.8, -4 * f);
       this.a.cue(s, 180, 'clink', 0.4, -4 * f);
     } else if (id === 'pans') {

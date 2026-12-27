@@ -51,6 +51,7 @@ export class MarkSet {
   private readonly jam: Mesh;
   private readonly sugar: InstancedMesh;
   private readonly saucer: InstancedMesh;
+  private readonly dish: InstancedMesh;
 
   constructor(scene: Scene, s: Surfaces) {
     const group = new Group();
@@ -111,7 +112,9 @@ export class MarkSet {
       p.fragmentShader = p.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR;')
         .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.62, .03, .035), smoothstep(.37, .378, vR) * (1. - smoothstep(.45, .458, vR)));');
     };
-    for (const m of [this.sugar, this.saucer]) {
+    // Under the sugar where the cloth is dirty: small, with a blue rim, so that it is not taken for a capture.
+    this.dish = new InstancedMesh(new LatheGeometry([[0, 0.02], [0.2, 0.02], [0.33, 0.06], [0.345, 0.055], [0.32, 0.02], [0.2, 0]].map(([r, y]) => new Vector2(r, y)), 36), new MeshStandardMaterial({ color: '#2c4c8c', roughness: 0.2 }), 16);
+    for (const m of [this.sugar, this.saucer, this.dish]) {
       m.castShadow = m.receiveShadow = true;
       m.frustumCulled = false;
       m.count = 0;
@@ -120,7 +123,9 @@ export class MarkSet {
     }
   }
 
-  set(marks: Marks) {
+  /** Is there still anybody inside the ring of jam? */
+  ring(on: boolean) { this.jam.visible = on; }
+  set(marks: Marks, messy = new Set<Square>()) {
     const lay = (m: Mesh, square: Square | null | undefined, y: number) => {
       m.visible = !!square;
       if (square) m.position.copy(at(square, y));
@@ -130,10 +135,10 @@ export class MarkSet {
     lay(this.focus, marks.focus, 0.01);
     lay(this.napkin, marks.selected, 0.008);
     lay(this.jam, marks.check, 0.009);
-    for (const [mesh, capture] of [[this.sugar, false], [this.saucer, true]] as const) {
-      const list = marks.targets.filter((t) => t.capture === capture);
+    for (const [mesh, capture] of [[this.sugar, false], [this.saucer, true], [this.dish, null]] as const) {
+      const list = marks.targets.filter((t) => (capture === null ? messy.has(t.square) : t.capture === capture));
       const o = new Matrix4();
-      list.forEach((t, i) => mesh.setMatrixAt(i, o.makeRotationY(capture ? 0 : rng(t.square)() * 1.4).setPosition(at(t.square))));
+      list.forEach((t, i) => mesh.setMatrixAt(i, o.makeRotationY(capture ? 0 : rng(t.square)() * 1.4).setPosition(at(t.square, capture === false && messy.has(t.square) ? 0.025 : 0))));
       mesh.count = list.length;
       mesh.visible = list.length > 0;
       mesh.instanceMatrix.needsUpdate = true;

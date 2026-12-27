@@ -48,8 +48,9 @@ function puddle(seed: string, wild: number, dome: number) {
   // Faster waves must stay small, or their hollows cancel the curve and liquid gets corners.
   const edge = (a: number) => 0.86 + wild * (0.09 * Math.sin(a + ph[4]!) + 0.09 * Math.sin(a * 2 + ph[0]!) + 0.045 * Math.sin(a * 3 + ph[1]!) + 0.012 * Math.sin(a * 5 + ph[2]!));
   const N = 52, rings = [0, 0.45, 0.75, 0.92, 1];
-  const pos: number[] = [], index: number[] = [];
+  const pos: number[] = [], index: number[] = [], rim: number[] = [];
   for (const q of rings) for (let i = 0; i < N; i++) {
+    rim.push(q, 0);
     const a = (i / N) * Math.PI * 2;
     pos.push(Math.cos(a) * edge(a) * q, Math.pow(Math.max(0, 1 - q ** dome), 0.5), Math.sin(a) * edge(a) * q);
   }
@@ -59,6 +60,8 @@ function puddle(seed: string, wild: number, dome: number) {
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
+  // u: how far out, 0 in the middle, 1 at the edge.
+  g.setAttribute('uv', new BufferAttribute(new Float32Array(rim), 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
