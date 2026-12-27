@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** Acts after being held for a second. Keyboard users get a confirm dialog instead. */
 export function HoldButton({ label, disabled, onConfirm }: { label: string; disabled: boolean; onConfirm: () => void }) {
@@ -8,13 +8,17 @@ export function HoldButton({ label, disabled, onConfirm }: { label: string; disa
     clearTimeout(timer.current);
     setHolding(false);
   };
+  // The button goes away when the game ends; a hold in progress must not fire afterwards.
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <button
       type="button"
       className={holding ? 'hold holding' : 'hold'}
       disabled={disabled}
       title={`Hold to ${label.toLowerCase()}`}
-      onPointerDown={() => {
+      onContextMenu={(e) => e.preventDefault()}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
         setHolding(true);
         timer.current = setTimeout(() => {
           setHolding(false);
@@ -26,7 +30,8 @@ export function HoldButton({ label, disabled, onConfirm }: { label: string; disa
       onPointerCancel={stop}
       onClick={(e) => e.detail === 0 && window.confirm(`${label}?`) && onConfirm()}
     >
-      Hold: {label}
+      <small>Hold: </small>
+      {label}
     </button>
   );
 }

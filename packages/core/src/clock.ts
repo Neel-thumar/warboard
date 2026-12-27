@@ -20,7 +20,8 @@ export const newClock = ({ minutes, increment }: TimeControl): Clock => ({
 });
 
 export function timeLeft(clock: Clock, color: Color, now: number): number {
-  const spent = clock.running === color && !clock.paused ? now - clock.since : 0;
+  // A `now` from before the clock started (a stale UI tick) must not add time.
+  const spent = clock.running === color && !clock.paused ? Math.max(0, now - clock.since) : 0;
   return Math.max(0, clock.remaining[color] - spent);
 }
 

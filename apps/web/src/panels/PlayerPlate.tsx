@@ -13,6 +13,7 @@ type Props = {
   name: string;
   player: Player;
   active: boolean;
+  checked: boolean;
   time: number | null;
   /** Enemy pieces this player has taken. */
   taken: PieceSymbol[];
@@ -22,7 +23,7 @@ type Props = {
   turned: boolean;
 };
 
-export function PlayerPlate({ color, name, player, active, time, taken, takenArmy, lead, announcement, turned }: Props) {
+export function PlayerPlate({ color, name, player, active, checked, time, taken, takenArmy, lead, announcement, turned }: Props) {
   const sorted = [...taken].sort((a, b) => pieceValue(b) - pieceValue(a));
   const enemy = color === 'w' ? 'b' : 'w';
   return (
@@ -38,7 +39,7 @@ export function PlayerPlate({ color, name, player, active, time, taken, takenArm
         ) : (
           <div className="name">
             {name}
-            {active && <span className="turn">to move</span>}
+            {active && <span className={checked ? 'turn danger' : 'turn'}>{checked ? 'in check' : 'to move'}</span>}
           </div>
         )}
         <div className="tray" aria-label={`${sorted.length} pieces taken`}>

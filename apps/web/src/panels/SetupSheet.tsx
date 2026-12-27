@@ -127,7 +127,7 @@ export function SetupSheet({ settings, onStart, onClose }: Props) {
 
       <div className="actions">
         <button type="button" onClick={onClose}>Cancel</button>
-        <button type="button" className="primary" onClick={() => onStart(draft)}>Start</button>
+        <button type="button" className="primary" data-autofocus onClick={() => onStart(draft)}>Start</button>
       </div>
     </Modal>
   );

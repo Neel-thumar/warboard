@@ -42,7 +42,12 @@ export function recap(events: MoveEvent[], pieces: PieceState[][]): string[] {
   const captures = events.filter((e) => e.capture);
   const checks = events.filter((e) => e.check).length;
   const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-  const lines = [`${count(Math.ceil(events.length / 2), 'move')}, ${count(captures.length, 'capture')}, ${count(checks, 'check')}`];
+  const totals = [count(Math.ceil(events.length / 2), 'move')];
+  if (captures.length) totals.push(count(captures.length, 'capture'));
+  if (checks) totals.push(count(checks, 'check'));
+  const lines = [totals.join(', ')];
+  const final = events.at(-1);
+  if (final?.end?.kind === 'checkmate') lines.push(`Finishing blow: ${pieceName[final.promotion ?? final.piece]} to ${final.to}`);
   if (captures[0]) lines.push(`First blood: ${colorName[captures[0].color]}, move ${Math.ceil(captures[0].ply / 2)}`);
   let quiet = 0;
   let longest = 0;

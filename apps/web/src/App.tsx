@@ -177,9 +177,14 @@ export function App() {
   const autoFlip = settings.autoFlip && !settings.tabletop;
   useEffect(() => {
     if (!autoFlip || !playing || flipped === (turn === 'b')) return;
-    flipTimer.current = setTimeout(() => flipTo(turn === 'b'), 750);
-    return () => clearTimeout(flipTimer.current);
-  }, [turn, autoFlip]);
+    // Late enough for a capture to finish.
+    flipTimer.current = setTimeout(() => flipTo(turn === 'b'), 900);
+    return () => {
+      clearTimeout(flipTimer.current);
+      flipTimer.current = undefined;
+    };
+    // gameId: a rematch turns the board even when it is still the same colour's turn.
+  }, [turn, autoFlip, playing, gameId]);
 
   // ----- any press fast-forwards running effects -----
   const state = useRef({ turn, autoFlip });
@@ -208,6 +213,22 @@ export function App() {
       window.removeEventListener('keydown', skip, true);
     };
   }, []);
+
+  // ----- arrow keys review the game (inside the board they move the focus instead) -----
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+      const target = event.target as Element;
+      if (!step || event.altKey || event.ctrlKey || event.metaKey || target.closest('.board, input, dialog')) return;
+      setSelected(null);
+      setReview((r) => {
+        const next = Math.max(0, Math.min(total, (r ?? total) + step));
+        return next === total ? null : next;
+      });
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [total]);
 
   // ----- low time tick -----
   const running = match.clock?.running;
@@ -276,6 +297,7 @@ export function App() {
         name={names[color]}
         player={settings.players[color]}
         active={playing && turn === color}
+        checked={!!lastEvent?.check && lastEvent.color !== color}
         time={g.time(color)}
         taken={taken}
         takenArmy={army[other(color)]}
@@ -306,7 +328,11 @@ export function App() {
     return chess.pgn();
   };
 
-  const history = <SidePanel events={events} view={view} onView={(p) => setReview(p === total ? null : p)} />;
+  const history = <SidePanel events={events} view={view} onView={(p) => {
+    setSelected(null);
+    setReview(p === total ? null : p);
+    setSheet((s) => (s === 'history' ? null : s));
+  }} />;
 
   return (
     <>
@@ -424,6 +450,7 @@ export function App() {
           title={result.title}
           detail={result.detail}
           facts={recap(events, timeline.pieces)}
+          honoured={match.result!.winner ? [settings.players[match.result!.winner]] : [settings.players.w, settings.players.b]}
           score={
             score && {
               text: `${w} ${(score[w] ?? 0) / 2} - ${(score[b] ?? 0) / 2} ${b}`,

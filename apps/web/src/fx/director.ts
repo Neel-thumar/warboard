@@ -1,3 +1,4 @@
+import { ShuffleBag } from '@chess/core';
 /**
  * Turns cues from core into WAAPI animations, particles and sound. Imperative on purpose:
  * nothing here causes a React render. Everything it starts is tracked so finishAll can end it.
@@ -28,6 +29,14 @@ const DRAW_WORD: Partial<Record<Result['reason'], string>> = {
 
 type Point = { x: number; y: number };
 type Mode = 'epic' | 'calm' | 'still' | 'off';
+
+// The opening march differs from one game to the next.
+const marches = new ShuffleBag<(file: number) => number>([
+  (file) => file,
+  (file) => 7 - file,
+  (file) => Math.abs(file - 3.5) * 1.8,
+  (file) => (3.5 - Math.abs(file - 3.5)) * 1.8,
+]);
 
 export function createDirector(host: DirectorHost, audio: AudioEngine): Director {
   const anims = new Set<Animation>();
@@ -488,9 +497,9 @@ export function createDirector(host: DirectorHost, audio: AudioEngine): Director
     hold(fallen, [
       { transform: 'rotate(0deg)', easing: 'ease-in' },
       { transform: `rotate(${-side * 7}deg)`, offset: 0.25, easing: 'ease-in' },
-      { transform: `rotate(${side * 84}deg)`, offset: 0.75, easing: 'ease-out' },
-      { transform: `rotate(${side * 74}deg)`, offset: 0.87, easing: 'ease-in' },
-      { transform: `rotate(${side * 80}deg)` },
+      { transform: `translateY(12%) rotate(${side * 84}deg) scale(.72)`, offset: 0.75, easing: 'ease-out' },
+      { transform: `translateY(12%) rotate(${side * 74}deg) scale(.72)`, offset: 0.87, easing: 'ease-in' },
+      { transform: `translateY(12%) rotate(${side * 80}deg) scale(.72)` },
     ], { duration: 750, delay: strike });
     if (m === 'epic') dust({ x: king.x + side * SQ * 0.5, y: king.y }, strike + 560, 8);
 
@@ -590,10 +599,11 @@ export function createDirector(host: DirectorHost, audio: AudioEngine): Director
       after(1, () => audio.play('start', { army: host.army('w') }));
       if (m === 'off') return;
       particles.cap = m === 'calm' ? 30 : 80;
+      const march = marches.next();
       for (const { id, square } of pieces) {
         const file = square.charCodeAt(0) - 97;
         const rank = Number(square[1]);
-        const delay = file * 60 + (rank === 1 || rank === 8 ? 0 : 150);
+        const delay = march(file) * 60 + (rank === 1 || rank === 8 ? 0 : 150);
         const frames =
           m === 'still'
             ? [{ opacity: 0 }, { opacity: 1 }]

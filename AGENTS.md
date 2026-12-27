@@ -89,12 +89,15 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 
 # Project
 
-- What it is: a chess website (standard rules), low server cost, mobile app later.
-- Stack: TypeScript, React, Vite, chess.js, npm workspaces.
+- What it is: "Warboard" (working title), a battle-themed chess website (standard rules), low server cost, mobile app later.
+- Stack: TypeScript, React, Vite, chess.js, npm workspaces. Art, animation and sound are our own code (no assets).
 - Install, run, test, build: `npm install`, `npm run dev`, `npm test`, `npm run build`
 
 ## Rules
 - `packages/core` has no DOM or React, so the server and mobile app can reuse it.
+- Animation never delays or decides rules: state updates first, then `apps/web/src/fx` plays it. Interfaces: `apps/web/src/contract.ts`.
 
 ## Map
 - features, stack, build order: `_context/plan.md`
+- look, animation timings, sound, features: `docs/design/spec.md`
+- what makes it exciting and what to avoid: `docs/design/psychology.md`

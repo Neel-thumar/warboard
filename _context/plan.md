@@ -1,4 +1,4 @@
-# Plan (2026-12-27; step 1 done, open questions not yet answered)
+# Plan (2026-12-27; board and battle style done; next: computer opponent)
 A chess website with standard rules and a distinctive look, cheap to run, with a mobile app later.
 
 ## Constraints
@@ -21,7 +21,7 @@ A chess website with standard rules and a distinctive look, cheap to run, with a
 Accounts, history, ratings, matchmaking, puzzles, analysis, chat, spectators, store apps.
 
 ## Proposed stack
-- TypeScript, React, Vite; CSS/SVG animation plus Motion.
+- TypeScript, React, Vite; animation with WAAPI and canvas (no Motion library).
 - Rules: chess.js. Board: own component (full control over animation).
 - Computer: stockfish.js lite in a Web Worker, so bot games cost no server CPU.
 - Online: Cloudflare Workers + one Durable Object per game room, WebSockets.
@@ -39,6 +39,5 @@ Accounts, history, ratings, matchmaking, puzzles, analysis, chat, spectators, st
 5. PWA, polish, deploy.
 
 ## Open questions
-- What makes it "different" (theme/identity)?
 - Is online play needed in version 1?
 - Will it be commercial or closed source? Stockfish is GPL-3.0; check before launch and app stores.

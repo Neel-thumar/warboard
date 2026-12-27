@@ -1,5 +1,5 @@
 import {
-  ARMY_IDS, BANNERS, BATTLEFIELDS, SIGIL_IDS, makeMove, newGame, newMatch, setPaused,
+  ARMY_IDS, BANNERS, BATTLEFIELDS, SIGIL_IDS, newMatch, restoreGame, setPaused,
   type ArmyId, type BannerId, type BattlefieldId, type Color, type Match, type SigilId, type TimeControl,
 } from '@chess/core';
 import type { Level } from '../contract';
@@ -100,12 +100,8 @@ function settings(value: any): Settings {
 // The moves are replayed so that a damaged or edited save cannot produce an illegal position.
 function match(value: any): Match | null {
   try {
-    let game = newGame();
-    for (const move of value.game.moves) {
-      const next = makeMove(game, move);
-      if (!next) return null;
-      game = next;
-    }
+    const game = restoreGame(value.game.moves);
+    if (!game) return null;
     const fresh = newMatch(timeControl(value.timeControl));
     return {
       ...fresh,

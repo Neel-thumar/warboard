@@ -1,5 +1,5 @@
 import { Chess, type Color, type PieceSymbol, type Square } from 'chess.js';
-import { getPosition, type GameState, type Piece, type PromotionPiece, type Status } from './game';
+import { statusOf, type GameState, type Piece, type PromotionPiece, type Status } from './game';
 
 /** id = color + starting type + starting square, e.g. "wng1". It survives promotion. */
 export type PieceState = Piece & { id: string };
@@ -105,7 +105,7 @@ export function getTimeline(state: GameState): Timeline {
       check = { king, from: chess.attackers(king, other(defender)) };
     }
 
-    const status = getPosition({ moves: state.moves.slice(0, index + 1) }).status;
+    const status = statusOf(chess);
     const end = status.kind === 'playing' ? undefined : status;
 
     const firsts: First[] = [];

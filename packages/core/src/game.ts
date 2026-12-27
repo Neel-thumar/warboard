@@ -24,14 +24,21 @@ export type Position = {
 
 export const newGame = (): GameState => ({ moves: [] });
 
-// Replays from the start because repetition detection needs the whole history.
+const replayed = new WeakMap<GameState, Chess>();
+
+// Replays from the start because repetition detection needs the whole history. One state is asked
+// about several times per move, so the board is kept; nothing below changes it.
 function replay(state: GameState): Chess {
-  const chess = new Chess();
-  for (const move of state.moves) chess.move(move);
+  let chess = replayed.get(state);
+  if (!chess) {
+    chess = new Chess();
+    for (const move of state.moves) chess.move(move);
+    replayed.set(state, chess);
+  }
   return chess;
 }
 
-function statusOf(chess: Chess): Status {
+export function statusOf(chess: Chess): Status {
   if (chess.isCheckmate()) return { kind: 'checkmate', winner: chess.turn() === 'w' ? 'b' : 'w' };
   if (chess.isStalemate()) return { kind: 'draw', reason: 'stalemate' };
   if (chess.isInsufficientMaterial()) return { kind: 'draw', reason: 'material' };
@@ -61,6 +68,17 @@ export function legalTargets(state: GameState, from: Square): Square[] {
 
 export function needsPromotion(state: GameState, from: Square, to: Square): boolean {
   return movesFrom(replay(state), from).some((m) => m.to === to && m.promotion !== undefined);
+}
+
+/** Checks a stored move list in one pass (makeMove replays the game each time). Null if any move is not allowed. */
+export function restoreGame(moves: readonly Move[]): GameState | null {
+  const chess = new Chess();
+  for (const move of moves) {
+    const legal = movesFrom(chess, move.from).some((m) => m.to === move.to && m.promotion === move.promotion);
+    if (!legal) return null;
+    chess.move(move);
+  }
+  return { moves: [...moves] };
 }
 
 /** Returns the next state, or null if the move is not allowed. */

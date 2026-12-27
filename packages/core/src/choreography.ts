@@ -39,7 +39,8 @@ export class ShuffleBag<T> {
   }
 }
 
-export type BannerKey = First | MoveEvent['feats'][number] | 'check' | 'doubleCheck';
+export type BannerKey = First | MoveEvent['feats'][number] | 'check' | 'doubleCheck'
+  | 'bigCapture' | 'upset' | 'promotion' | 'castle';
 
 const BANNER_LINES: Record<BannerKey, readonly string[]> = {
   firstBlood: ['First blood', 'Steel meets steel', 'The battle is joined'],
@@ -53,6 +54,10 @@ const BANNER_LINES: Record<BannerKey, readonly string[]> = {
   smotheredMate: ['Smothered!', 'No room to breathe', 'Walled in'],
   check: ['Check'],
   doubleCheck: ['Double check', 'Two blades at once', 'Twin strike'],
+  bigCapture: ['A mighty one falls', 'A heavy loss', 'The line is broken', 'A great piece leaves the field', 'The ground shakes'],
+  upset: ['The small strike the mighty', 'A bold exchange', 'No rank is safe', 'A giant is felled', 'Against the odds'],
+  promotion: ['A new champion rises', 'Crowned on the far shore', 'The march is complete', 'Raised from the ranks', 'A new banner flies'],
+  castle: ['Behind the walls', 'The gates close', 'The king takes shelter', 'Walls are raised', 'Safe in the keep'],
 };
 
 const bias: Record<PieceSymbol, CaptureStyle> = {
@@ -199,7 +204,13 @@ export function planCues(event: MoveEvent, level: Spectacle, rng: Rng, options: 
     const key: BannerKey | undefined =
       event.feats[0] ??
       firsts.find((f) => event.firsts.includes(f)) ??
-      (check ? (check.from.length > 1 ? 'doubleCheck' : 'check') : undefined);
+      (check ? (check.from.length > 1 ? 'doubleCheck' : 'check') : undefined) ??
+      (event.promotion ? 'promotion'
+        : event.castle ? 'castle'
+        : !event.capture ? undefined
+        : pieceValue(event.capture.type) > pieceValue(event.piece) && event.piece !== 'k' ? 'upset'
+        : pieceValue(event.capture.type) >= 5 ? 'bigCapture'
+        : undefined);
     if (key) {
       const text = bags.banners[key].next();
       // A line is never repeated within a game; "Check" is only announced the first time.
