@@ -46,7 +46,7 @@ export function planFor(w: number, h: number): Plan {
       },
       words: {
         breakfast: { ...at(168, 174), w: w * 0.53 }, paper: { ...at(24, 392), w: w * 0.36 },
-        ink: { ...at(24, 712), w: w * 0.62 }, story: { x: w - 24, y: spot.story.y + s * 0.34, w: w * 0.4, right: true },
+        ink: { ...at(24, 712), w: w * 0.54 }, story: { x: w - 24, y: spot.story.y + s * 0.34, w: w * 0.4, right: true },
       },
       chain: at(352, 66), stone: at(336, 600), ring: at(330, 232), knot: at(60, 560), edge: (806 / 844) * h, drawer: w * 0.5,
     };

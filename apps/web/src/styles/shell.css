@@ -142,7 +142,7 @@ button:disabled { cursor: default; }
   position: fixed; inset: 0; z-index: 3; overflow: auto; overscroll-behavior: contain;
   padding: max(64px, env(safe-area-inset-top)) 22px max(24px, env(safe-area-inset-bottom));
 }
-.invitation { background: var(--sheet); color: var(--ink); display: grid; animation: words .5s ease-out; }
+.invitation { background: var(--sheet); color: var(--ink); display: grid; animation: words .45s .45s ease-out backwards; } /* the camera falls into the object first */
 .invitation-body { margin: auto; width: 100%; max-width: 680px; }
 .invitation-back { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; min-height: 44px; padding: 0 10px; background: none; border: 0; color: var(--soft); }
 .invitation-back:hover { color: var(--ink); }
@@ -185,6 +185,6 @@ input.word-value { outline-offset: 1px; }
   .film-bar + .film-bar { min-height: 26dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
   .action.holding::after { transition-duration: var(--hold) !important; }
 }

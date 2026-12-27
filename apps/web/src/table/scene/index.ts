@@ -186,7 +186,7 @@ export class TableScene {
   private lost = (e: Event) => { e.preventDefault(); if (!this.stopped) this.o.onLost(); };
   private slower = () => {
     if (this.ratio > 1.25) this.ratio = 1.25;
-    else if (this.ratio > 0.85) this.ratio = 0.85;
+    else if (this.ratio > 1) this.ratio = 1;
     else return;
     this.size();
     this.wake();
@@ -732,7 +732,9 @@ export class TableScene {
     this.book.open = (u === 'paper' ? (this.plan!.tall ? 0.68 : 0.8) : 0) + w.paper.x * (u === 'paper' ? 0.12 : 0.52);
     // Falling into it opens it the rest of the way.
     if (this.toward === 'paper') this.book.open += (0.92 - this.book.open) * this.near;
-    this.scroll.out = Math.max(0.06, (u === 'ink' ? 0.56 : 0.12) + w.ink.x * (u === 'ink' ? 0.2 : 0.4));
+    // On a phone the book lies close behind: the scroll must stop before it.
+    const { tall } = this.plan!;
+    this.scroll.out = Math.max(0.06, (u === 'ink' ? (tall ? 0.5 : 0.56) : 0.12) + w.ink.x * (u !== 'ink' ? 0.4 : tall ? 0.03 : 0.2));
     if (u === 'ink') this.inkGoal = Math.max(0.8, this.inkGoal);
     if (this.scroll.grown < this.inkGoal && (w.ink.goal || u === 'ink')) {
       this.scroll.grown = visit.grown = motion === 'off' ? this.inkGoal : Math.min(this.inkGoal, this.scroll.grown + dt * 0.3);
