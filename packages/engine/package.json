@@ -1,0 +1,1 @@
+{"name":"@chess/engine","version":"0.0.0","private":true,"type":"module","exports":"./src/index.ts","devDependencies":{"@chess/core":"^0.0.0","chess.js":"^1.4.0"}}
