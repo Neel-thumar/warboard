@@ -89,21 +89,18 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 
 # Project
 
-- What it is: "Warboard" (working title), a battle-themed chess website (standard rules), low server cost, mobile app later.
-- Stack: TypeScript, React, Vite, chess.js, npm workspaces. Art, animation and sound are our own code (no assets).
-- Install, run, test, build: `npm install`, `npm run dev`, `npm test`, `npm run build`
-- Online play: `npm run dev:online` and `npm run deploy` (Cloudflare) need Node 22.19+.
+- What it is: "Small Wars" (code name `warboard`), chess with standard rules told as short films in very different worlds. Low server cost, mobile app later.
+- Stack: TypeScript, React, Vite, three.js, chess.js, npm workspaces. Art, animation and sound are our own code; fonts are OFL.
+- Install, run, test, build: `npm install`, `npm run dev`, `npm test`, `npm run build`. The online server needs Node 22.19+ (`npm run dev:online`).
+- See one world alone: `/lab.html?world=<id>&live`. Photograph any moment as a contact sheet: `node tools/film.mjs` (usage in the file).
 
 ## Rules
 - `packages/core` has no DOM or React, so the server and mobile app can reuse it.
-- Animation never delays or decides rules: state updates first, then `apps/web/src/fx` plays it. Interfaces: `apps/web/src/contract.ts`.
-
-## Traps
-- The GitHub Pages build sets `VITE_ONLINE=off` (no server there); plain `npm run dev` has no `/api` either.
-- Online room rules live in `packages/core/src/room.ts`, not in the Worker; test them there.
-- A page that navigates right after changing settings must save synchronously (`remember` in `apps/web/src/useGame.ts`); otherwise the change is lost.
+- State updates first; a world only plays what already happened. Contract: `apps/web/src/worlds/types.ts`.
+- A world draws and moves only inside `frame(dt)`: no own rAF, timers or Date, otherwise skipping, sleeping and filming break.
+- Never push or deploy without the user's word: pushing `main` publishes the site.
 
 ## Map
-- features, stack, build order: `_context/plan.md`
-- look, animation timings, sound, features: `docs/design/spec.md`
+- look, worlds, timings, comfort: `docs/design/spec.md`
 - what makes it exciting and what to avoid: `docs/design/psychology.md`
+- features, stack, build order: `_context/plan.md`

@@ -18,8 +18,8 @@ export type Match = {
   offeredAt: Partial<Record<Color, number>>;
 };
 
-export const newMatch = (timeControl: TimeControl | null = null): Match => ({
-  game: newGame(),
+export const newMatch = (timeControl: TimeControl | null = null, start?: string): Match => ({
+  game: newGame(start),
   timeControl,
   clock: timeControl && newClock(timeControl),
   result: null,

@@ -58,16 +58,16 @@ function neighbours(square: Square): Square[] {
   return out;
 }
 
-const startPieces = (): PieceState[] =>
-  new Chess()
+const startPieces = (start?: string): PieceState[] =>
+  new Chess(start)
     .board()
     .flat()
     .filter((p) => p !== null)
     .map((p) => ({ ...p, id: `${p.color}${p.type}${p.square}` }));
 
 export function getTimeline(state: GameState): Timeline {
-  const chess = new Chess();
-  let current = startPieces();
+  const chess = new Chess(state.start);
+  let current = startPieces(state.start);
   const pieces = [current];
   const events: MoveEvent[] = [];
   const seen = new Set<First>();

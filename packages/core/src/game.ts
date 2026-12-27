@@ -5,7 +5,11 @@ export type PromotionPiece = 'q' | 'r' | 'b' | 'n';
 export type Move = { from: Square; to: Square; promotion?: PromotionPiece };
 
 /** Plain data, so it can be sent over a network or used by a mobile app. */
-export type GameState = { readonly moves: readonly Move[] };
+export type GameState = {
+  readonly moves: readonly Move[];
+  /** FEN of a story chapter that does not begin at the usual start. */
+  readonly start?: string;
+};
 
 export type Status =
   | { kind: 'playing' }
@@ -22,7 +26,7 @@ export type Position = {
   status: Status;
 };
 
-export const newGame = (): GameState => ({ moves: [] });
+export const newGame = (start?: string): GameState => (start ? { moves: [], start } : { moves: [] });
 
 const replayed = new WeakMap<GameState, Chess>();
 
@@ -31,7 +35,7 @@ const replayed = new WeakMap<GameState, Chess>();
 function replay(state: GameState): Chess {
   let chess = replayed.get(state);
   if (!chess) {
-    chess = new Chess();
+    chess = new Chess(state.start);
     for (const move of state.moves) chess.move(move);
     replayed.set(state, chess);
   }
@@ -71,20 +75,22 @@ export function needsPromotion(state: GameState, from: Square, to: Square): bool
 }
 
 /** Checks a stored move list in one pass (makeMove replays the game each time). Null if any move is not allowed. */
-export function restoreGame(moves: readonly Move[]): GameState | null {
-  const chess = new Chess();
+export function restoreGame(moves: readonly Move[], start?: string): GameState | null {
+  const chess = new Chess(start);
   for (const move of moves) {
     const legal = movesFrom(chess, move.from).some((m) => m.to === move.to && m.promotion === move.promotion);
     if (!legal) return null;
     chess.move(move);
   }
-  return { moves: [...moves] };
+  return { ...newGame(start), moves: [...moves] };
 }
+
+export const fenOf = (state: GameState): string => replay(state).fen();
 
 /** Returns the next state, or null if the move is not allowed. */
 export function makeMove(state: GameState, move: Move): GameState | null {
   const legal = movesFrom(replay(state), move.from).some(
     (m) => m.to === move.to && m.promotion === move.promotion,
   );
-  return legal ? { moves: [...state.moves, move] } : null;
+  return legal ? { ...state, moves: [...state.moves, move] } : null;
 }

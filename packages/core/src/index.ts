@@ -6,3 +6,4 @@ export * from './themes';
 export * from './choreography';
 export * from './protocol';
 export * from './room';
+export * from './story';
