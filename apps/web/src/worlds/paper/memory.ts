@@ -34,7 +34,7 @@ export function noteFor(b: Beat): Note | null {
   return null;
 }
 /** Free places between the trees of the two margins. */
-const PLACES = [[5.22, -2.72], [-5.22, -0.72], [5.22, 1.32], [-5.2, 1.36], [5.22, -0.68], [-5.2, -2.76], [5.2, 3.6], [-5.2, 3.5], [5.2, 4.3], [-5.2, 4.2], [5.2, 5.0], [-5.2, 4.95]] as const;
+const PLACES = [[5.12, -2.46], [-5.14, -0.7], [5.12, 1.62], [-5.12, 1.38], [5.12, -0.46], [-5.14, -2.72], [5.12, 3.66], [-5.12, 3.5], [5.12, 4.3], [-5.12, 4.2], [5.12, 5.0], [-5.12, 4.95]] as const;
 
 type Kept = { key: string; slips: Slip[]; figures: Figure[]; things: Thing[] };
 export type Home = { deck: Deck; prints: Deck; cast: Record<Color, Record<PieceSymbol, Role>>; flipped(): boolean; spot(s: Square): Spot };

@@ -269,6 +269,8 @@ export function alone(s: Scene, t: number, st: Rites, king: Figure): number {
 export function sign(s: Scene, st: Rites, king: Figure, gesture: Gesture, size = 1) {
   const x = king.homeX;
   const arm = (list: number[], step: number) => list.forEach((a, i) => bow(s, i * step, step, king, 'arm', a * size));
+  // He steps up on his toes, out of the row, so that the other house can see who means it.
+  if (gesture !== 'gasp' && gesture !== 'laugh') { go(s, 0, 160, king, 'lift', 0.26 * size); go(s, 900, 200, king, 'lift', 0, inQuad); }
   if (gesture === 'greet') {
     arm([70, 42, 72, 42, 72, 0], 140);
     nod(s, 0, 840, king, 'head', 9, thereAndBack);
@@ -284,14 +286,14 @@ export function sign(s: Scene, st: Rites, king: Figure, gesture: Gesture, size =
     st.noise(s, 40, 'fold', x, 0.6);
   } else if (gesture === 'laugh') {
     for (let i = 0; i < 5; i++) {
-      shake(s, i * 150, 140, king, 'lift', 0.1, thereAndBack);
+      shake(s, i * 150, 140, king, 'lift', 0.22, thereAndBack);
       shake(s, i * 150, 140, king, 'bend', -0.1, thereAndBack);
       st.noise(s, i * 150, 'knock', x, 0.4);
     }
     nod(s, 0, 900, king, 'head', -14, thereAndBack);
   } else {
     go(s, 0, 120, king, 'head', 180);
-    shake(s, 0, 260, king, 'lift', 0.2, thereAndBack);
+    shake(s, 0, 320, king, 'lift', 0.4, thereAndBack);
     bow(s, 0, 120, king, 'arm', 50, outQuad);
     bow(s, 700, 260, king, 'arm', 0, outBack(2));
     go(s, 760, 180, king, 'head', 0);

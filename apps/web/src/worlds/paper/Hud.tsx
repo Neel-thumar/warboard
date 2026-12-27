@@ -6,6 +6,9 @@ import { formatTime } from '../../ui/format';
 import type { HudAction, HudProps, HudSide, PromotionProps } from '../types';
 import { portrait } from './cast';
 import { Ink } from './ink';
+import '@fontsource/patrick-hand/latin-400.css';
+import '@fontsource/sorts-mill-goudy/latin-400.css';
+import '@fontsource/sorts-mill-goudy/latin-400-italic.css';
 import './paper.css';
 
 /** A printed figure on a small canvas, cut out with a white margin, as on the stage. */

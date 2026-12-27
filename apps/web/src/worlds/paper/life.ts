@@ -151,6 +151,7 @@ export class Life {
     test('wheel', 0, 3.0, -6.1, 1);
     for (const X of [-2.3, -1.2, 1.2, 2.3]) test('castle', X, 1, -5, 0.7);
     test('scissors', -7.4, -0.4, 6.6, 1.6);
+    test('scissors', -6.3, -0.4, 5.6, 0.8); // On wide screens only the points look into the picture.
     if (this.cat?.on) test('cat', this.cat.x, 0.3, 4.6, 0.6);
     test('stripW', -2.05, 0, 5.95, 0.6);
     test('stripB', 2.05, 0, 5.95, 0.6);

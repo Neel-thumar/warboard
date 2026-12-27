@@ -23,7 +23,7 @@ const D = NEAR - FAR;
 
 const canvasOf = (w: number, h: number) => {
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
-  return [c, c.getContext('2d')!] as const;
+  return [c, c.getContext('2d', { willReadFrequently: true, alpha: false })!] as const;
 };
 const textureOf = (c: HTMLCanvasElement, anisotropy = 8) => Object.assign(new CanvasTexture(c), { colorSpace: SRGBColorSpace, anisotropy });
 

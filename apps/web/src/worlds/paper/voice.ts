@@ -2,7 +2,7 @@
  * Somebody who loves you is reading aloud, and has read this one before. She knows everybody by name, is
  * fair to both houses, says nothing about good moves or who is winning, and very often just turns the page.
  */
-import type { Beat, Career, Color, Moment, PieceSymbol, Result, Square } from '@chess/core';
+import { keyMoments, type Beat, type Career, type Color, type Moment, type PieceSymbol, type Result, type Square } from '@chess/core';
 import { rng } from '../kit/timeline';
 import { manner } from './captures';
 import type { Manner } from './props';
@@ -34,6 +34,10 @@ const POOL: Record<string, Line[]> = {
     ({ h, v }) => `${big(h.name)} got to ${v.name} first. That was the first tape of the evening. I did it with my own thumb.`,
     ({ h, v }) => `And that was ${v.name}, out of the story and into bed. ${big(h.name)} looked as if ${h.he} would like to give it back.`,
     ({ v }) => `The first one is always the worst. We put ${v.name} at the end of the table, where there is still some light.`,
+    ({ v }) => `Oh. That was ${v.name}. Shall I go on? Hold the corner of the page for me.`,
+    ({ h, v }) => `${big(h.name)} had asked ${v.name} to tea, only last week. The cups are still out.`,
+    ({ v, other }) => `Riiip. That was ${v.name}. In the House of ${other} they laid one place fewer.`,
+    ({ v }) => `The tape is in the second drawer, I said, and somebody fetched it. So that was ${v.name}.`,
     ({ h, v }) => `Until then it had all been manners. Then ${h.name} met ${v.name}, and the page got its first tear.`,
   ],
   queen: [
@@ -83,7 +87,7 @@ const POOL: Record<string, Line[]> = {
   ],
   siege: [
     () => 'That square again! The page is worn right through. One can see another story underneath, with a sun in it.',
-    ({ n }) => `${n === 3 ? 'Three' : 'Another one, that makes ' + n} on the same square. I sewed it up as well as I could, in red, because the brown had run out.`,
+    ({ n }) => `${n === 3 ? 'Three' : `Another one, that makes ${['four', 'five', 'six', 'seven', 'eight'][n - 4] ?? 'I do not know how many'}`} on the same square. I sewed it up as well as I could, in red, because the brown had run out.`,
   ],
   home: [
     ({ v }) => `${big(v.name)} had not taken a single step yet. The shoes are as good as new.`,
@@ -194,9 +198,12 @@ const POOL: Record<string, Line[]> = {
     ({ v }) => `The tab never worked, not even in the shop. ${big(v.name)} went down by ${v.him}self, out of politeness.`,
   ],
   // -------- hardly anything
+  start: [],
   opening: [
     ({ h }) => `${big(h.name)} went first. Somebody always has to, and ${h.he} was nearest.`,
     ({ h }) => `So ${h.name} took one step, or perhaps two. And that is how it began. That is how it always begins.`,
+    ({ h }) => `${big(h.name)} was told to wait until everybody was ready. ${big(h.name)} did not wait.`,
+    ({ h }) => `"I am only going to look," said ${h.name}. Remember that ${h.he} said that.`,
   ],
   horse: [
     ({ h }) => `${big(h.name)} went over everybody's heads. ${big(h.he)} has never understood fences.`,
@@ -251,7 +258,7 @@ function subjects(t: Told): [string, number][] {
   add(t.how, t.how ?? '', 0.6);
   add(b.check, 'check', 0.65);
   add(f.has('homecoming'), 'homecoming', 0.6);
-  add(b.ply === 1, 'opening');
+  add(b.ply === 2 && !b.capture, 'start');
   if (!b.capture && !b.check && b.ply > 2) {
     add(b.hero.path.length === 2, { p: 'child', n: 'horse', b: 'bishop', r: 'tower', q: 'lady', k: 'king' }[b.piece], b.piece === 'p' ? 0.08 : 0.22);
     add(b.piece === 'p', 'child', 0.07);
@@ -274,12 +281,15 @@ let memo: { beats: Beat[]; lines: string[]; used: Set<string> } = { beats: [], l
 function story(beats: readonly Beat[]): string[] {
   if (beats.length < memo.beats.length || memo.beats.some((b, i) => b !== beats[i])) memo = { beats: [], lines: [], used: new Set() };
   for (let i = memo.beats.length; i < beats.length; i++) {
-    const t = told(beats, i);
-    const r = rng(`${beats[0]!.san}${beats[Math.min(i, 5)]!.san}${i}${t.b.san}`);
+    let t = told(beats, i);
+    const r = rng(`${beats.slice(0, i + 1).map((b) => b.san).join('')}`);
     let line = '';
+    // Who went first is remarked upon after the reply: by then this game differs from the last one.
+    const reply = subjects(t);
+    if (i === 1 && reply.at(-1)?.[0] === 'start') { reply.splice(0, 99, ['opening', 1]); t = told(beats, 0); }
     // After a line there is usually a rest, unless something happens that cannot be passed over.
     const talked = memo.lines.slice(-2).filter(Boolean).length;
-    for (const [pool, chance] of subjects(t)) {
+    for (const [pool, chance] of reply) {
       const free = POOL[pool]!.map((_, k) => `${pool}${k}`).filter((k) => !memo.used.has(k));
       if (!free.length || r() > (chance < 1 ? chance * (1 - talked * 0.3) : 1)) continue;
       const key = free[Math.floor(r() * free.length)]!;
@@ -287,7 +297,7 @@ function story(beats: readonly Beat[]): string[] {
       line = POOL[pool]![Number(key.slice(pool.length))]!(t);
       break;
     }
-    if (t.b.end) line = '';
+    if (beats[i]!.end) line = '';
     memo.beats.push(beats[i]!);
     memo.lines.push(line);
   }
@@ -362,53 +372,81 @@ export function epilogue(result: Result, beats: readonly Beat[]): { title: strin
 }
 
 // ----------------------------------------------------------------------------------------------- the film
+type Scene = Told & { last: Career; fell: boolean; b: Beat };
+/** Every kind of moment can be told in some words, whatever happened; nobody is given a "later" that they did not have. */
+const FILM: Record<Moment['why'], (t: Scene) => string[]> = {
+  opening: ({ h }) => [`It began with ${h.name}, who only wanted to see.`, `${big(h.name)} went first. If ${h.he} had stayed at home, we would have had an early night.`, `This is how it was before. Look how tidy. Then ${h.name} took a step.`],
+  firstBlood: ({ h, v, fell }) => [
+    ...(fell ? [`${big(v.name)} was the first to be put to bed. ${big(h.name)} would not be the last.`, `That was the first tape. ${big(h.name)} did not know yet that ${h.he} would lie on that table too.`] : [`${big(v.name)} was the first to be put to bed, and slept through all the rest.`]),
+    'That was where the page tore. It never quite closed again.', `Up to here everybody was still in the book. Then ${v.name} was not.`],
+  firstQueenFall: ({ v }) => [`The night they turned the lamp down for ${v.name}.`, `${big(v.name)} left, and nobody walked in the middle of the page for a while.`],
+  giantFalls: ({ h, v }) => [`${big(h.name)} was so small. ${big(v.name)} had stopped looking down.`, `They still tell the little ones about ${h.name} and ${v.name}.`],
+  veteran: ({ h, last }) => [last.taken.length > 3 ? `By then ${h.name} had a rosette. There would be more to regret.` : `This was the evening that ${h.name} got a rosette, and did not know where to put it.`, `Three of them had met ${h.name}. They are all on the table.`],
+  lastStand: ({ king }) => [`They all stood round ${king.name} once more, as in the old pictures.`, `The page had become very large round ${king.name}.`],
+  kingAlone: ({ king }) => [`And then ${king.name} was the only one left who knew the way home.`],
+  siege: () => ['That one square. I had to sew it twice.', 'Always there. One could put a finger through the page.', 'If the book falls open by itself, it falls open here.'],
+  revenge: ({ h, a, v, b }) => [b.avenges ? `${big(h.name)} remembered ${a.name}.` : `${big(h.name)} had not forgotten.`, `So ${v.name} was sent to bed as well. It evened nothing out.`],
+  doubleCheck: ({ king }) => [`Two at once. ${big(king.name)} dreamed about it for years.`, `Two at once, and only one ${king.name}.`],
+  kingWalks: ({ h }) => [`${big(h.name)} went for a walk, and the whole book held its breath.`, `It was no weather for a king. ${big(h.name)} went all the same.`],
+  homecoming: ({ h }) => [`${big(h.name)} came home, and it was not over yet.`, `Home again. Somebody had moved the chairs.`],
+  threshold: ({ h }) => [`One step from the edge, ${h.name} heard the paper rustle.`, `${big(h.name)} had come to the last line but one.`],
+  castle: ({ h }) => [`${big(h.name)} and the tower did their one dance.`, 'They moved house in the middle of a quarrel.', `Up went ${h.name}, under went the tower. They had practised.`],
+  promotion: ({ b }) => {
+    const { name } = who(b.id);
+    const kind = PLAIN[b.promotion ?? 'q'];
+    return [`There had been a ${kind} folded up in ${name} from the very first page.`, `${name} was unfolded, and unfolded again, and was a ${kind}. We should have asked.`, `Turn back and look at ${name} on page one. One can see the ${kind}, if one knows.`];
+  },
+  offering: ({ h }) => [`${big(h.name)} went where ${h.he} knew ${h.he} could not stay. Nobody understood it until later.`, `${big(h.name)} put down ${h.his} things, and went and stood there.`],
+  journey: ({ h }) => [`${big(h.name)} had come a long way for this.`],
+  check: ({ h, king }) => [`${big(king.name)} looked up, and there was ${h.name}.`, `${big(h.name)} coughed, and ${king.name} went quite white round the edges.`, `They had to turn ${king.name} round to his other face.`, `It was only a look. ${big(king.name)} felt it through three layers of card.`],
+  shield: ({ h, king }) => [`${big(h.name)} stood in between.`, `Between ${king.name} and all that there was only ${h.name}, one sheet thick.`],
+  escape: ({ h }) => [`${big(h.name)} moved over by one square, and called it a stroll.`, `${big(h.name)} held on to his hat, and went.`],
+  answer: ({ h, v }) => ['One does not frighten a king for nothing.', `${big(v.name)} had come too close to the king. ${big(h.name)} mentioned it.`],
+  lastOfKind: ({ v }) => [`After ${v.name} there were none of that kind left.`, `They looked for another one like ${v.name}, in the box, under the lid. No.`],
+  neverLeftHome: ({ v }) => [`${big(v.name)} never did get out of the front door.`, `${big(v.name)} had only just finished packing.`],
+  recapture: ({ h, v }) => [`${big(v.name)} had stood there for one move. Then came ${h.name}.`, `And at once ${h.name} came round the corner, and ${v.name} had to go too.`],
+  longHush: () => ['For a long time nobody touched anybody. I liked that part.', 'Here it was so quiet that I read in a whisper.'],
+  capture: ({ h, v }) => [
+    `${big(h.name)}, and ${v.name}. Neither of them had wanted to come.`, `Here we have to lift out ${v.name}. Mind the corners.`, `${big(v.name)} left a mark on the page. Put your finger there. That is where ${v.he} stood.`,
+    `It was ${h.name} who came for ${v.name}. They did not look at each other.`, `And that was the last page with ${v.name} in it.`, `The glove was careful with ${v.name}. It always is.`],
+  ending: ({ b, king }) => [b.end?.kind === 'checkmate' ? `So ${king.name} folded himself down, and the crown came off its nail.` : 'And here somebody shut the book, with a finger still in it.'],
+} as Record<Moment['why'], (t: Scene) => string[]>;
+
+/** The words for one scene of the film. The whole film is told at once, so that no sentence comes back in it. */
 export function caption(m: Moment, beats: readonly Beat[]): string {
-  const b = beats[m.ply - 1];
-  if (!b) return '';
-  const t = told(beats, m.ply - 1);
-  const { h, v, king } = t;
-  const r = rng(`${m.ply}${m.why}${b.san}caption`);
-  const pick = (...list: string[]) => list[Math.floor(r() * list.length)]!;
-  const last = lastOf(beats, b.id);
-  const fell = beats.find((x) => x.ply > m.ply && x.capture?.id === b.id);
-  switch (m.why) {
-    case 'opening': return pick(`It began with ${h.name}, who only wanted to see.`, `${big(h.name)} went first. If ${h.he} had stayed at home, we would have had an early night.`);
-    case 'firstBlood': return fell
-      ? pick(`${big(v.name)} was the first to be put to bed. ${big(h.name)} would not be long after.`, `That was the first tape. ${big(h.name)} did not know yet that ${h.he} would lie beside ${v.name} before the end.`)
-      : pick(`${big(v.name)} was the first to be put to bed, and slept through all the rest.`, `That was where the page tore. It never closed again.`);
-    case 'firstQueenFall': return pick(`The night they turned the lamp down for ${v.name}.`, `${big(v.name)} left, and nobody walked in the middle of the page for a while.`);
-    case 'giantFalls': return pick(`${big(h.name)} was so small. ${big(v.name)} had stopped looking down.`, `They still tell the little ones about ${h.name} and ${v.name}.`);
-    case 'veteran': return last.taken.length > 3 ? `By then ${h.name} had a rosette. There would be more to regret.` : `This was the evening that ${h.name} got a rosette, and never wore it.`;
-    case 'lastStand': return `They all stood round ${king.name} once more, as in the old pictures.`;
-    case 'kingAlone': return `And then ${king.name} was the only one left who knew the way home.`;
-    case 'siege': return `That one square. I had to sew it twice.`;
-    case 'revenge': return b.avenges ? `${big(h.name)} remembered ${t.a.name}.` : '';
-    case 'doubleCheck': return `Two at once. ${big(king.name)} dreamed about it for years.`;
-    case 'kingWalks': return pick(`${big(h.name)} went for a walk, and the whole book held its breath.`, `It was no weather for a king. ${big(h.name)} went all the same.`);
-    case 'homecoming': return `${big(h.name)} came home, and it was not over yet.`;
-    case 'threshold': return `One step from the edge, ${h.name} heard the paper rustle.`;
-    case 'castle': return pick(`${big(h.name)} and the tower did their one dance.`, `They moved house in the middle of a quarrel.`);
-    case 'promotion': return `There had been a ${PLAIN[b.promotion ?? 'q']} folded up in ${who(b.id).name} from the very first page.`;
-    case 'offering': return `${big(h.name)} went where ${h.he} knew ${h.he} could not stay. Nobody understood it until later.`;
-    case 'journey': return `${big(h.name)} had come a long way for this.`;
-    case 'check': return pick(`${big(king.name)} looked up, and there was ${h.name}.`, '');
-    case 'shield': return `${big(h.name)} stood in between.`;
-    case 'answer': return `One does not frighten a king for nothing.`;
-    case 'lastOfKind': return `After ${v.name} there were none of that kind left.`;
-    case 'neverLeftHome': return `${big(v.name)} never did get out of the front door.`;
-    case 'capture': return pick(`${big(h.name)}, and ${v.name}. Neither of them had wanted to come.`, '');
-    case 'ending': return b.end?.kind === 'checkmate' ? `So ${king.name} folded himself down, and the crown came off its nail.` : 'And here somebody shut the book, with a finger still in it.';
-    default: return '';
+  const used = new Set<string>();
+  const say = ({ ply, why }: Moment) => {
+    const b = beats[ply - 1];
+    if (!b) return '';
+    const lines = (FILM[why] ?? FILM[b.capture ? 'capture' : 'check'])({
+      ...told(beats, ply - 1), last: lastOf(beats, b.id), fell: beats.some((x) => x.ply > ply && x.capture?.id === b.id),
+    });
+    const start = Math.floor(rng(`${beats.map((x) => x.san).join('')}${ply}caption`)() * lines.length);
+    for (let i = 0; i < lines.length; i++) {
+      const k = (start + i) % lines.length;
+      if (used.has(`${why}${k}`)) continue;
+      used.add(`${why}${k}`);
+      return lines[k]!;
+    }
+    return lines[start]!;
+  };
+  for (const other of keyMoments(beats)) {
+    const line = say(other);
+    if (other.ply === m.ply && other.why === m.why) return line;
   }
+  return say(m);
 }
 const lastOf = (beats: readonly Beat[], id: string): Career => [...beats].reverse().find((b) => b.hero.id === id)!.hero;
+/** Read on its own, and followed by the name of the piece: "Perkin who asks why, pawn". */
 export const character = (id: string, type: PieceSymbol) => {
-  const { name } = who(id, type);
   const more: Record<string, string> = {
-    wpa: 'the eldest', wpb: 'plaits, tied in a hurry', wpc: 'under the newspaper hat', wpd: 'all curls', wpe: 'who asks why', wpf: 'who counts things', wpg: 'also under a hat', wph: 'the youngest',
-    bpa: 'the eldest', bpb: 'who whispers', bpc: 'who collects string', bpd: 'never cold', bpe: 'who bites', bpf: 'afraid of the dark', bpg: 'in somebody\'s old coat', bph: 'the youngest',
-    wnb: 'the rocking horse', wng: 'the other rocking horse', bnb: 'the black rocking horse', bng: 'who kicks',
+    wpa: 'the eldest', wpb: 'with the parting', wpc: 'in the red band', wpd: 'with the curls', wpe: 'who asks why', wpf: 'who counts things', wpg: 'in the other red band', wph: 'the youngest',
+    bpa: 'the eldest', bpb: 'who whispers', bpc: 'who collects string', bpd: 'who is never cold', bpe: 'who bites', bpf: 'who sleeps with a light on', bpg: "in somebody's old coat", bph: 'the youngest',
+    wnb: 'the rocking horse', wng: 'who wants to be a real one', bnb: 'who is afraid of the wind', bng: 'who kicks',
   };
-  const m = id[1] === type && more[id.slice(0, 3)];
-  return m ? `${name}, ${m}` : big(name);
+  const { name } = who(id);
+  if (id[1] === 'p' && type !== 'p') return `${name}, unfolded`;
+  if (type === 'q' || type === 'k') return `${name.replace(/^(Queen|King) /, '')} of the House of ${HOUSE[id[0] as Color]}`;
+  const m = more[id.slice(0, 3)];
+  return m ? `${name} ${m}` : big(name);
 };

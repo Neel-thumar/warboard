@@ -41,8 +41,13 @@ function trace(alpha: Uint8ClampedArray, w: number, h: number): P[][] {
     side === 0 ? ((y + 1) * (w + 2) + x + 1) * 2 : side === 2 ? ((y + 2) * (w + 2) + x + 1) * 2
       : side === 3 ? ((y + 1) * (w + 2) + x + 1) * 2 + 1 : ((y + 1) * (w + 2) + x + 2) * 2 + 1;
   const table: number[][] = [[], [3, 0], [0, 1], [3, 1], [1, 2], [3, 0, 1, 2], [0, 2], [3, 2], [2, 3], [2, 0], [0, 1, 2, 3], [2, 1], [1, 3], [1, 0], [0, 3], []];
+  const wide = w + 2;
+  const full = new Uint8Array(wide * (h + 2));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (alpha[(y * w + x) * 4 + 3]! > 127) full[(y + 1) * wide + x + 1] = 1;
   for (let y = -1; y < h; y++) for (let x = -1; x < w; x++) {
-    const c = (v(x, y) > 0.5 ? 1 : 0) | (v(x + 1, y) > 0.5 ? 2 : 0) | (v(x + 1, y + 1) > 0.5 ? 4 : 0) | (v(x, y + 1) > 0.5 ? 8 : 0);
+    const k = (y + 1) * wide + x + 1;
+    const c = full[k]! | (full[k + 1]! << 1) | (full[k + wide + 1]! << 2) | (full[k + wide]! << 3);
+    if (c === 0 || c === 15) continue;
     const t = table[c]!;
     for (let i = 0; i < t.length; i += 2) next.set(key(x, y, t[i]!), key(x, y, t[i + 1]!));
   }
@@ -199,11 +204,30 @@ export class Deck {
   private readonly groups = new Map<string, Parts>();
   private readonly twins = new Map<string, string>();
   private readonly slips = new Set<Slip>();
-  private data!: DataTexture;
+  private readonly data: DataTexture;
   canvas!: HTMLCanvasElement;
   private white: P = [0, 0];
 
-  constructor(private readonly decals = false) {}
+  private readonly material: MeshLambertMaterial;
+  private readonly depth: MeshDepthMaterial | null = null;
+
+  constructor(private readonly slots: number, private readonly decals = false) {
+    this.data = new DataTexture(new Float32Array(slots * 16), 4, slots, RGBAFormat, FloatType);
+    this.material = new MeshLambertMaterial({ map: new DataTexture(new Uint8Array(4), 1, 1), side: DoubleSide, transparent: decals, depthWrite: !decals });
+    this.patch(this.material, true);
+    if (!decals) this.patch((this.depth = new MeshDepthMaterial({ side: DoubleSide })), false);
+  }
+  /** One empty card, so that the graphics card can build the programs while the real ones are being cut. */
+  sample() {
+    const geo = new BufferGeometry();
+    for (const [name, n] of [['position', 3], ['normal', 3], ['uv', 2]] as const) geo.setAttribute(name, new BufferAttribute(new Float32Array(3 * n), n));
+    geo.setIndex([0, 1, 2]);
+    const mesh = new BatchedMesh(1, 3, 3, this.material);
+    mesh.addInstance(mesh.addGeometry(geo));
+    mesh.receiveShadow = true;
+    mesh.castShadow = !this.decals;
+    return mesh;
+  }
 
   add(name: string, spec: CardSpec) {
     const [x0, y0, x1, y1] = spec.box;
@@ -225,7 +249,7 @@ export class Deck {
     spec.draw(new Ink(g));
     const fat = make();
     const f = fat.getContext('2d', { willReadFrequently: true })!;
-    for (let i = 0; i < 14; i++) f.drawImage(art, Math.cos(i * 0.449) * m * TRACE, Math.sin(i * 0.449) * m * TRACE);
+    for (let i = 0; i < 10; i++) f.drawImage(art, Math.cos(i * 0.6283) * m * TRACE, Math.sin(i * 0.6283) * m * TRACE);
     f.drawImage(art, 0, 0);
     const loops = trace(f.getImageData(0, 0, w, h).data, w, h)
       .map((l) => l.map(([x, y]): P => [x / TRACE - ox, y / TRACE - oy]))
@@ -246,7 +270,7 @@ export class Deck {
 
   /** Prints the sheet and cuts everything. */
   has(name: string) { return this.geometry.has(name); }
-  finish(size: number, maxSlips: number, anisotropy: number) {
+  finish(size: number, anisotropy: number) {
     const canvas = (this.canvas = document.createElement('canvas'));
     const cells: { cut: Cut; draw: Draw; w: number; h: number }[] = [];
     for (const cut of this.cuts.values()) {
@@ -273,7 +297,8 @@ export class Deck {
     }
     canvas.width = size;
     canvas.height = Math.ceil((y + row) / 256) * 256;
-    const g = canvas.getContext('2d')!;
+    // Drawn by the processor: a sheet painted on the graphics card is only finished inside the first frame, and stalls it.
+    const g = canvas.getContext('2d', { willReadFrequently: true, alpha: this.decals })!;
     if (!this.decals) {
       g.fillStyle = PAPER;
       g.fillRect(0, 0, size, canvas.height);
@@ -311,17 +336,14 @@ export class Deck {
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = anisotropy;
     map.minFilter = LinearMipmapLinearFilter;
-    this.data = new DataTexture(new Float32Array(maxSlips * 16), 4, maxSlips, RGBAFormat, FloatType);
-    const material = new MeshLambertMaterial({ map, side: DoubleSide, transparent: this.decals, depthWrite: !this.decals });
-    this.patch(material, true);
-    this.mesh = new BatchedMesh(maxSlips, verts, index, material);
+    this.material.map!.dispose();
+    this.material.map = map;
+    this.mesh = new BatchedMesh(this.slots, verts, index, this.material);
     this.mesh.frustumCulled = this.mesh.perObjectFrustumCulled = this.mesh.sortObjects = false;
     this.mesh.receiveShadow = true;
     if (!this.decals) {
       this.mesh.castShadow = true;
-      const depth = new MeshDepthMaterial({ side: DoubleSide });
-      this.patch(depth, false);
-      this.mesh.customDepthMaterial = depth;
+      this.mesh.customDepthMaterial = this.depth!;
     } else this.mesh.renderOrder = 2;
     for (const [name, m] of this.meshes) {
       const geo = new BufferGeometry();

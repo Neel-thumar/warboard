@@ -246,7 +246,7 @@ export function cutProps(deck: Deck, prints: Deck) {
   });
   draw('notch', [-8, -14, 8, 14], (k) => k.line('M-2,-11L2,11', 3.6, 'rgba(38,52,60,.8)'));
   for (const [name, text] of Object.entries(NOTES)) {
-    const size = 1.12;
+    const size = text.length > 15 ? 0.88 : 1.12;
     const w = widthOf(text, size);
     draw(`note-${name}`, [-w / 2 - 4, -26, w / 2 + 4, 18], (k) => {
       write(k, text, -w / 2, 0, size);

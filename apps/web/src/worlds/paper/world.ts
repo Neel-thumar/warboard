@@ -1,6 +1,8 @@
 /** The Paper Crown on stage: keeps every figure in step with the game and decides which scene is played. */
 import type { Beat, Color, Gesture, PieceState, Result, Square } from '@chess/core';
-import { Matrix4, NeutralToneMapping, Color as Color3, Vector3 } from 'three';
+import {
+  BufferGeometry, Color as Color3, HemisphereLight, LineBasicMaterial, LineSegments, Matrix4, Mesh, MeshLambertMaterial, NeutralToneMapping, PlaneGeometry, Scene as Scene3, SpotLight, Texture, Vector3,
+} from 'three';
 import { mixView, Stage3D, squareFrom, type View } from '../kit/stage3d';
 import { clamp, inOut, inQuad, mix, outBack, outCubic, outQuad, rng, ring, Scenes, thereAndBack, type Scene } from '../kit/timeline';
 import type { Host, Marks, Pace, World } from '../types';
@@ -23,8 +25,8 @@ const FOOTING = 0.1;
 export class PaperWorld implements World, Rites {
   readonly stage: Stage3D;
   private readonly scenes = new Scenes();
-  readonly deck = new Deck();
-  readonly prints = new Deck(true);
+  readonly deck = new Deck(800);
+  readonly prints = new Deck(240, true);
   readonly cast;
   private readonly cards = new Map<string, Figure>();
   private readonly extras = new Set<Figure>();
@@ -47,15 +49,16 @@ export class PaperWorld implements World, Rites {
   readonly hand: Hand;
 
   constructor(readonly host: Host) {
-    this.stage = new Stage3D(host, { pitch: { wide: 54, tall: 64 }, fov: 24, half: 4.16, height: 0.75, scenery: { wide: 6, tall: 2.6 } });
+    this.stage = new Stage3D(host, { pitch: { wide: 54, tall: 64 }, fov: 24, half: 4.16, height: 0.75, scenery: { wide: 6, tall: 2.9 } });
     const { renderer, scene } = this.stage;
     renderer.toneMapping = NeutralToneMapping;
     scene.background = new Color3('#0d0b0d');
+    this.warm();
     this.cast = cutCast(this.deck);
     cutScenery(this.deck, this.prints);
     const sharp = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    this.deck.finish(2048, 800, sharp);
-    this.prints.finish(1024, 240, sharp);
+    this.deck.finish(2048, sharp);
+    this.prints.finish(1024, sharp);
     this.book = new Book(scene, this.deck);
     this.book.root.add(this.deck.mesh, this.prints.mesh);
     for (let i = 0; i < 32; i++) this.squares.push(this.deck.deal(`square${(i * 7) % 4}`));
@@ -64,6 +67,21 @@ export class PaperWorld implements World, Rites {
     this.memory = new Memory({ deck: this.deck, prints: this.prints, cast: this.cast, flipped: () => this.facing, spot: (q) => this.spot(q) });
     this.life = new Life(this);
     this.book.face(false);
+  }
+
+  /** Orders the four programs first: the driver builds them while the scissors are busy. Saves most of the first frame. */
+  private warm() {
+    const { renderer, camera } = this.stage;
+    const scene = new Scene3();
+    const lamp = new SpotLight();
+    lamp.castShadow = true;
+    const plain = new Mesh(new PlaneGeometry(1, 1), new MeshLambertMaterial());
+    const printed = new Mesh(plain.geometry, new MeshLambertMaterial({ map: new Texture() }));
+    plain.receiveShadow = printed.receiveShadow = true;
+    scene.add(new HemisphereLight(), lamp, this.deck.sample(), this.prints.sample(), plain, printed);
+    const bare = new BufferGeometry().setAttribute('position', plain.geometry.attributes.position!);
+    scene.add(new LineSegments(bare, new LineBasicMaterial({ transparent: true })));
+    renderer.compile(scene, camera);
   }
 
   // ----------------------------------------------------------------------------------- places and people
@@ -157,7 +175,7 @@ export class PaperWorld implements World, Rites {
     });
     this.book.pulled.w = this.book.pulled.b = 1;
     this.memory.all(past);
-    this.stage.view = this.filmed ? this.framed(this.filmed) : this.stage.home();
+    this.stage.view = this.rest();
     this.over = '';
     this.dirty = true;
   }
@@ -205,7 +223,7 @@ export class PaperWorld implements World, Rites {
     if (victim) {
       hero.head = 0;
       (calm ? posted : CAPTURES[manner(beat, past)])(s, this, hero, victim, to, beat);
-      if (slow && big) this.look(s, 60, 620, to, 0.74);
+      if (slow && big) this.look(s, 60, 620, to, beat.victim?.type === 'q' ? 0.52 : 0.7);
       else if (pace === 'full') s.speed = 1.12;
     } else if (beat.castle && this.cards.get(beat.castle.rookId) && !calm) {
       castling(s, this, hero, this.cards.get(beat.castle.rookId)!, to, this.spot(beat.castle.to));
@@ -241,6 +259,7 @@ export class PaperWorld implements World, Rites {
     s.tween(100, 700, (v) => { book.turn = mix(from.turn, this.hour(beat.ply), v); }, outBack(1.4));
     s.tween(100, 700, (v) => { book.late = mix(from.late, night(beat.ply), v); }, inOut);
     if (beat.capture) s.tween(base * 0.5, 400, (v) => { book.wear = mix(from.wear, this.worn(past), v); }, inOut);
+    if (pace === 'full') s.speed = Math.max(1, s.end / (big || beat.check ? 4900 : beat.capture ? 2580 : beat.castle ? 1300 : 880));
     if (pace === 'brisk') s.speed = Math.max(1, s.end / (big || beat.check ? 860 : beat.capture ? 620 : 285));
     s.call(s.end, () => this.stand());
   }
@@ -257,12 +276,25 @@ export class PaperWorld implements World, Rites {
     this.noise(s, t + 420, 'reveal', pawn.homeX, 0.6);
     s.tween(t + 430, 700, (v) => { grown.fade = 1 - v; }, inOut);
   }
+  /** Where the reader's eyes come to rest. After the end, on a tall screen, the page is pushed up from under the ending card. */
+  private rest(): View {
+    if (this.filmed) return this.framed(this.filmed);
+    const { stage } = this;
+    const home = stage.home();
+    if (!this.over || stage.width >= stage.height || this.host.motion() === 'calm') return home;
+    stage.aim(home);
+    const near = stage.project(this.facing ? 'e8' : 'e1');
+    const tilt = Math.sin((home.pitch * Math.PI) / 180);
+    const lift = clamp(near.y + near.size * 0.5 * tilt - stage.height * 0.575, 0, stage.height * 0.11);
+    home.target.z += ((this.facing ? -1 : 1) * lift) / (near.size * tilt);
+    return home;
+  }
   /** Leans the reader's head towards a square, or back. */
   look(s: Scene, t: number, dur: number, to: Spot | null, zoom = 0.7, down = false) {
     if (this.host.motion() === 'calm') return;
     const home = this.stage.home();
     let from: View | undefined;
-    const base = this.filmed ? this.framed(this.filmed) : home;
+    const base = this.rest();
     const goal: View = to ? { ...home, target: home.target.clone().lerp(this.real(to), clamp(1.15 - zoom * 0.7)), distance: Math.min(home.distance * zoom, base.distance), pitch: down ? 72 : home.pitch - 9 } : base;
     s.tween(t, dur, (v) => { from ??= this.stage.view; this.stage.view = mixView(from, goal, v); }, inOut);
   }
@@ -346,6 +378,7 @@ export class PaperWorld implements World, Rites {
     this.scenes.skip(true);
     const s = this.scenes.start();
     ending(s, this, result, this.host.motion() === 'calm', pace === 'film');
+    if (!this.filmed && (!result.winner || result.reason === 'timeout')) this.look(s, Math.max(0, s.end - 1000), 1000, null);
     if (pace === 'full') s.speed = Math.max(1, s.end / 8800);
     if (pace === 'brisk') s.speed = Math.max(1, s.end / 3700);
     if (pace === 'instant') this.scenes.skip();

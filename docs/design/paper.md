@@ -1,28 +1,25 @@
-# `paper`: The Paper Crown
-Three inks (petrol, madder, straw) on cream card. Morning = pale card, round shears, scallops, suns. Evening = petrol card, straight shears, teeth, moons.
+# The Paper Crown (world `paper`)
+A pop-up book on a dark table, moved by its maker's glove. Everything is a cut card; nobody bleeds, everybody can be mended. Code: `apps/web/src/worlds/paper`.
 
-## How each actor moves, and why
-- Pawn: a child's puppet on a stick. Crouch, hop, plop; the oversized head arrives last. Two squares = two hops. Four haircuts a house, by file.
-- Knight: a rocking horse. Turns over if the road goes left, rears, one great leap, rocks to rest. It has no legs to walk on, only manners.
-- Rook: a real folded box. Tips from boot to boot, neighbours jolt at every step, sinks once into its folds. Weight is what others feel.
-- Bishop: drawn along a slot, leaning into it; the staff follows late. He never lifts off the page: he is above hopping.
-- Queen: one full turn, edge-on for a moment, and she is there. King: small careful steps; the crown is too small and must not fall.
-- Fright is mechanical: the back of every head carries the frightened face, and the puppeteer turns it over.
+## The idea
+- Two houses want one crown. At mate it is tried on and is too small for a king; it was cut for a child, so the nearest pawn gets it. No pawn left: it is torn in two.
+- Every head has a frightened print on its back. Fear is turning the head round. Promotion is unfolding: red lining, then who it was all along.
+- Palette: cream, straw, madder (the one accent), petrol, sage. Flat inks, white cut margin, one lamp from the left.
 
-## Captures now
-- Knight, bishop, queen tear: leap beside, held contact, resistance, rip; the lower half notices late and is posted into its slot; the upper half joins the pile on the table (Morning's fallen left, Evening's right, from White's chair).
-- Pawn, rook, king knock flat; the white glove (its shadow first) lifts the card away by the collar. A crease stays.
-- Always a torn strip on the square, printed as the fallen was. Everything lasting comes from `rng(ply + id)`, in `leave` and `bury`.
+## Rules
+- All cards are one `BatchedMesh` and one atlas (`Deck`), decals a second one (`prints`). A new prop is a card in `cutProps`, never a new mesh.
+- Scenes work in the reader's space; only `PaperWorld.spot()` and `real()` know that the board can be turned.
+- Traces come from `past` beats (`Memory`), never from a scene. `stand()` sets the full truth after every scene; that is why skip equals show.
+- `manner()` alternates two ideas per piece type over the whole game. A new idea needs a mark, a scene, a bed (`memory.ts`) and lines in `voice.ts`.
+- The voice uses each template once per game, seeded by all moves so far; captions are chosen for the whole film at once. Never write "later" about somebody without checking `fell`.
+- Pieces must read as normal chess pieces at phone size: only king and queen wear a crown, only the bishop a mitre (one point, one slit), all pawns share one round head and differ inside it. The crown on a pawn exists only after mate.
 
 ## Traps
-- All cards are one `BatchedMesh` (`Deck`); bend, shade and tears live in a data texture per card, also read by the shadow pass. Geometry stays in the figure's own units, or tears and joints go wrong.
-- Everything is in the reader's space: flipped turns the whole root, book and lamp included. Only `spot()` knows squares.
-- `book.open` drives an exact V-fold; keep the fold `angle` negative or the closed castle sticks out of the book.
-- Path strings: put a space between two interpolated numbers. `--query atlas --poster` shows the whole printed sheet.
+- `warm()` orders the shader programs before the cards are cut, and sheets are drawn with `willReadFrequently`; without either the first frame stalls for half a second.
+- Do not trace outlines below about 1.15 pixels per unit: long cards (castle) get bridges of paper between their towers.
+- `deal()` throws on unknown cards. The V-fold angle must stay negative. Adjacent interpolated numbers in SVG paths need a space.
+- Bending is in the shader (`folded()`), so hit tests and shadows follow only through the patched depth material.
+- Idle fidgets start on their own; compare pictures right after `skip()` with small steps only.
 
-## Plan
-- Captures of their own: rook presses the card into an accordion, king cuts it out with the table's scissors, queen folds it into a paper boat, bishop turns the page corner over it. Alternatives so none repeats.
-- Promotion: the pawn is laid flat and unfolded, and unfolded; the last fold opens into the queen (rook unfolds as a box). Choice = four folded notes.
-- Day and night: the wheel already turns with the ply; next the lamp warms and cools with it and the Evening windows light up.
-- Ending: the loser's king is folded down, the crown is lowered on its string, does not fit, is torn in two and shared; glove closes the book with the scraps between the pages. Draw: the wheel stops at the horizon.
-- Words are printed into the near margin; pull strips, clouds, wheel, scissors and crown answer touch.
+## Secrets
+Scissors cut a cloud's strings (it stays cut); a mouse pulls the strips; the size inside the crown; a day in one turn of the wheel; eight trees, eight notes; Margin the cat, after a minute of patience.

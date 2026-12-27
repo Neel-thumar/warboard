@@ -15,6 +15,7 @@ export function resultFact({ winner, reason }: Result, names: Record<'w' | 'b', 
     repetition: 'Draw by repetition', 'fifty-move': 'Draw by the fifty-move rule', material: 'Draw: too few pieces to win',
     agreement: 'Draw by agreement',
   };
-  if (winner) return `${names[winner]} won ${how[reason]}`;
+  // A side's name may start small ("the House of Evening").
+  if (winner) return `${names[winner].charAt(0).toUpperCase()}${names[winner].slice(1)} won ${how[reason]}`;
   return reason === 'timeout' || reason === 'resign' ? `Draw: nobody left could win (${reason === 'timeout' ? 'time' : 'resignation'})` : how[reason];
 }

@@ -55,45 +55,43 @@ const pawnBody = (c: Color): Draw => (k) => {
     k.shape('M-15,-46L0,-34L15,-46L8,-47L0,-41L-8,-47Z', MADDER, 1.2);
   }
 };
-/** Eight children a side, four haircuts a house: the same family, not the same child. */
+/**
+ * Eight children a side with one outline, a plain round head, so that nobody takes them for a bishop or a queen.
+ * What tells them apart (fringe, band, freckles, a plaster) stays inside it.
+ */
 const pawnHead = (c: Color, mood: Mood, who: number): Draw => (k) => {
   house(k, c);
   if (c === 'w') {
-    if (who === 1) {
-      // Plaits, tied by somebody in a hurry.
-      for (const x of [-1, 1]) k.oval(x * 24, -60, 6, 7, STRAW, 2.2).oval(x * 26, -49, 4.6, 5.6, STRAW, 2.2).line(`M${x * 21},-55l${x * 9},1`, 2.8, MADDER);
-    }
-    k.oval(0, -62, 20.5, 19.5, skin(c));
-    if (who === 0) {
-      // Bowl haircut with one curl that will not lie down.
-      k.shape('M-21,-58C-24,-84 -8,-89 2,-88C16,-87 23,-76 20.5,-64C17,-76 10,-79 3,-78.5C-7,-78 -13,-70 -15,-57C-17,-55 -20,-55 -21,-58Z', STRAW);
-      k.line('M1,-88C-2,-96 7,-99 9,-93C10,-90 6,-89 6,-92', 2.4).line('M-13,-78Q-6,-83 4,-83.5', 1.3);
-    } else if (who === 1) {
-      k.shape('M-21,-62C-22,-82 -8,-88 1,-88C15,-88 23,-78 21,-62C16,-68 6,-74 -1,-82C-6,-74 -14,-68 -21,-62Z', STRAW);
-    } else if (who === 2) {
-      // A hat folded from the newspaper.
-      k.shape('M-20,-66C-20,-74 -17,-77 -12,-79L12,-79C17,-77 20,-74 20,-66Q0,-75 -20,-66Z', STRAW);
-      k.shape('M-27,-72Q0,-83 27,-72L17,-84L1,-102L-15,-84Z', PAPER).line('M1,-102L-3,-79', 1.6).line('M-13,-82l6,-1M-11,-86l5,-1M7,-84l7,1M6,-89l5,1M6,-94l2,1', 1.1);
-    } else {
-      // Curls, all of them.
-      for (const [x, y, r] of [[-19, -68, 6], [-15, -79, 7], [-5, -86, 7.4], [7, -86, 7], [16, -78, 6.6], [20, -68, 5.4]] as const) k.oval(x, y, r, r, STRAW, 2.1).line(`M${x - 2},${y + 1}q0,-4 4,-2`, 1.2);
-    }
-    k.dots(-6, -53, 4).dots(16, -54, 3.6);
+    k.oval(0, -64, 21.5, 21.5, STRAW);
+    k.shape(`${[
+      'M-17,-52C-17,-65 -8,-76 4,-77C13,-74 18,-67 19,-57',
+      'M-18,-54C-16,-64 -5,-69 0,-81C5,-69 16,-65 19,-57',
+      'M-19,-58L-18,-68H18L19,-58',
+      'M-18,-55q-2,-8 5,-9q1,-8 8,-6q4,-6 9,0q8,-2 9,6q7,2 6,8',
+    ][who]!}C18,-48 10,-43 1,-43C-10,-43 -17,-46 -18,-54Z`, skin(c), 2);
+    k.line('M0,-85C-3,-92 6,-94 7,-89', 2.4);
+    if (who === 0) k.line('M-12,-72Q-5,-80 5,-81', 1.3);
+    else if (who === 1) k.line('M-13,-69Q-8,-76 -5,-80M14,-69Q9,-76 5,-80', 1.3);
+    else if (who === 2) k.shape('M-20.4,-69Q0,-74 20.4,-69L19.4,-75Q0,-80 -19.4,-75Z', MADDER, 1.6);
+    else for (const [x, y] of [[-14, -72], [-5, -78], [6, -78], [15, -71]] as const) k.line(`M${x - 2},${y + 1}q0,-4 4,-2`, 1.3);
+    if (who === 1 || who === 3) k.dots(-6, -53, 4);
+    k.dots(16, -54, 3.6);
+    if (who === 0) k.line('M-13,-55l7,4M-10,-50l3,-6', 2, MADDER);
     eye(k, -0.5, -61, 5.6, mood, 0.4);
     eye(k, 12.5, -61, 5.2, mood, -0.4);
     mouth(k, 7, -50, 8, mood, 2.2);
   } else {
-    k.shape('M-20,-62C-20,-47 -9,-41 2,-42L12,-46C18,-49 21,-56 20,-66L10,-80L-10,-80Z', skin(c), 1.8);
-    // Hair cut with a few snips, never the same ones.
-    const hair = [
-      'M-20,-52L-27,-66L-20,-67L-25,-82L-12,-78L-9,-92L2,-81L13,-91L14,-78L25,-78L20,-62L15,-74L7,-71L0,-77L-8,-71L-14,-68Z',
-      'M-20,-54L-24,-70L-16,-80L-10,-83L-6,-103L1,-90L8,-103L10,-83L17,-80L22,-68L18,-63L13,-75L1,-77L-13,-74Z',
-      'M-20,-50L-26,-60L-22,-76L-10,-87L8,-89L31,-84L22,-79L27,-71L20,-73L20,-64L13,-77L-3,-76L-14,-70Z',
-      'M-20,-50L-24,-72L-31,-93L-15,-82L0,-85L15,-82L31,-93L23,-70L18,-62L12,-76L0,-70L-12,-76Z',
-    ][who]!;
-    k.shape(hair, PETROL, 1.6);
-    if (who === 2) k.line('M-14,-78Q0,-86 20,-82', 1.3);
-    if (who === 1) k.line('M1,-86V-79', 1.3);
+    k.oval(0, -64, 21.5, 21.5, PETROL, 1.8);
+    // Fringes cut with a few snips, never the same ones.
+    k.shape(`${[
+      'M-18,-56L-15,-68L-8,-63L0,-73L7,-64L14,-70L19,-56',
+      'M-18,-56L-15,-66L-3,-78L1,-65L18,-68L19,-56',
+      'M-19,-58L-17,-70L17,-70L19,-58',
+      'M-18,-55L-13,-66L1,-70L14,-66L19,-55',
+    ][who]!}C18,-47 10,-42.5 1,-42.5C-10,-42.5 -18,-47 -18,-56Z`, skin(c), 1.6);
+    if (who === 2) k.shape('M-20.4,-70Q0,-74 20.4,-70L19.4,-75Q0,-79 -19.4,-75Z', SLATE, 1.2);
+    if (who === 3) k.line('M-9,-80L-5,-73M0,-82V-74M9,-80L5,-73', 1.3);
+    if (who === 1) k.line('M-13,-53l6,5M-7,-53l-6,5', 1.4);
     eye(k, -1, -58.5, 5.6, mood, 1.9);
     eye(k, 12, -58.5, 5.2, mood, -1.9);
     mouth(k, 6, -48.5, 8, mood, -0.6);
@@ -191,9 +189,9 @@ const bishopHead = (c: Color, mood: Mood): Draw => (k) => {
     mouth(k, 6, -82.5, 6, mood, 0.6);
   } else {
     k.shape('M-13,-100L-12,-84L0,-76L12,-83L14,-90L25,-93L14,-101Z', skin(c), 1.8);
-    k.shape('M-15,-100L-21,-121L-9,-146L1,-128L11,-146L21,-121L15,-100L0,-96Z', PETROL, 1.8);
+    k.shape('M-15,-100L-21,-118L-13,-133L0,-147L13,-133L21,-118L15,-100L0,-96Z', PETROL, 1.8);
     k.shape('M-15,-100L0,-96L15,-100L17,-107L0,-103L-17,-107Z', MADDER, 1.3);
-    k.shape('M0,-124l5,8l-5,8l-5,-8Z', MIST, 0).line('M-9,-138L-14,-121M11,-138L15,-121', 1.3);
+    k.shape('M-5,-127l5,8l-5,8l-5,-8Z', MIST, 0).line('M4,-142L13,-121', 4);
     eye(k, -1, -92, 4.6, mood, 2.4);
     eye(k, 9.5, -92, 4.2, mood, -1.8);
     mouth(k, 5, -82, 7, mood, -1);
