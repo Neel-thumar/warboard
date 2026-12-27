@@ -26,6 +26,19 @@ let runner: Runner | undefined;
 let quality = Number(q.get('quality') ?? 1) as 0 | 1 | 2;
 let audio: { ctx: AudioContext; out: AudioNode } | null = null;
 const log: string[] = [];
+// Counts what any world draws, whatever library it uses.
+const drawn = { calls: 0, triangles: 0 };
+for (const name of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced'] as const) {
+  const proto = WebGL2RenderingContext.prototype as any;
+  const real = proto[name];
+  proto[name] = function (...a: number[]) {
+    drawn.calls++;
+    const count = name.startsWith('drawElements') ? a[1]! : a[2]!;
+    const copies = name === 'drawElementsInstanced' ? a[4]! : name === 'drawArraysInstanced' ? a[3]! : 1;
+    if (a[0] === 4) drawn.triangles += (count / 3) * copies;
+    return real.apply(this, a);
+  };
+}
 const inset = (q.get('insets') ?? '').split(',').map(Number);
 
 const host: Host = {
@@ -106,6 +119,12 @@ const lab = {
   },
   narrate: (ply: number) => mod.narrate(beats.slice(0, ply)),
   poster: async () => (await world.poster()).toDataURL('image/jpeg', 0.9),
+  /** Draw calls and triangles of one frame. */
+  drawn() {
+    drawn.calls = drawn.triangles = 0;
+    world.frame(16);
+    return { ...drawn };
+  },
   /** Real frame times while a scene plays: draws as fast as the display allows. */
   measure: (ms: number) =>
     new Promise((resolve) => {

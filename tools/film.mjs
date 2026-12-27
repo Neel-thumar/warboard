@@ -53,7 +53,7 @@ try {
   }[verb]();
   await page.evaluate(run);
   mkdirSync(dirname(resolve(out)), { recursive: true });
-  if (o.fps) console.log('frame rate', await page.evaluate((ms) => lab.measure(ms), Number(o.every) * Number(o.frames)));
+  if (o.fps) console.log('frame rate', await page.evaluate((ms) => lab.measure(ms), Number(o.every) * Number(o.frames)), await page.evaluate(() => lab.drawn()));
   else if (o.poster) {
     const url = await page.evaluate(() => lab.poster());
     writeFileSync(out, Buffer.from(url.split(',')[1], 'base64'));
