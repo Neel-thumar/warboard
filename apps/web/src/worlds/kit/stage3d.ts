@@ -1,7 +1,7 @@
 /** Shared three.js plumbing: renderer, a camera that frames the board inside the interface, and picking. */
 import type { Square } from '@chess/core';
 import {
-  ACESFilmicToneMapping, PCFSoftShadowMap, PerspectiveCamera, Plane, Raycaster, Scene as Scene3, SRGBColorSpace,
+  ACESFilmicToneMapping, PCFShadowMap, PerspectiveCamera, Plane, Raycaster, Scene as Scene3, SRGBColorSpace,
   Vector2, Vector3, WebGLRenderer,
 } from 'three';
 import type { Host } from '../types';
@@ -43,7 +43,7 @@ export class Stage3D {
     this.renderer.outputColorSpace = SRGBColorSpace;
     this.renderer.toneMapping = ACESFilmicToneMapping;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = PCFSoftShadowMap;
+    this.renderer.shadowMap.type = PCFShadowMap;
     this.renderer.domElement.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
     host.root.append(this.renderer.domElement);
     this.view = { target: new Vector3(), yaw: 0, pitch: framing.pitch.wide, distance: 20, fov: framing.fov, roll: 0 };

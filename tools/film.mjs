@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Photographs a world as a sequence of frames on one contact sheet. Needs `npm run dev` on port 5173.
+// Photographs a world as a sequence of frames on one contact sheet. Needs `npm run dev`, port 5173.
 // One browser at a time on this machine: runs wait for each other (flock).
 //
 //   node tools/film.mjs <world> <out.png> [options]
@@ -33,10 +33,11 @@ const [width, height] = o.size.split('x').map(Number);
 const browser = await chromium.launch({ args: ['--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu'] });
 try {
   const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(o.dpr) });
+  page.on('response', (r) => r.status() >= 400 && !r.url().endsWith('favicon.ico') && console.error(r.status(), r.url()));
   page.on('pageerror', (e) => console.error('PAGE ERROR', e.stack ?? e));
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver/.test(m.text()) && console.error(m.type(), m.text()));
   await page.goto(`http://localhost:5173/lab.html?world=${world}&${o.query}`);
-  await page.waitForFunction(() => window.lab?.ready, null, { timeout: 60000 });
+  await page.waitForFunction(() => window.lab?.ready, null, { timeout: 15000 });
   const plies = await page.evaluate(([g, f]) => lab.load(g, f), [o.game, o.fen]);
   const [verb, ...args] = o.do.split(' ');
   const run = {
