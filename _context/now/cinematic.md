@@ -6,12 +6,14 @@ Turning the sticker board into film-like worlds. Bible: `docs/design/spec.md`. D
 - Shell in `apps/web/src/{play,stage,table,state,online,ui,story}`; five opponents; seven chapters proven winnable.
 - All three prototypes approved: ink, paper, breakfast (notes in `docs/design/<world>.md`).
 
-## In progress (one builder each)
-- Finishing ink, paper and breakfast: captures, promotion, endings, voice, Hud, sound, secrets, poster.
-- Arrival scene: `apps/web/src/table/scene`.
+- Ink complete and played through in the app (all `tools/play.mjs` games); arrival table built (`docs/design/table.md`).
+
+## In progress (one agent each)
+- Paper and breakfast: remaining HUD, poster and checks. Ink: outside critic reviewing.
 
 ## Next
-1. Install the fonts each world asks for; `tools/play.mjs <world>` in groups with --only, all worlds.
-2. Critic rounds with agents that did not build the world; fix; repeat.
-3. Look at the film and the poster of a real game per world; online game with two browsers.
-4. README, third-party file (three.js, fonts), frame rate and load size, `AGENTS.md` traps. Then delete this file.
+1. Ink: fix the critic's findings, plus opponent's speech cut off in the top bar, cramped actions on phones, promotion framed too far away.
+2. `tools/play.mjs paper|breakfast` in groups with --only; a critic who did not build it for each world and the table; fix; repeat.
+3. Film and poster of a real game per world in the app; online game with two browsers.
+4. On a quiet machine: frame rate of worlds and table (table fell to 20-37 fps under load, phone start 1.35 s against a 1 s target), load size.
+5. Merge notes into `AGENTS.md` traps, then delete this file.
