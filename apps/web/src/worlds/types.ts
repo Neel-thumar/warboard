@@ -116,6 +116,10 @@ export type HudProps = {
   tools: HudAction[];
   /** Online or against an opponent: silent signs the player can send. */
   gestures?: { id: Gesture; label: string; run(): void }[];
+  /** The moves in short notation, for an interface that lists them; `view` is how many are shown. */
+  moves: string[];
+  view: number;
+  onView(ply: number): void;
   /** Opens the story so far (also when the narration line is pressed). */
   onHistory(): void;
   notice?: React.ReactNode;
@@ -128,7 +132,7 @@ export type WorldModule = {
   title: string;
   /** Names of the two sides, used in results and narration, e.g. { w: 'the China', b: 'the Iron' }. */
   sides: Record<Color, string>;
-  /** Name of one piece as a character, stable for the whole game, e.g. "Dot, the youngest egg". */
+  /** Name of one piece as a character, stable for the whole game, e.g. "Dot, the youngest egg". '' = just its kind. */
   character(id: string, type: PieceSymbol): string;
   pieceWord: Record<PieceSymbol, string>;
   /** The storyteller. Gets every beat so far (the last one just happened). '' = silence, which is often best. */

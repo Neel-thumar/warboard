@@ -55,7 +55,7 @@ export function stuff(params: MeshStandardMaterialParameters, patch?: Patch) {
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms, patch?.uniforms);
     const swap = (text: string, at: string, add?: string) => (add ? text.replace(at, `${at}\n${add}`) : text);
-    let f = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SOFT}\n${patch?.head ?? ''}`).replace('#include <lights_fragment_begin>', LIGHTS);
+    let f = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', `#include <shadowmap_pars_fragment>\n${SOFT.replaceAll('* uSoft', '* uSoft * .6')}\n${patch?.head ?? ''}`).replace('#include <lights_fragment_begin>', LIGHTS);
     // Rough things show nothing of the room: a constant is enough for them, and a third of the price.
     f = rough ? f.replace('#include <lights_fragment_maps>', 'irradiance += uRoom;') : f.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\nradiance *= ${shine.toFixed(1)};\n#endif`);
     f = swap(f, '#include <color_fragment>', patch?.colour);
@@ -96,7 +96,7 @@ export function room(gl: WebGLRenderer): Texture {
  * in green. It is only computed again when something moves, so the largest surface on screen costs almost nothing.
  */
 export class Shade {
-  static readonly N = 6;
+  static readonly N = 12;
   readonly target: WebGLRenderTarget;
   stale = true;
   private readonly box = Array.from({ length: Shade.N }, () => new Vector4(0, 0, 0, 0));
@@ -126,10 +126,13 @@ export class Shade {
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
   }
-  region(r: Vector4, finer: number) {
-    const long = Math.min(2048, Math.round(1024 * finer)), k = long / Math.max(r.z, r.w);
-    this.target.setSize(Math.round(r.z * k), Math.round(r.w * k));
-    this.quad.material.uniforms.uRegion!.value = r;
+  private base = 1;
+  region(r: Vector4, base: number, finer: number) { this.quad.material.uniforms.uRegion!.value = r; this.base = base; this.finer(finer); }
+  finer(k: number) {
+    const r = this.quad.material.uniforms.uRegion!.value as Vector4, long = Math.min(2048, Math.round(1024 * this.base * k)), q = long / Math.max(r.z, r.w);
+    this.target.setSize(Math.round(r.z * q), Math.round(r.w * q));
+    this.quad.material.uniforms.uTaps!.value = k < 0.7 ? 8 : 12;
+    this.quad.material.uniforms.uSeek!.value = k < 0.7 ? 6 : 9;
     this.stale = true;
   }
   /** Half sizes along the object's own axes; `lift` weakens it while the object is in the air. */

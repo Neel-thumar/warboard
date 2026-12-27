@@ -64,7 +64,7 @@ describe('room', () => {
 
   it('cleans untrusted input', () => {
     expect(cleanPlayer({ name: 'x'.repeat(50) + '\n', extra: 1 })).toEqual({ name: 'x'.repeat(28) });
-    expect(cleanWorld('nope')).toBe('breakfast');
+    expect(cleanWorld('nope')).toBe('classic');
     expect(cleanGesture('shout')).toBeNull();
     expect(cleanTimeControl({ minutes: 1e9, increment: 0 })).toBeNull();
   });

@@ -63,7 +63,7 @@ try {
       }, [world, o.motion, !!game.clock]);
       if (game.clock) await page.clock.install();
       await page.goto(process.env.URL ?? 'http://localhost:5173/');
-      const object = { breakfast: 'egg cup', paper: 'closed book', ink: 'scroll' }[world];
+      const object = { classic: 'pass and play', breakfast: 'egg cup', paper: 'closed book', ink: 'scroll' }[world];
       await page.getByRole('button', { name: new RegExp(object, 'i') }).first().click();
       await page.getByRole('button', { name: 'Begin' }).click();
       await page.locator('.board').waitFor({ state: 'attached' });
@@ -87,7 +87,7 @@ try {
       if (game.then === 'flag') await page.clock.runFor(61_000);
       if (game.then === 'refresh') {
         await page.reload();
-        await page.getByRole('button', { name: /go back to/i }).click();
+        await page.getByRole('button', { name: /go on with your game/i }).click();
         await status.waitFor({ state: 'attached' });
         if (!(await page.locator('[data-square=c6]').getAttribute('aria-label')).includes('Black knight')) throw new Error('position lost');
       }

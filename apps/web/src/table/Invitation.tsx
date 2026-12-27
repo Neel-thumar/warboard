@@ -2,12 +2,15 @@
 import type { Color, TimeControl, WorldId } from '@chess/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ONLINE, createRoom, inviteLink, rememberRoom } from '../online/api';
-import { Face, OPPONENTS } from '../opponents';
+import { Face, OPPONENTS, type OpponentId } from '../opponents';
 import type { Wish } from '../state/storage';
 import { BLURBS } from '../worlds/blurbs';
 import type { Motion, WorldModule } from '../worlds/types';
+import { useWide } from '../ui/useWide';
 import { useInsets } from '../play/useInsets';
 import { Waiting } from '../stage/Waiting';
+import type { Way } from './Home';
+import { frontInsets } from './Showcase';
 
 const TIMES: (TimeControl | null)[] = [
   null,
@@ -29,11 +32,17 @@ type Props = {
   onSave(wish: Wish): void;
   onBegin(wish: Wish): void;
   onBack(): void;
+  /** On the plain board the way to play was chosen already. */
+  way: Way | null;
   motion: Motion | 'off';
   /** The world itself lies behind this page now; the table is no longer seen. */
   onCovered(): void;
 };
-const wide = matchMedia('(min-aspect-ratio: 1/1)');
+
+
+/** How strong they are, in the words of a chess club. */
+const LEVELS: Record<OpponentId, string> = { semolina: 'beginner', hortense: 'casual', undercroft: 'steady', tallow: 'strong', inch: 'strongest' };
+const TITLES: Record<Way, string> = { solo: 'Play the computer', far: 'Invite a friend', beside: 'Pass and play' };
 
 /** A word in the sentence that opens its alternatives right below. */
 function Word<T>({ value, options, name, onChange }: { value: string; name: string; options: { value: T; label: string; here: boolean }[]; onChange(v: T): void }) {
@@ -89,21 +98,19 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
   );
 }
 
-export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin, onBack, motion, onCovered }: Props) {
+export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin, onBack, way, motion, onCovered }: Props) {
   const known = [...OPPONENTS.map((o) => o.id), 'beside', ...(ONLINE ? ['far'] : [])];
-  const [w, setWish] = useState<Wish>({ ...wish, against: known.includes(wish.against) ? wish.against : OPPONENTS[0]!.id });
+  const [w, setWish] = useState<Wish>({ ...wish, against: way && way !== 'solo' ? way : known.includes(wish.against) && !(way && ['beside', 'far'].includes(wish.against)) ? wish.against : OPPONENTS[0]!.id });
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
   const page = useRef<HTMLFormElement>(null);
-  const [beside, setBeside] = useState(wide.matches);
-  useEffect(() => {
-    const turn = () => setBeside(wide.matches);
-    wide.addEventListener('change', turn);
-    return () => wide.removeEventListener('change', turn);
-  }, []);
-  const insets = useInsets(page, false, `${!!mod}${beside}`);
+  const beside = useWide();
+  const measured = useInsets(page, false, `${!!mod}${beside}`);
+  // The board of the first page stays where it is while the question is asked over it.
+  const front = way ? frontInsets.current : null;
+  const insets = front ? { ...front, right: Math.max(front.right, measured.right) } : measured;
   // The camera first falls into the object on the table; then the world itself is there.
   const [seen, setSeen] = useState(false);
-  const [shown, setShown] = useState(false);
+  const [shown, setShown] = useState(!!way);
   useEffect(() => {
     if (!seen) return;
     const show = setTimeout(() => setShown(true), Math.max(0, (motion === 'full' ? 1000 : 250) - (performance.now() - taken.current)));
@@ -161,40 +168,40 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   }
 
   return (
-    <form ref={page} className={`invitation ${shown ? 'shown' : ''}`} onSubmit={begin} aria-label="Set up a game">
+    <form ref={page} className={`invitation ${shown ? 'shown' : ''} ${way ? 'plain' : ''}`} onSubmit={begin} aria-label="Set up a game">
       {mod && (
         <Waiting
           mod={mod} insets={insets} side={w.you === 'b' && w.against !== 'beside' ? 'b' : 'w'}
           motion={motion === 'full' ? 'full' : 'calm'} still={motion === 'off'} onSeen={() => setSeen(true)}
         />
       )}
-      <button type="button" className="invitation-back" onClick={onBack}>Back to the table</button>
+      <button type="button" className="invitation-back" onClick={onBack}>{way ? 'Back' : 'Back to the table'}</button>
       {(mod || failed) && <div className="invitation-body" data-edge={beside ? 'right' : 'bottom'}>
-        <h1>{BLURBS[world].title}</h1>
-        <p className="invitation-line">{BLURBS[world].line}</p>
-        <div className="chairs" role="radiogroup" aria-label="Who sits across from you?">
+        <h1>{way ? TITLES[way] : BLURBS[world].title}</h1>
+        {!way && <p className="invitation-line">{BLURBS[world].line}</p>}
+        {(!way || way === 'solo') && <div className="chairs" role="radiogroup" aria-label="Who sits across from you?">
           {OPPONENTS.map((o) => (
             <button key={o.id} type="button" role="radio" aria-checked={w.against === o.id} className="chair" onClick={() => change({ against: o.id })}>
               <Face id={o.id} mood={w.against === o.id ? 'pleased' : 'calm'} />
-              <span>{o.name}</span>
+              <span>{o.name}{way && <small>{LEVELS[o.id]}</small>}</span>
             </button>
           ))}
-          <button type="button" role="radio" aria-checked={w.against === 'beside'} className="chair empty" onClick={() => change({ against: 'beside' })}>
+          {!way && <button type="button" role="radio" aria-checked={w.against === 'beside'} className="chair empty" onClick={() => change({ against: 'beside' })}>
             <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M18 8v28M42 8v28M18 12h24M18 20h24M14 36h32M18 36v16M42 36v16" /></svg>
             <span>Someone beside you</span>
-          </button>
-          {ONLINE && (
+          </button>}
+          {ONLINE && !way && (
             <button type="button" role="radio" aria-checked={w.against === 'far'} className="chair empty" onClick={() => change({ against: 'far' })}>
               <svg viewBox="0 0 60 60" aria-hidden="true"><path d="M8 18h44v28H8zM8 18l22 16 22-16" /></svg>
               <span>Someone far away</span>
             </button>
           )}
-        </div>
-        <p className="who">{opponent ? <>{opponent.intro} <em>{opponent.plays}</em></> : w.against === 'far' ? 'You get a link to send. The game waits until they sit down.' : 'One table, two chairs, one device.'}</p>
+        </div>}
+        <p className="who">{opponent ? <>{!way && opponent.intro} <em>{opponent.plays}</em></> : w.against === 'far' ? 'You get a link to send. The game waits until they sit down.' : 'One table, two chairs, one device.'}</p>
         <p className="sentence" ref={sentence}>
           {w.against === 'beside'
-            ? <>{name('w', 'Name of the first player')} leads {sides.w}, {name('b', 'Name of the second player')} leads {sides.b}, and we have {clock}{more}.</>
-            : <>I lead {lead}{w.you === 'w' && ', who move first'}, against {opponent?.name ?? 'a friend far away'}, and we have {clock}{more}.</>}
+            ? <>{name('w', 'Name of the first player')} {way ? 'plays' : 'leads'} {sides.w}, {name('b', 'Name of the second player')} {way ? 'plays' : 'leads'} {sides.b}, and we have {clock}{more}.</>
+            : <>I {way ? 'play' : 'lead'} {lead}{w.you === 'w' && ', who move first'}, against {opponent?.name ?? 'a friend far away'}, and we have {clock}{more}.</>}
           {w.against === 'far' && <> My friend knows me as {name('w', 'Your name')}.</>}
         </p>
         {state === 'failed' && <p role="alert">The post is not running just now. Please try again.</p>}

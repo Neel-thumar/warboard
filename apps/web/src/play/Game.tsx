@@ -131,8 +131,11 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const targets = useMemo(() => (selected && playing ? legalTargets(match.game, selected) : []), [match.game, selected, playing]);
 
   /** Everybody here has a name; touching somebody is how you learn it. */
+  const sans = useMemo(() => beats.map((b) => b.san), [beats]);
+  const look = (ply: number) => { setSelected(null); setReview(ply === total ? null : ply); setEnding(false); };
   const introduce = (p: PieceState) => {
-    const who = `${mod.character(p.id, p.type)}, ${WORDS[p.type]}`;
+    const name = mod.character(p.id, p.type);
+    const who = name ? `${name}, ${WORDS[p.type]}` : `${WORDS[p.type]}, ${p.square}`;
     return who[0]!.toUpperCase() + who.slice(1);
   };
   const chosen = selected ? pieces[view]!.find((p) => p.square === selected) : undefined;
@@ -303,7 +306,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     add('resign', 'Resign', () => setSheet('resign'), { disabled: total === 0 || !canAct });
     if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
   } else add('ending', 'The end', () => setEnding(true), { primary: true });
-  if (canFlip) add('flip', 'Turn the table', () => onFlip(!flipped));
+  if (canFlip) add('flip', mod.id === 'classic' ? 'Turn the board' : 'Turn the table', () => onFlip(!flipped));
   add('leave', 'Leave', () => (net && playing && total > 1 ? setSheet('leave') : onLeave()));
 
   const tools: HudAction[] = [
@@ -399,6 +402,9 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           line={chosen ? { text: introduce(chosen), key: -1 - pieces[view]!.indexOf(chosen) } : line}
           actions={actions}
           tools={tools}
+          moves={sans}
+          view={view}
+          onView={look}
           onHistory={() => setSheet('story')}
           {...((net ? rival : bot) && playing && {
             gestures: (Object.keys(GESTURE_WORDS) as Gesture[]).map((id) => ({ id, label: GESTURE_WORDS[id], run: () => !resting && gesture(id) })),
@@ -473,7 +479,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           beats={beats}
           view={view}
           onClose={() => setSheet(null)}
-          onView={(ply) => { setSelected(null); setReview(ply === total ? null : ply); setSheet(null); setEnding(false); }}
+          onView={(ply) => { look(ply); setSheet(null); }}
         />
       )}
       {ending && result && epilogue && !film && review === null && (

@@ -33,7 +33,9 @@ export type Wish = {
 };
 
 export type SavedGame = { match: Match; world: WorldId; mode: Mode; flipped: boolean };
-export type Saved = { settings: Settings; wish: Wish; game: SavedGame | null; found: string[]; chapters: string[] };
+/** The last finished game: it leaves a trace on the table. */
+export type Last = { world: WorldId; result: Color | 'draw' };
+export type Saved = { settings: Settings; wish: Wish; game: SavedGame | null; found: string[]; chapters: string[]; last: Last | null };
 
 const KEY = 'warboard.v2';
 const OLD_KEY = 'warboard.v1';
@@ -115,6 +117,7 @@ export function load(): Saved {
     game: match ? { match, world: cleanWorld(game.world), mode: cleanMode(game.mode), flipped: bool(game.flipped, false) } : null,
     found: texts(v?.found),
     chapters: texts(v?.chapters),
+    last: v?.last ? { world: cleanWorld(v.last.world), result: oneOf<Color | 'draw'>(v.last.result, ['w', 'b', 'draw'], 'draw') } : null,
   };
 }
 

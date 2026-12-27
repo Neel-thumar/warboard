@@ -1,5 +1,5 @@
 /** The way from the front door to a game and back: the dark table, the setup sentence, the game. */
-import { newMatch, type Color, type Match, type WorldId } from '@chess/core';
+import { newMatch, playMove, type Color, type Move, type Match, type WorldId } from '@chess/core';
 import { useEffect, useRef, useState } from 'react';
 import { Game } from '../play/Game';
 import type { Session } from '../play/session';
@@ -7,10 +7,11 @@ import type { Mode, SavedGame, Wish } from '../state/storage';
 import type { SavedState } from '../state/useSaved';
 import { CHAPTERS, type Chapter } from '../story/chapters';
 import { useWorld } from '../worlds/useWorld';
+import { cast, type OpponentId } from '../opponents';
 import { nameOf } from '../play/bot';
 import { Chapters } from './Chapters';
 import { Invitation } from './Invitation';
-import { Table } from './Table';
+import { Home, type Way } from './Home';
 
 const newKey = () => Math.random().toString(36).slice(2);
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
@@ -28,7 +29,11 @@ export function House({ state }: { state: SavedState }) {
   /** The object being held: its world is loading while the question is asked. */
   const [world, setWorld] = useState<WorldId | null>(null);
   const [place, setPlace] = useState<'table' | 'invitation' | 'chapters'>('table');
+  const [way, setWay] = useState<Way | null>(null);
+  /** Which stretch of the table one comes back to. */
+  const [at, setAt] = useState<'board' | 'worlds'>('board');
   const { module, failed, retry } = useWorld(session?.world ?? world);
+  const motion = saved.settings.motion ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full');
   const [leaving, setLeaving] = useState(false);
   /** The world lies behind its setup page; the table is not seen. */
   const [covered, setCovered] = useState(false);
@@ -46,7 +51,7 @@ export function House({ state }: { state: SavedState }) {
   useEffect(() => {
     if (!session) return;
     const { match, world: w, mode, flipped } = session;
-    update({ game: { match, world: w, mode, flipped } });
+    update({ game: { match, world: w, mode, flipped }, ...(match.result && { last: { world: w, result: match.result.winner ?? 'draw' } }) });
   }, [session]);
 
   function begin(mode: Mode, worldId: WorldId, wish: Wish, match: Match, flipped: boolean, fresh = true) {
@@ -70,7 +75,15 @@ export function House({ state }: { state: SavedState }) {
     const mode: Mode = { kind: 'story', chapter: chapter.id, opponent: chapter.opponent, you: chapter.you };
     begin(mode, chapter.world, saved.wish, newMatch(null, chapter.start), chapter.you === 'b');
   }
+  /** Somebody simply moved a piece on the first page: the usual opponent sits down. */
+  function touchMove(move: Move) {
+    const against = cast[saved.wish.against as OpponentId] ? saved.wish.against : 'semolina';
+    const wish: Wish = { ...saved.wish, world: 'classic', against, you: 'w', timeControl: null };
+    update({ wish });
+    begin({ kind: 'solo', opponent: against, you: 'w' }, 'classic', wish, playMove(newMatch(null), move, Date.now()), false);
+  }
   function leave() {
+    setAt(session?.world === 'classic' ? 'board' : 'worlds');
     setSession(null);
     setWorld(null);
     setCovered(false);
@@ -129,14 +142,24 @@ export function House({ state }: { state: SavedState }) {
         </main>
       )}
       {(!session || leaving) && (
-        <Table
-          held={world}
-          gone={!!session || covered}
-          found={saved.found}
-          motion={saved.settings.motion}
+        <Home
+          at={at}
+          busy={!!session || place !== 'table'}
+          lent={!!session || world === 'classic'}
+          motion={motion}
           unfinished={unfinished && { world: unfinished.world, resume: () => resume(unfinished) }}
-          onTake={(id) => { setWorld(id); setPlace('invitation'); }}
-          onStory={() => setPlace('chapters')}
+          onPlay={(w) => { setAt('board'); setWay(w); setWorld('classic'); setPlace('invitation'); }}
+          onMove={touchMove}
+          table={{
+            held: world === 'classic' ? null : world,
+            gone: !!session || covered,
+            found: saved.found,
+            ...(saved.last && { last: saved.last }),
+            motion: saved.settings.motion,
+            unfinished: unfinished && unfinished.world !== 'classic' ? { world: unfinished.world, resume: () => resume(unfinished) } : null,
+            onTake: (id) => { setAt('worlds'); setWay(null); setWorld(id); setPlace('invitation'); },
+            onStory: () => { setAt('worlds'); setPlace('chapters'); },
+          }}
         />
       )}
       {!session && place === 'invitation' && world && (
@@ -150,7 +173,8 @@ export function House({ state }: { state: SavedState }) {
           onBegin={start}
           onBack={() => { setWorld(null); setCovered(false); setPlace('table'); }}
           onCovered={() => setCovered(true)}
-          motion={saved.settings.motion ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full')}
+          way={way}
+          motion={motion}
         />
       )}
       {!session && place === 'chapters' && (

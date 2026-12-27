@@ -1,8 +1,10 @@
 /** Everything that is drawn or printed on the objects: china pattern, book cover, landscape, moth, lettering. */
+import type { WorldId } from '@chess/core';
 import { CanvasTexture, DataTexture, LinearFilter, LinearMipmapLinearFilter, RepeatWrapping, RGBAFormat, SRGBColorSpace } from 'three';
 import { rng } from './shape';
 
 type G = CanvasRenderingContext2D;
+export type Last = { world: WorldId; result: 'w' | 'b' | 'draw' };
 export function canvas(w: number, h: number, draw: (g: G, w: number, h: number) => void, colour = true) {
   const c = document.createElement('canvas');
   c.width = w;
@@ -137,43 +139,23 @@ export const crownPath = (g: G, x: number, y: number, w: number, h: number) => {
   g.closePath();
 };
 
-export const cover = () => canvas(840, 1120, (g, W, H) => {
-  cloth(g, W, H, '#2d4152', 'cloth');
-  const r = rng('cover');
-  // Rubbed edges, and one corner somebody has read bare.
-  for (let i = 0; i < 520; i++) {
-    const side = r() * 4 | 0, u = r(), d = (r() ** 3) * 34;
-    const x = side === 0 ? d : side === 1 ? W - d : u * W, y = side === 2 ? d : side === 3 ? H - d : u * H;
-    g.fillStyle = `rgba(190,178,146,${0.08 + r() * 0.22})`; g.fillRect(x, y, 2 + r() * 12, 1 + r() * 3);
+/** The cover of the book in the world `paper`: red cloth, two straw frames, the crown in its window. */
+export const cover = () => canvas(640, 1280, (g, W, H) => {
+  cloth(g, W, H, '#7d2f26', 'cloth');
+  const r = rng('cover'), straw = '#e6c078', cream = '#f3e8d0';
+  for (let i = 0; i < 380; i++) {
+    const side = r() * 4 | 0, u = r(), d = (r() ** 3) * 26, x = side === 0 ? d : side === 1 ? W - d : u * W, y = side === 2 ? d : side === 3 ? H - d : u * H;
+    g.fillStyle = `rgba(214,170,130,${0.06 + r() * 0.18})`; g.fillRect(x, y, 2 + r() * 10, 1 + r() * 3);
   }
-  // A window of layered card: evening sky, two houses that look at each other, one crown between.
-  const win = () => torn(g, [[116, 140], [W - 106, 130], [W - 112, H - 138], [122, H - 130]], rng('win'), 2.4);
-  card(g, '#e2cfa6', 16, win);
-  g.save(); win(); g.clip();
-  g.fillStyle = '#d9b98a'; g.fillRect(0, 0, W, H);
-  card(g, '#e8cf9d', 7, () => { g.beginPath(); g.arc(W / 2, 430, 168, 0, 7); });
-  card(g, '#b98f74', 9, () => torn(g, [[90, 640], [240, 560], [430, 640], [610, 550], [760, 630], [760, 1010], [90, 1010]], rng('h1'), 4));
-  const house = (x: number, dir: number, colour: string, round: boolean) => {
-    for (const [dx, w, h] of [[-62, 62, 210], [62, 70, 260], [0, 82, 340]] as const) {
-      card(g, colour, 8, () => {
-        g.beginPath();
-        const cx = x + dx * dir, top = 820 - h;
-        g.moveTo(cx - w / 2, 860); g.lineTo(cx - w / 2, top);
-        if (round) g.bezierCurveTo(cx - w * 0.6, top - 40, cx - 6, top - 50, cx, top - 92), g.bezierCurveTo(cx + 6, top - 50, cx + w * 0.6, top - 40, cx + w / 2, top);
-        else { g.lineTo(cx - w * 0.66, top); g.lineTo(cx, top - 96); g.lineTo(cx + w * 0.66, top); g.lineTo(cx + w / 2, top); }
-        g.lineTo(cx + w / 2, 860); g.closePath();
-      });
-      g.fillStyle = round ? '#3d3330' : '#e9c98a';
-      for (let k = 0; k < 2; k++) { g.beginPath(); g.ellipse(x + dx * dir, 850 - h + k * 56, 6, 11, 0, 0, 7); g.fill(); }
-    }
-  };
-  house(262, 1, '#efe3c6', true);
-  house(590, -1, '#29393b', false);
-  card(g, '#8c5f49', 11, () => torn(g, [[90, 800], [300, 770], [430, 812], [560, 772], [760, 806], [760, 1000], [90, 1000]], rng('h2'), 4));
-  g.restore();
-  card(g, '#e6bf62', 9, () => crownPath(g, W / 2, 500, 172, 128));
+  g.strokeStyle = straw; g.lineWidth = 5; g.strokeRect(34, 34, W - 68, H - 68); g.lineWidth = 2.5; g.strokeRect(50, 50, W - 100, H - 100);
+  g.fillStyle = cream; g.beginPath(); g.arc(320, 470, 196, 0, 7); g.fill(); g.lineWidth = 9; g.stroke();
+  g.fillStyle = straw; g.strokeStyle = '#8a5a26'; g.lineWidth = 5; g.lineJoin = 'round';
+  g.beginPath(); g.moveTo(206, 556); g.lineTo(188, 412); g.lineTo(264, 474); g.lineTo(320, 380); g.lineTo(376, 474); g.lineTo(452, 412); g.lineTo(434, 556); g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#b23a2a'; for (const [x, y] of [[188, 404], [320, 370], [452, 404]] as const) { g.beginPath(); g.arc(x, y, 17, 0, 7); g.fill(); }
+  g.fillStyle = cream; g.textAlign = 'center'; g.font = '400 102px "Young Serif", Georgia, serif'; g.fillText('The Paper', 320, 800); g.fillText('Crown', 320, 900);
+  g.font = '400 42px "Young Serif", Georgia, serif'; g.fillText('a quarrel in two houses', 320, 990);
 });
-export const clothPlain = () => canvas(256, 256, (g, W, H) => cloth(g, W, H, '#2d4152', 'spine'));
+export const clothPlain = () => canvas(256, 256, (g, W, H) => cloth(g, W, H, '#6e2a22', 'spine'));
 
 /** The edge of a hand-made book: hundreds of sheets, not one of them quite straight. */
 export const leaves = () => canvas(256, 128, (g, W, H) => {
@@ -262,6 +244,56 @@ export const wing = () => canvas(256, 192, (g, W, H) => {
   g.fillStyle = '#4a2f1d'; g.beginPath(); g.arc(136, 52, 13, 0, 7); g.fill();
   g.fillStyle = '#e8d6ae'; g.beginPath(); g.arc(134, 50, 5, 0, 7); g.fill();
   g.restore();
+});
+
+/** The face of the painter's seal, printed: red ground, white signs, dry in places. */
+export const stampFace = () => canvas(192, 192, (g, W, H) => {
+  const r = rng('stamp');
+  g.fillStyle = '#a3170c'; g.beginPath(); g.roundRect(10, 10, W - 20, H - 20, 16); g.fill();
+  g.globalCompositeOperation = 'destination-out'; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
+  // The outline of a small king: this painter only ever painted one thing.
+  g.beginPath();
+  for (const line of [[96, 34, 96, 64], [82, 47, 110, 47], [66, 74, 126, 74, 114, 118, 78, 118, 66, 74], [70, 134, 122, 134], [54, 156, 138, 156]]) line.forEach((v, i) => { if (i % 2) g[i === 1 ? 'moveTo' : 'lineTo'](line[i - 1]!, v); });
+  g.stroke();
+  for (let i = 0; i < 260; i++) { g.globalAlpha = 0.25 + r() * 0.6; const e = r() < 0.6, x = e ? (r() < 0.5 ? r() * 24 : W - r() * 24) : r() * W; g.beginPath(); g.arc(x, r() * H, 0.6 + r() * 3, 0, 7); g.fill(); }
+});
+
+/** A score sheet: the world's own sign, a few lines of moves, and the result written large. */
+export const print = ({ world, result }: Last) => canvas(512, 384, (g, W, H) => {
+  const r = rng(`${world}${result}`);
+  g.fillStyle = '#e4d6b4'; g.fillRect(0, 0, W, H);
+  for (let i = 0; i < 700; i++) { g.fillStyle = `rgba(120,86,44,${r() * 0.09})`; g.fillRect(r() * W, r() * H, 1 + r() * 9, 1); }
+  // Two columns of moves nobody can read any more.
+  g.strokeStyle = 'rgba(48,36,30,.72)'; g.lineWidth = 2.6; g.lineCap = 'round';
+  for (let k = 0; k < 9; k++) for (const x0 of [292, 392]) {
+    if (k === 8 && x0 > 300) continue;
+    let x = x0; const y = 50 + k * 27, n = 3 + (r() * 3 | 0);
+    g.beginPath(); g.moveTo(x, y);
+    for (let i = 0; i < n * 2; i++) { x += 6 + r() * 5; g.lineTo(x, y + (r() - 0.5) * 15); }
+    g.stroke();
+  }
+  g.strokeStyle = 'rgba(48,36,30,.3)'; g.lineWidth = 1.4;
+  for (let k = 0; k < 10; k++) { g.beginPath(); g.moveTo(280, 63 + k * 27); g.lineTo(484, 63 + k * 27); g.stroke(); }
+  if (world === 'breakfast') {
+    g.strokeStyle = '#1b3a80'; g.lineWidth = 7; g.strokeRect(14, 14, W - 28, H - 28); g.lineWidth = 2; g.strokeRect(25, 25, W - 50, H - 50);
+    g.fillStyle = '#c68a5e'; g.beginPath(); g.ellipse(136, 118, 40, 54, 0, 0, 7); g.fill();
+    g.fillStyle = '#1b3a80'; g.beginPath(); g.moveTo(84, 128); g.lineTo(188, 128); g.quadraticCurveTo(180, 186, 142, 192); g.lineTo(142, 206); g.lineTo(172, 216); g.lineTo(100, 216); g.lineTo(130, 206); g.lineTo(130, 192); g.quadraticCurveTo(92, 186, 84, 128); g.fill();
+  } else if (world === 'paper') {
+    card(g, '#33474a', 6, () => torn(g, [[40, 34], [238, 40], [232, 222], [46, 216]], r, 5));
+    card(g, '#e6bf62', 7, () => crownPath(g, 139, 172, 138, 96));
+  } else if (world === 'ink') {
+    const ink = 'rgba(18,16,20,.92)';
+    brush(g, [[40, 206, 1], [84, 120, 7], [104, 146, 4], [146, 66, 9], [188, 158, 5], [244, 208, 1]], ink);
+    brush(g, [[60, 214, 2], [150, 219, 5], [250, 212, 1]], 'rgba(18,16,20,.4)');
+    for (const [x, y] of [[206, 60], [232, 44]] as const) brush(g, [[x - 13, y - 5, 1], [x - 4, y - 7, 2.6], [x, y, 2], [x + 5, y - 8, 2.6], [x + 15, y - 7, 1]], ink);
+    g.fillStyle = '#a3170c'; g.fillRect(222, 178, 24, 26);
+  }
+  g.fillStyle = '#2a1c16'; g.font = '400 92px "Young Serif", Georgia, serif'; g.textAlign = 'center';
+  g.fillText(result === 'draw' ? '\u00bd\u2013\u00bd' : result === 'w' ? '1\u20130' : '0\u20131', 146, 326);
+  // The fold.
+  const f = g.createLinearGradient(W / 2 - 14, 0, W / 2 + 14, 0);
+  f.addColorStop(0, 'rgba(70,48,24,0)'); f.addColorStop(0.45, 'rgba(70,48,24,.4)'); f.addColorStop(0.55, 'rgba(255,250,232,.5)'); f.addColorStop(1, 'rgba(255,250,232,0)');
+  g.fillStyle = f; g.fillRect(W / 2 - 14, 0, 28, H);
 });
 
 /** Lettering cut with a knife: colour with alpha, and the slope of a V-shaped groove. */

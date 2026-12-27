@@ -2,6 +2,7 @@ import type { WorldId, WorldModule } from './types';
 
 /** Each world is its own download, fetched when it is first needed. */
 const loaders: Record<WorldId, () => Promise<{ default: WorldModule }>> = {
+  classic: () => import('./classic'),
   breakfast: () => import('./breakfast'),
   paper: () => import('./paper'),
   ink: () => import('./ink'),

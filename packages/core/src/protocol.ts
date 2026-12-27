@@ -5,7 +5,7 @@ import type { Move } from './game';
 import type { Match } from './match';
 
 /** The productions a game can be played in. The web app has one folder per id. */
-export const WORLD_IDS = ['breakfast', 'paper', 'ink'] as const;
+export const WORLD_IDS = ['classic', 'breakfast', 'paper', 'ink'] as const;
 export type WorldId = (typeof WORLD_IDS)[number];
 
 /** Silent signs between two players far apart. Each world draws or words them in its own way. */
@@ -58,7 +58,7 @@ export function cleanPlayer(value: unknown, fallback: Player = { name: '' }): Pl
   const name = (value as Partial<Player> | null)?.name;
   return { name: typeof name === 'string' ? name.replace(/\p{C}/gu, '').slice(0, 28) : fallback.name };
 }
-export const cleanWorld = (value: unknown, fallback: WorldId = 'breakfast'): WorldId => oneOf(value, WORLD_IDS, fallback);
+export const cleanWorld = (value: unknown, fallback: WorldId = 'classic'): WorldId => oneOf(value, WORLD_IDS, fallback);
 export const cleanGesture = (value: unknown): Gesture | null => oneOf(value, [...GESTURES, null], null);
 
 export function cleanTimeControl(value: unknown): TimeControl | null {

@@ -1,39 +1,104 @@
 /* The words on the dark table. Positions come from layout.ts; the scene puts its objects under them. */
-.table { position: fixed; inset: 0; overflow: hidden; background: #0d0907 radial-gradient(90% 70% at 30% 34%, #3a2415 0, #22140b 48%, #0d0907 100%); transition: opacity .65s ease-in; }
-.table.gone { opacity: 0; pointer-events: none; }
-.table-scene { position: absolute; inset: 0; opacity: 0; transition: opacity 1s ease-out; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.table { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d0907 radial-gradient(90% 70% at 30% 34%, #3a2415 0, #22140b 48%, #0d0907 100%); transition: opacity .5s; }
+.table.gone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .65s ease-in, visibility 0s .7s; }
+/* The same table before the lamp is on: a tiny picture made by the scene (see docs/design/table.md). */
+.table-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; pointer-events: none; }
+.table-scene { position: absolute; inset: 0; opacity: 0; transition: opacity .3s ease-out; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .table.lit .table-scene { opacity: 1; }
 .table-scene canvas { position: absolute; inset: 0; display: block; }
-.table-words { position: absolute; inset: 0; pointer-events: none; transition: transform var(--slide, .65s) cubic-bezier(.3, .1, .2, 1); }
+.table-words { position: absolute; inset: 0; pointer-events: none; transition: opacity .35s .5s, transform var(--slide, .65s) cubic-bezier(.3, .1, .2, 1); }
 .table.lit[inert] .table-words { opacity: 0; transition: opacity .25s; }
 .table-words > * { position: absolute; }
-.table h1 { font-size: var(--size); line-height: 1; white-space: nowrap; color: #ecd2a4; transition: opacity .9s; }
-.table.cut h1 { opacity: 0; }
-.thing { pointer-events: auto; padding: 0; background: none; border: 0; text-align: left; min-width: 44px; min-height: 44px; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.table h2 { font-size: var(--size); line-height: 1; white-space: nowrap; color: #ecd2a4; text-shadow: 0 1px 1px #0a0503; transition: opacity .7s .15s; }
+.table.cut h2 { opacity: 0; }
+.thing { pointer-events: auto; padding: 0; background: none; border: 0; text-align: left; min-width: 44px; min-height: 44px; touch-action: pan-y; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 .thing:focus-visible { outline: 2px solid #f3dfb8; outline-offset: 2px; border-radius: 3px; }
-.thing-words { position: absolute; display: block; color: #f3e6cc; text-shadow: 0 1px 2px #0a0503cc, 0 0 9px #0a050399; }
+.thing-words { isolation: isolate; position: absolute; display: block; color: #f3e6cc; text-shadow: 0 1px 1px #0a0503, 0 0 3px #0a0503e6, 0 0 12px #0a0503cc; }
+/* A little more night behind the words that are being read. */
+.thing-words::before { content: ''; position: absolute; z-index: -1; inset: -14px -22px -16px; background: radial-gradient(closest-side, #0a0503b8, #0a050380 60%, #0a050300); opacity: 0; transition: opacity .3s; }
+.awake .thing-words::before { opacity: 1; }
+.table-hint { font: italic 500 calc(min(var(--name), var(--name-most)) * .8)/1.2 var(--font-text); color: #f7ead0; text-shadow: 0 1px 1px #0a0503, 0 0 6px #0a0503; }
+/* What a touch will do: a slip of paper beside the name, there only while the object is awake. It takes no room, so no word moves. */
+.thing-words b em { display: inline-block; width: 0; overflow: visible; white-space: nowrap; font-style: normal; opacity: 0; transition: opacity .25s; }
+.thing-words b i { display: inline-block; margin-left: 10px; padding: 3px 9px 4px; font: 600 .68em/1 var(--font-text); vertical-align: .16em; text-shadow: none; color: #33241a; background: #ecdcb8; box-shadow: 0 2px 5px #0008; transform: rotate(-1.5deg); }
+.awake .thing-words b em { opacity: 1; }
+.tall .thing-words:not(.right) b { max-width: 11.4rem; } /* two lines, so the slip has room */
+.thing-words.right b { position: relative; }
+.thing-words.right b em { position: absolute; right: calc(100% + 10px); top: 0; width: auto; }
+.thing-words.right b i { margin: 0; }
+.many.tall .thing-line { display: none; }
+/* Only the name belongs to the button: the lines below it may lie over other things. */
+.thing-words { pointer-events: none; }
+.thing-words b { pointer-events: auto; }
 .thing-words.right { text-align: right; }
-.thing-words b { display: block; font: 400 clamp(20px, var(--name), 27px)/1.14 var(--font-title); text-wrap: balance; }
+.thing-words b { display: block; font: 400 min(var(--name), var(--name-most))/1.14 var(--font-title); text-wrap: balance; }
 .thing-words b span { background: linear-gradient(#c4492c, #c4492c) 0 100% / 0 2px no-repeat; padding-bottom: 2px; transition: background-size .35s ease-out; }
-.thing.story .thing-words b { font: 500 clamp(17px, calc(var(--name) * .84), 20px)/1.2 var(--font-text); font-style: italic; }
+.thing-what { display: block; font: italic 500 calc(min(var(--name), var(--name-most)) * .76)/1.2 var(--font-text); text-wrap: balance; }
+.thing.story .thing-words b { font-size: calc(min(var(--name), var(--name-most)) * .88); }
 .thing.awake .thing-words b span { background-size: 100% 2px; }
-.thing-line { display: block; margin-top: 7px; font: 400 clamp(16px, calc(var(--name) * .74), 18.5px)/1.32 var(--font-text); color: #e6d5b6; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
+.thing-line { display: block; margin-top: 7px; font: 500 calc(min(var(--name), var(--name-most)) * .74)/1.3 var(--font-text); color: #f3e6cc; opacity: 0; transform: translateY(-4px); transition: opacity .3s, transform .3s; }
 .awake .thing-line { opacity: 1; transform: none; }
-.table .go-back { pointer-events: auto; max-width: 54vw; padding: 7px 16px 10px 14px; min-height: 48px; border: 0; border-radius: 1px; text-align: left; font-size: 16px; line-height: 1.25; font-style: italic; color: #33241a; background: #ecdcb8; box-shadow: 0 1px 0 #fff6 inset, 0 3px 9px #0009; transform: rotate(-1.2deg); transition: transform .2s; }
-.table .go-back b { display: block; font: 400 clamp(19px, var(--name), 26px)/1.14 var(--font-title); }
+.table .go-back { pointer-events: auto; max-width: 54vw; padding: 7px 16px 10px 14px; min-height: 48px; border: 0; border-radius: 1px; text-align: left; font-size: calc(min(var(--name), var(--name-most)) * .7); line-height: 1.25; font-style: italic; color: #33241a; background: #ecdcb8; box-shadow: 0 1px 0 #fff6 inset, 0 3px 9px #0009; transform: rotate(-1.2deg); transition: transform .2s; }
+.table .go-back b { display: block; font: 400 min(var(--name), var(--name-most))/1.14 var(--font-title); }
 .table .go-back:hover { transform: rotate(0) translateY(-2px); }
 .table .go-back:focus-visible { outline: 3px solid #c4492c; }
 .table .handle { pointer-events: auto; background: none; border: 0; padding: 0; touch-action: none; }
+.table .handle.drawer { touch-action: pan-y; }
+.table .handle.by-key { pointer-events: none; }
 .table .handle:focus-visible { outline: 2px solid #f3dfb8; border-radius: 3px; }
 
 /* Without WebGL: the same invitation as a quiet printed page. */
 .table.plain { overflow: auto; }
 .plain .table-words { position: static; max-width: 640px; margin: auto; padding: max(9vh, 28px) 26px 40px; display: grid; gap: 0; pointer-events: auto; }
 .plain .table-words > * { position: static !important; width: auto !important; height: auto !important; }
-.plain h1 { font-size: clamp(44px, 13.5vw, 96px); margin-bottom: 7vh; }
+.plain h2 { font-size: clamp(44px, 13.5vw, 96px); margin-bottom: 10px; }
+.plain .table-hint { font-size: 1.25rem; margin-bottom: 5vh; }
+.plain .thing-words b { font-size: 1.5rem; }
+.plain .thing-line, .plain .thing-what { font-size: 1.125rem; }
+.plain .thing-words::before { content: none; }
 .plain .thing { padding: 18px 0; border-top: 1px solid #ecd2a433; }
 .plain .thing-words { position: static; width: auto !important; text-align: left; text-shadow: none; }
 .plain .thing-line { opacity: 1; transform: none; }
 .plain .go-back { justify-self: start; margin: 0 0 20px; }
 .plain .handle { display: none; }
 @media (hover: hover) { .plain .thing:hover b span { background-size: 100% 2px; } }
+
+/* The Quarrel: seven chapters along the red thread. Overrides the plain list in shell.css. */
+.chapters.quarrel { padding: max(58px, env(safe-area-inset-top)) max(20px, 3vw) 40px; background: linear-gradient(#0d0907a6, #0d0907c4), var(--still) center / cover #140c07; background-attachment: local, scroll; color: #f3e6cc; }
+.quarrel .invitation-back { color: #e6d5b6; }
+.quarrel .quarrel-road { position: relative; max-width: 560px; margin-inline: auto; }
+.quarrel-thread { position: absolute; inset: 0; overflow: visible; pointer-events: none; fill: none; stroke-linecap: round; }
+.quarrel-thread .ahead { stroke: #7d2a1a; stroke-width: 1.6; }
+.quarrel-thread .told { stroke: #d2452b; stroke-width: 3.4; stroke-dasharray: 1; animation: unwind 1.5s cubic-bezier(.4, 0, .2, 1); }
+@keyframes unwind { from { stroke-dashoffset: 1; } }
+.quarrel header { position: relative; padding-left: 76px; }
+.quarrel header p { margin-top: 6px; color: #e6d5b6; }
+.quarrel h1 { font-size: min(3.4rem, 10vw); }
+.quarrel-spool { position: absolute; left: 0; top: 4px; width: 56px; height: 56px; transform: rotate(-14deg); filter: drop-shadow(3px 5px 4px #0009); }
+.quarrel ol { position: relative; margin: 30px 0 0; padding: 0; display: grid; gap: 12px; }
+.chapters.quarrel li button { position: relative; display: block; width: 100%; min-height: 72px; padding: 8px 10px 12px 84px; border: 0; border-radius: 3px; background: none; text-shadow: 0 1px 1px #0a0503, 0 0 6px #0a0503; }
+.chapters.quarrel li:nth-child(even) button { padding-left: 100px; }
+.chapters.quarrel li button:hover { background: #0a050370; }
+.quarrel li button:focus-visible { outline: 2px solid #f3dfb8; outline-offset: 0; }
+.quarrel-mark { position: absolute; left: 4px; top: 10px; width: 54px; height: 54px; filter: drop-shadow(2px 4px 4px #000a); transition: transform .25s; }
+.quarrel li:nth-child(even) .quarrel-mark { left: 24px; }
+.quarrel-mark circle { fill: #2a1a11; stroke: #7a5838; stroke-width: 1.6; }
+.quarrel .next circle { stroke: #d2452b; stroke-width: 2.6; }
+.quarrel button:hover .quarrel-mark { transform: rotate(-7deg) scale(1.08); }
+.quarrel-knot { position: absolute; left: 34px; top: 46px; width: 38px; height: 27px; fill: none; stroke: #d2452b; stroke-width: 4; stroke-linecap: round; filter: drop-shadow(1px 2px 1px #0009); }
+.quarrel li:nth-child(even) .quarrel-knot { left: 54px; }
+.quarrel li b { display: block; font: 400 1.32rem/1.2 var(--font-title); }
+.chapters.quarrel li span { display: block; margin-top: 4px; font-size: 1.06rem; line-height: 1.34; color: #eadbbd; }
+.chapters.quarrel li small { display: block; margin-top: 4px; font-size: 1rem; line-height: 1.34; color: #d3bf9b; }
+.quarrel small em { color: #f3e6cc; }
+@media (min-width: 62rem) {
+  .quarrel .quarrel-road { max-width: 1240px; }
+  .quarrel ol { grid-template-columns: repeat(12, 1fr); gap: 62px 20px; margin-top: 26px; }
+  .quarrel li { grid-column: span 3; }
+  .quarrel li:nth-child(n + 5) { grid-column: span 4; }
+  .chapters.quarrel li button, .chapters.quarrel li:nth-child(even) button { display: flex; flex-direction: column; justify-content: flex-start; height: 100%; padding: 76px 12px 14px; }
+  .quarrel li .quarrel-mark, .quarrel li:nth-child(even) .quarrel-mark { left: 12px; top: 8px; width: 60px; height: 60px; }
+  .quarrel li:nth-child(even) .quarrel-mark { top: 0; }
+  .quarrel li .quarrel-knot, .quarrel li:nth-child(even) .quarrel-knot { left: 62px; top: 34px; }
+}
+@media (prefers-reduced-motion: reduce) { .quarrel-thread .told { animation: none; } }
