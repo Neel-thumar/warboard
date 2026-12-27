@@ -1,12 +1,13 @@
-# Warboard
+# Small Wars
 
-Chess with traditional rules and a battle theme: two players on one device, or online by invite link.
+Chess with standard rules, told as short films. Three worlds, each its own production:
 
-**Play:** https://neel-thumar.github.io/warboard/
+- **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
+- **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp
+- **The Unfinished Scroll**: ink and water; your finished game is a painting you keep
 
-- Three armies, four battlefields, animated captures and synthesized sound
-- Clocks, move review, draw and resign, resume after refresh
-- No accounts. Online games need the Cloudflare server below; the GitHub Pages demo is one-device only
+Play alone against five animals with their own characters, with someone beside you, or with a friend by link.
+After a game you can watch its film and keep its picture. No accounts, no ads, nothing to collect.
 
 ## Run locally
 
@@ -16,6 +17,9 @@ npm run dev          # website only
 npm run dev:online   # website and game server, needs Node 22.19 or newer
 npm test
 ```
+
+`/lab.html?world=ink&live` (also `paper`, `breakfast`) opens one world alone during development.
+`tools/film.mjs` photographs any moment as a contact sheet, `tools/play.mjs` plays full games through the app.
 
 ## Deploy to Cloudflare (free plan)
 
@@ -41,7 +45,8 @@ The site appears at `https://warboard.<your-subdomain>.workers.dev`.
 
 ## Layout
 
-- `packages/core`: chess, clock and room rules (no DOM), shared by web, server and later mobile
+- `packages/core`: chess, clock, room and story rules (no DOM), shared by web, server and later mobile
+- `packages/engine`: our own chess engine and the five opponents
 - `apps/web`: the website
 - `apps/server`: the Cloudflare Worker and game room
 
