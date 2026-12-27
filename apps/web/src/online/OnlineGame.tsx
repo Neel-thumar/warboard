@@ -30,7 +30,7 @@ export function OnlineGame({ code, state }: { code: string; state: SavedState })
           setJoined(true);
         }}
       >
-        <label>Your name <input value={name} maxLength={20} placeholder="if you like" autoComplete="nickname" onChange={(e) => setName(e.target.value)} /></label>
+        <label>Your name <input value={name} maxLength={28} placeholder="if you like" autoComplete="nickname" onChange={(e) => setName(e.target.value)} /></label>
         <div className="actions">
           <button type="button" className="action" onClick={leaveRoom}>Not now</button>
           <button type="submit" className="action primary">Sit down</button>

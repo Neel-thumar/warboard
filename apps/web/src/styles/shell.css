@@ -2,7 +2,7 @@
  * Shared structure. Colours and type come from custom properties that each world sets under its skin class;
  * the defaults below are the storyteller's dark room.
  *
- * Class names a world may restyle: .sheet .sheet-body .actions .action(.primary .hold .holding) .check .story
+ * Class names a world may restyle: .sheet .sheet-body .actions .action(.primary) .check .story
  * .ending .ending-text .ending-fact .film .film-bar .film-title .film-text .film-progress .invitation .invitation-line
  * .chairs .chair .who .sentence .word .word-value .word-options .begin .board.tactical (--sq-light --sq-dark
  * --pc-light --pc-dark --mark).
@@ -50,6 +50,7 @@ button:disabled { cursor: default; }
 .board button { border: 0; padding: 0; min-width: 0; min-height: 0; }
 .board.ghostly { opacity: 0; }
 .board.tactical { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; width: min(calc(100cqw - 12px), calc(100cqh - 12px), 760px); }
+.is-tactical { background: var(--sheet); }
 .is-tactical .stage { opacity: .12; pointer-events: none; }
 .tactical button { position: relative; background: var(--sq); color: var(--pc-dark); }
 .tactical .light { --sq: var(--sq-light); }
@@ -79,9 +80,6 @@ button:disabled { cursor: default; }
 .action:hover:not(:disabled) { border-color: var(--ink); }
 .action:disabled { opacity: .45; }
 .action.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.action.hold { overflow: hidden; }
-.action.hold::after { content: ''; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; }
-.action.holding::after { transform: none; transition: transform var(--hold) linear; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-end; margin-top: 20px; }
 
 .sheet {
@@ -89,7 +87,7 @@ button:disabled { cursor: default; }
   background: var(--sheet); color: var(--ink); border: 0; border-radius: var(--round); box-shadow: 0 24px 70px #000a;
 }
 .sheet::backdrop { background: #0a0806a0; }
-.sheet-body { padding: 24px; }
+.sheet-body { padding: 24px 24px 34px; }
 .sheet h2 { font-size: 27px; margin-bottom: 14px; }
 .sheet fieldset { border: 0; border-top: 1px solid var(--line); margin: 0; padding: 12px 0; }
 .sheet legend { padding: 0 10px 0 0; color: var(--soft); font-size: 15px; }
@@ -156,16 +154,17 @@ button:disabled { cursor: default; }
 .chair[aria-checked=true] { border-bottom-color: var(--accent); background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .who { margin-top: 14px; min-height: 4.4em; }
 .who em { color: var(--soft); }
-.sentence { font-size: clamp(21px, 5.6vw, 28px); line-height: 1.6; margin: 10px 0 26px; }
+.sentence { font-size: clamp(21px, 5.6vw, 28px); line-height: max(1.6em, 44px); margin: 6px 0 20px; } /* every word is a full touch target */
 .word { position: relative; display: inline; }
-.word-value { background: none; border: 0; border-bottom: 1.5px dashed var(--accent); border-radius: 0; padding: 0 1px; text-align: left; display: inline; line-height: inherit; max-width: 100%; }
+.word-value { border: 0; border-radius: 0; padding: 0 1px; min-height: 44px; text-align: left; display: inline;
+  background: repeating-linear-gradient(90deg, var(--accent) 0 5px, #0000 5px 9px) 0 calc(50% + .68em) / 100% 1.5px no-repeat; line-height: inherit; max-width: 100%; }
 input.word-value { outline-offset: 1px; }
-.word-value:hover { border-bottom-style: solid; }
-.word-options { position: absolute; z-index: 4; left: 0; top: 1.6em; display: grid; min-width: 15em; max-width: 78vw; font-size: 18px; line-height: 1.3; background: var(--sheet); border: 1px solid var(--ink); box-shadow: 0 12px 36px #0007; }
+.word-value:hover { background-image: linear-gradient(var(--accent), var(--accent)); }
+.word-options { position: absolute; z-index: 4; left: 0; top: 100%; overflow: auto; overscroll-behavior: contain; display: grid; min-width: 15em; max-width: 78vw; font-size: 18px; line-height: 1.3; background: var(--sheet); border: 1px solid var(--ink); box-shadow: 0 12px 36px #0007; }
 .word-options button { min-height: 44px; padding: 8px 14px; text-align: left; background: none; border: 0; }
 .word-options button:hover, .word-options button:focus-visible { background: color-mix(in srgb, var(--ink) 10%, transparent); outline-offset: -2px; }
 .word-options [aria-selected=true] { color: var(--accent); }
-.begin { font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; }
+.begin { font: 400 24px/1 var(--font-title); min-height: 58px; padding: 0 1.6em; position: sticky; bottom: 0; z-index: 3; box-shadow: 0 0 0 6px var(--sheet); }
 
 .chapters { background: #14110ef2; }
 .chapters > * { max-width: 620px; margin-inline: auto; }
@@ -180,11 +179,21 @@ input.word-value { outline-offset: 1px; }
 .lobby { display: grid; align-content: center; justify-items: start; gap: 14px; max-width: 560px; margin: auto; }
 .lobby input { background: none; border: 0; border-bottom: 1.5px dashed var(--accent); padding: 6px 2px; }
 
+.is-ended [data-edge=bottom] { visibility: hidden; } /* the card lies on top of it */
+@media (max-width: 560px) { /* short enough to leave the whole board in sight */
+  .ending { padding: 16px 18px 18px; }
+  .ending h2 { font-size: 26px; }
+  .ending-text { margin-top: 6px; line-height: 1.3; }
+  .ending-fact { margin-top: 4px; font-size: 15px; }
+  .ending .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .ending .action { padding-inline: .5em; }
+}
+@media (min-aspect-ratio: 105/100) { /* the board is in the middle, so the card goes to the side */
+  .ending { left: auto; right: 20px; transform: none; width: min(34vw, 420px); max-height: 92dvh; animation: words .5s; }
+}
 @media (max-height: 500px) and (orientation: landscape) {
-  .ending { left: auto; right: 12px; transform: none; width: min(46vw, 420px); max-height: 92dvh; animation: none; }
   .film-bar + .film-bar { min-height: 26dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
-  .action.holding::after { transition-duration: var(--hold) !important; }
 }

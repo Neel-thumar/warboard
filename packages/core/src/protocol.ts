@@ -56,7 +56,7 @@ const oneOf = <T,>(value: unknown, options: readonly T[], fallback: T): T =>
 /** Anything from the network or storage is untrusted. */
 export function cleanPlayer(value: unknown, fallback: Player = { name: '' }): Player {
   const name = (value as Partial<Player> | null)?.name;
-  return { name: typeof name === 'string' ? name.replace(/\p{C}/gu, '').slice(0, 20) : fallback.name };
+  return { name: typeof name === 'string' ? name.replace(/\p{C}/gu, '').slice(0, 28) : fallback.name };
 }
 export const cleanWorld = (value: unknown, fallback: WorldId = 'breakfast'): WorldId => oneOf(value, WORLD_IDS, fallback);
 export const cleanGesture = (value: unknown): Gesture | null => oneOf(value, [...GESTURES, null], null);

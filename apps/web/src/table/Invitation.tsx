@@ -1,6 +1,6 @@
 /** Setting up a game as one sentence. Every underlined word can be changed; "Begin" is always one tap away. */
 import type { Color, TimeControl, WorldId } from '@chess/core';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ONLINE, createRoom, inviteLink, rememberRoom } from '../online/api';
 import { Face, OPPONENTS } from '../opponents';
 import type { Wish } from '../state/storage';
@@ -38,6 +38,18 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
     addEventListener('pointerdown', away, true);
     return () => removeEventListener('pointerdown', away, true);
   }, [open]);
+  // Open towards the side with more room, and never past an edge of the screen.
+  const list = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const l = list.current;
+    if (!l) return;
+    const word = box.current!.querySelector('button')!.getBoundingClientRect();
+    const below = innerHeight - word.bottom - 12, above = word.top - 12;
+    const up = below < l.offsetHeight && above > below;
+    l.style.cssText = `max-height:${Math.max(120, up ? above : below)}px;${up ? 'top:auto;bottom:100%;' : ''}`;
+    const r = l.getBoundingClientRect();
+    l.style.marginLeft = `${Math.min(0, innerWidth - 12 - r.right)}px`;
+  }, [open]);
   const move = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       setOpen(false);
@@ -53,7 +65,7 @@ function Word<T>({ value, options, name, onChange }: { value: string; name: stri
     <span className="word" ref={box} onKeyDown={move}>
       <button type="button" className="word-value" aria-haspopup="listbox" aria-expanded={open} aria-label={`${name}: ${value}`} onClick={() => setOpen(!open)}>{value}</button>
       {open && (
-        <span className="word-options" role="listbox" aria-label={name}>
+        <span ref={list} className="word-options" role="listbox" aria-label={name}>
           {options.map((o) => (
             <button
               key={o.label} type="button" role="option" aria-selected={o.label === value} tabIndex={-1}
@@ -75,7 +87,7 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   const sides = mod?.sides ?? { w: 'White', b: 'Black' };
   const name = (color: Color, label: string) => (
     <input
-      className="word-value" aria-label={label} placeholder={color === 'w' ? 'somebody' : 'somebody else'} maxLength={20} autoComplete="off"
+      className="word-value" aria-label={label} placeholder={color === 'w' ? 'somebody' : 'somebody else'} maxLength={28} autoComplete="off"
       size={Math.max(8, (w.names[color] || 'somebody else').length)}
       value={w.names[color]} onChange={(e) => change({ names: { ...w.names, [color]: e.target.value } })}
     />

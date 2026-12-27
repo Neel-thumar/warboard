@@ -105,7 +105,7 @@ export type HudSide = {
   /** Opponent portrait, when there is one. */
   face?: React.ReactNode;
 };
-export type HudAction = { id: string; label: string; run(): void; disabled?: boolean; hold?: boolean; primary?: boolean };
+export type HudAction = { id: string; label: string; run(): void; disabled?: boolean; primary?: boolean };
 /** The app decides what can be done; the world decides what the interface looks like. */
 export type HudProps = {
   top: HudSide;

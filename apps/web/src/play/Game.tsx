@@ -74,7 +74,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const [focus, setFocus] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<Pick<Move, 'from' | 'to'> | null>(null);
   const [review, setReview] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | null>(net && !rival ? 'invite' : null);
+  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | null>(net && !rival ? 'invite' : null);
   const [ending, setEnding] = useState(!!match.result);
   const [film, setFilm] = useState(false);
   const [poster, setPoster] = useState<HTMLCanvasElement | null>(null);
@@ -126,11 +126,22 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion && !film;
   const targets = useMemo(() => (selected && playing ? legalTargets(match.game, selected) : []), [match.game, selected, playing]);
 
+  /** Everybody here has a name; touching somebody is how you learn it. */
+  const introduce = (p: PieceState) => {
+    const who = `${mod.character(p.id, p.type)}, ${WORDS[p.type]}`;
+    return who[0]!.toUpperCase() + who.slice(1);
+  };
+  const chosen = selected ? pieces[view]!.find((p) => p.square === selected) : undefined;
+
   function press(square: Square): 'drag' | 'done' | 'none' {
     // A touch on the board ends the scene and still counts.
     if (stage.current?.skip()) cut.current++;
     else cut.current = 0;
-    if (!interactive) return 'none';
+    const seen = pieces[view]!.find((p) => p.square === square);
+    if (!interactive) {
+      if (seen) say(introduce(seen));
+      return 'none';
+    }
     const piece = position.pieces.find((p) => p.square === square);
     if (selected && targets.includes(square)) {
       attempt(selected, square);
@@ -145,6 +156,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       return 'drag';
     }
     setSelected(null);
+    if (seen) say(introduce(seen));
     return 'none';
   }
   const drop = (from: Square, to: Square | null) => {
@@ -184,7 +196,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     setReview(null);
     setSheet(null);
     let gone = false;
-    void stage.current?.idle().then(() => setTimeout(() => !gone && setEnding(true), motion === 'off' ? 100 : 700));
+    void stage.current?.idle().then(() => setTimeout(() => !gone && setEnding(true), motion === 'off' ? 100 : 1700));
     return () => {
       gone = true;
       over.current = false;
@@ -265,7 +277,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       name: names[color] || mod.sides[color],
       time: time(color),
       active: playing && turn === color,
-      check: shown?.check !== undefined && shown.color !== color,
+      check: !(match.result && view === total) && shown?.check !== undefined && shown.color !== color,
       taken: beats.slice(0, view).flatMap((b) => (b.capture && b.color === color ? [{ id: b.capture.id, type: b.victim!.type }] : [])),
       ...(isRival && bot && { status: bot.status, face: bot.face }),
       ...(isRival && status && { status: status.text }),
@@ -284,7 +296,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         bot.offerDraw();
       } else dispatch({ type: 'offerDraw' }, (m) => offerDraw(m, mover));
     }, { disabled: !canAct || total < 2 || !!match.drawOffer || match.offeredAt[mover] === total || review !== null || drawTold });
-    add('resign', 'Resign', () => dispatch({ type: 'resign' }, (m) => resign(m, mover, Date.now())), { hold: true, disabled: total === 0 || !canAct });
+    add('resign', 'Resign', () => setSheet('resign'), { disabled: total === 0 || !canAct });
     if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
   } else add('ending', 'The end', () => setEnding(true), { primary: true });
   if (canFlip) add('flip', 'Turn the table', () => onFlip(!flipped));
@@ -308,7 +320,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const endActions: HudAction[] = [];
   if (result) {
     if (total > 3 && !plain && motion !== 'off' && keyMoments(beats).length > 2) {
-      endActions.push({ id: 'film', label: 'Watch the film of this game', run: () => { setEnding(false); setFilm(true); } });
+      endActions.push({ id: 'film', label: 'Watch the film', run: () => { setEnding(false); setFilm(true); } });
     }
     if (!plain) endActions.push({ id: 'keep', label: 'Keep the picture', run: () => void stage.current?.poster().then((p) => p && setPoster(p)) });
     endActions.push({
@@ -380,7 +392,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         <mod.Hud
           top={side(other(bottom))}
           bottom={side(bottom)}
-          line={line}
+          line={chosen ? { text: introduce(chosen), key: -1 - pieces[view]!.indexOf(chosen) } : line}
           actions={actions}
           tools={tools}
           onHistory={() => setSheet('story')}
@@ -426,6 +438,14 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           <div className="actions">
             <button type="button" className="action" onClick={() => setSheet(null)}>Stay</button>
             <button type="button" className="action primary" data-autofocus onClick={onLeave}>Leave</button>
+          </div>
+        </Sheet>
+      )}
+      {sheet === 'resign' && playing && (
+        <Sheet title="Give up this game?" onClose={() => setSheet(null)}>
+          <div className="actions">
+            <button type="button" className="action" data-autofocus onClick={() => setSheet(null)}>Play on</button>
+            <button type="button" className="action primary" onClick={() => { setSheet(null); dispatch({ type: 'resign' }, (m) => resign(m, you ?? turn, Date.now())); }}>Resign</button>
           </div>
         </Sheet>
       )}

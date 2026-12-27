@@ -69,7 +69,10 @@ try {
         if (!game.quick) await page.waitForTimeout(120);
       }
       const act = (label) => page.getByRole('button', { name: label }).first();
-      if (game.then === 'resign') await act('Resign').evaluate((e) => e.click());
+      if (game.then === 'resign') {
+        await act('Resign').evaluate((e) => e.click());
+        await page.locator('dialog[open]').getByRole('button', { name: 'Resign' }).click();
+      }
       if (game.then === 'draw') { await act('Offer a draw').click(); await act('Agree').click(); }
       if (game.then === 'flag') await page.clock.runFor(61_000);
       if (game.then === 'refresh') {
