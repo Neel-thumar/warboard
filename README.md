@@ -1,7 +1,7 @@
 # Small Wars
 
-Chess with standard rules. The first page is a professional board: make a move and the game begins. Further down
-the same table lie three story worlds, where a game is told as a short film:
+Chess with standard rules. The first page is a professional board: make a move and the game begins. Scroll,
+and the same board turns into three story worlds, where a game is told as a short film:
 
 - **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
 - **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp

@@ -89,7 +89,7 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 
 # Project
 
-- What it is: "Small Wars" (code name `warboard`), standard chess: a professional board on the first page, and story worlds further down the same table. Low server cost, mobile app later.
+- What it is: "Small Wars" (code name `warboard`), standard chess: a professional board on the first page, which turns into the story worlds as one scrolls. Low server cost, mobile app later.
 - Stack: TypeScript, React, Vite, three.js, chess.js, npm workspaces. Art, animation and sound are our own code; fonts are OFL.
 - Install, run, test, build: `npm install`, `npm run dev`, `npm test`, `npm run build`. The online server needs Node 22.19+ (`npm run dev:online`).
 - See one world alone: `/lab.html?world=<id>&live`. Photograph any moment as a contact sheet: `node tools/film.mjs` (usage in the file).
@@ -101,6 +101,7 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 - Never push or deploy without the user's word: pushing `main` publishes the site.
 
 ## Map
+- the first page: `docs/design/home.md`
 - look, worlds, timings, comfort: `docs/design/spec.md`
 - what makes it exciting and what to avoid: `docs/design/psychology.md`
 - features, stack, build order: `_context/plan.md`

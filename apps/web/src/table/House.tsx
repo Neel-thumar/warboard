@@ -1,4 +1,4 @@
-/** The way from the front door to a game and back: the dark table, the setup sentence, the game. */
+/** The way from the front door to a game and back: the first page, the setup sentence, the game. */
 import { newMatch, playMove, type Color, type Move, type Match, type WorldId } from '@chess/core';
 import { useEffect, useRef, useState } from 'react';
 import { Game } from '../play/Game';
@@ -9,9 +9,8 @@ import { CHAPTERS, type Chapter } from '../story/chapters';
 import { useWorld } from '../worlds/useWorld';
 import { cast, type OpponentId } from '../opponents';
 import { nameOf } from '../play/bot';
-import { Chapters } from './Chapters';
 import { Invitation } from './Invitation';
-import { Home, type Way } from './Home';
+import { Home, type Spot, type Way } from '../home/Home';
 
 const newKey = () => Math.random().toString(36).slice(2);
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
@@ -26,16 +25,16 @@ function seatNames(mode: Mode, wish: Wish): Record<Color, string> {
 export function House({ state }: { state: SavedState }) {
   const { saved, update } = state;
   const [session, setSession] = useState<Session | null>(null);
-  /** The object being held: its world is loading while the question is asked. */
+  /** The world that was chosen: it is loading while the question is asked. */
   const [world, setWorld] = useState<WorldId | null>(null);
-  const [place, setPlace] = useState<'table' | 'invitation' | 'chapters'>('table');
+  const [place, setPlace] = useState<'home' | 'invitation'>('home');
   const [way, setWay] = useState<Way | null>(null);
-  /** Which stretch of the table one comes back to. */
-  const [at, setAt] = useState<'board' | 'worlds'>('board');
+  /** Which part of the first page one comes back to. */
+  const [at, setAt] = useState<Spot>('classic');
   const { module, failed, retry } = useWorld(session?.world ?? world);
   const motion = saved.settings.motion ?? (matchMedia('(prefers-reduced-motion: reduce)').matches ? 'calm' : 'full');
   const [leaving, setLeaving] = useState(false);
-  /** The world lies behind its setup page; the table is not seen. */
+  /** The world lies behind its setup page; the first page is not seen. */
   const [covered, setCovered] = useState(false);
 
   const skin = module && (session || place === 'invitation') ? module.skin : null;
@@ -57,10 +56,10 @@ export function House({ state }: { state: SavedState }) {
   function begin(mode: Mode, worldId: WorldId, wish: Wish, match: Match, flipped: boolean, fresh = true) {
     setLeaving(true);
     setTimeout(() => setLeaving(false), 900);
-    // Once a world lies behind the setup page, the table is not shown again on the way into the game.
+    // Once a world lies behind the setup page, the first page is not shown again on the way into the game.
     if (covered) setLeaving(false);
     setSession({ key: newKey(), match, world: worldId, mode, flipped, names: seatNames(mode, wish), fresh });
-    setPlace('table');
+    setPlace('home');
   }
   function start(wish: Wish) {
     update({ wish });
@@ -83,11 +82,11 @@ export function House({ state }: { state: SavedState }) {
     begin({ kind: 'solo', opponent: against, you: 'w' }, 'classic', wish, playMove(newMatch(null), move, Date.now()), false);
   }
   function leave() {
-    setAt(session?.world === 'classic' ? 'board' : 'worlds');
+    setAt(session?.mode.kind === 'story' ? 'story' : session?.world ?? 'classic');
     setSession(null);
     setWorld(null);
     setCovered(false);
-    setPlace(session?.mode.kind === 'story' ? 'chapters' : 'table');
+    setPlace('home');
   }
   function again() {
     const s = session!;
@@ -144,22 +143,18 @@ export function House({ state }: { state: SavedState }) {
       {(!session || leaving) && (
         <Home
           at={at}
-          busy={!!session || place !== 'table'}
-          lent={!!session || world === 'classic'}
+          busy={!!session || place !== 'home'}
+          leaving={!!session}
           motion={motion}
+          soundOn={saved.settings.sound}
+          onSound={(on) => state.settings({ sound: on })}
+          done={saved.chapters}
+          against={saved.wish.against}
           unfinished={unfinished && { world: unfinished.world, resume: () => resume(unfinished) }}
-          onPlay={(w) => { setAt('board'); setWay(w); setWorld('classic'); setPlace('invitation'); }}
+          onPlay={(w, opponent) => { if (opponent) update({ wish: { ...saved.wish, against: opponent } }); setWay(w); setWorld('classic'); setPlace('invitation'); }}
+          onWorld={(id) => { setWay(null); setWorld(id); setPlace('invitation'); }}
+          onChapter={open}
           onMove={touchMove}
-          table={{
-            held: world === 'classic' ? null : world,
-            gone: !!session || covered,
-            found: saved.found,
-            ...(saved.last && { last: saved.last }),
-            motion: saved.settings.motion,
-            unfinished: unfinished && unfinished.world !== 'classic' ? { world: unfinished.world, resume: () => resume(unfinished) } : null,
-            onTake: (id) => { setAt('worlds'); setWay(null); setWorld(id); setPlace('invitation'); },
-            onStory: () => { setAt('worlds'); setPlace('chapters'); },
-          }}
         />
       )}
       {!session && place === 'invitation' && world && (
@@ -171,14 +166,11 @@ export function House({ state }: { state: SavedState }) {
           wish={{ ...saved.wish, world }}
           onSave={(wish) => state.now({ wish })}
           onBegin={start}
-          onBack={() => { setWorld(null); setCovered(false); setPlace('table'); }}
+          onBack={() => { setWorld(null); setCovered(false); setPlace('home'); }}
           onCovered={() => setCovered(true)}
           way={way}
           motion={motion}
         />
-      )}
-      {!session && place === 'chapters' && (
-        <Chapters done={saved.chapters} onOpen={open} onBack={() => setPlace('table')} />
       )}
     </>
   );

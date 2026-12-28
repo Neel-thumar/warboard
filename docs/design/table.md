@@ -1,4 +1,6 @@
-# The dark table (the worlds)
+# The dark table (no longer shown)
+Since 2026-12-28 the first page is `docs/design/home.md`; this table is unused and waits to be deleted. Of "Adding a world", steps 1, 2, 3 and 6 to 8 still hold; instead of 4 and 5 a world needs a skin in `apps/web/src/home/skins` and a stop in `home/plan.ts`.
+
 The second panel of the home page, under the professional board. A real place at night: one lamp out of frame, three things somebody left for you, and a corner of an ordinary chessboard with a king and a pawn, so that nobody has to guess what this is. Code: `apps/web/src/table/scene`, words in `Table.tsx`.
 
 ## Rules

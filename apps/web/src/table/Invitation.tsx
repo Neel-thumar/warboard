@@ -9,8 +9,7 @@ import type { Motion, WorldModule } from '../worlds/types';
 import { useWide } from '../ui/useWide';
 import { useInsets } from '../play/useInsets';
 import { Waiting } from '../stage/Waiting';
-import type { Way } from './Home';
-import { frontInsets } from './Showcase';
+import type { Way } from '../home/Home';
 
 const TIMES: (TimeControl | null)[] = [
   null,
@@ -104,16 +103,13 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle');
   const page = useRef<HTMLFormElement>(null);
   const beside = useWide();
-  const measured = useInsets(page, false, `${!!mod}${beside}`);
-  // The board of the first page stays where it is while the question is asked over it.
-  const front = way ? frontInsets.current : null;
-  const insets = front ? { ...front, right: Math.max(front.right, measured.right) } : measured;
-  // The camera first falls into the object on the table; then the world itself is there.
+  const insets = useInsets(page, false, `${!!mod}${beside}`);
+  // The first page stays in sight until the world itself is there.
   const [seen, setSeen] = useState(false);
-  const [shown, setShown] = useState(!!way);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!seen) return;
-    const show = setTimeout(() => setShown(true), Math.max(0, (motion === 'full' ? 1000 : 250) - (performance.now() - taken.current)));
+    const show = setTimeout(() => setShown(true), Math.max(0, (motion === 'full' ? 300 : 100) - (performance.now() - taken.current)));
     return () => clearTimeout(show);
   }, [seen]);
   const taken = useRef(performance.now());
@@ -175,7 +171,7 @@ export function Invitation({ world, mod, failed, wish, onRetry, onSave, onBegin,
           motion={motion === 'full' ? 'full' : 'calm'} still={motion === 'off'} onSeen={() => setSeen(true)}
         />
       )}
-      <button type="button" className="invitation-back" onClick={onBack}>{way ? 'Back' : 'Back to the table'}</button>
+      <button type="button" className="invitation-back" onClick={onBack}>{way ? 'Back' : 'Back to the worlds'}</button>
       {(mod || failed) && <div className="invitation-body" data-edge={beside ? 'right' : 'bottom'}>
         <h1>{way ? TITLES[way] : BLURBS[world].title}</h1>
         {!way && <p className="invitation-line">{BLURBS[world].line}</p>}

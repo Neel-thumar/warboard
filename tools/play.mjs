@@ -63,9 +63,10 @@ try {
       }, [world, o.motion, !!game.clock]);
       if (game.clock) await page.clock.install();
       await page.goto(process.env.URL ?? 'http://localhost:5173/');
-      const object = { classic: 'pass and play', breakfast: 'egg cup', paper: 'closed book', ink: 'scroll' }[world];
-      await page.getByRole('button', { name: new RegExp(object, 'i') }).first().click();
-      await page.getByRole('button', { name: 'Begin' }).click();
+      const object = { classic: 'pass and play', breakfast: 'breakfast war', paper: 'paper crown', ink: 'unfinished scroll' }[world];
+      // The words of a world are on stage only while its place is scrolled to; the button works all the same.
+      await page.getByRole('button', { name: new RegExp(object, 'i') }).first().evaluate((e) => e.click());
+      await page.getByRole('button', { name: 'Begin', exact: true }).click();
       await page.locator('.board').waitFor({ state: 'attached' });
       const status = page.locator('.game > p[role=status]');
       const press = (s) => page.locator(`[data-square=${s}]`).evaluate((e) => e.click());

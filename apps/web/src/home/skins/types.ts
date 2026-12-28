@@ -1,0 +1,56 @@
+import type { Color, PieceSymbol, WorldId } from '@chess/core';
+
+export type G = CanvasRenderingContext2D;
+/** Where everything lies on the stage, in CSS pixels. x, y: corner of square a8. */
+export type Layout = { w: number; h: number; x: number; y: number; cell: number; wide: boolean };
+
+/** What visitors have done to a place. It stays until the page is reloaded. */
+export type Mess = {
+  /** The sun hangs in the paper sky instead of the moon. */
+  day: number;
+  dayGoal: number;
+  /** Ink dropped on the scroll: board units from a8, and how much has grown out of it. */
+  blots: { x: number; y: number; seed: number; age: number }[];
+  /** Seconds since the coffee was touched. */
+  ripple: number;
+  /** How often each piece was touched. */
+  touched: Map<string, number>;
+};
+
+export type Skin = {
+  id: WorldId;
+  /** Frame colours: dots and rings on the squares. */
+  mark: string;
+  last: string;
+  /** Paints the resting place once: everything that does not move. */
+  ground(g: G, l: Layout): void;
+  /** In a square of 100 by 100, feet at y = 88. `act` 0..1: its own little trick; `hurt`: how often it was touched. */
+  piece(g: G, type: PieceSymbol, color: Color, act: number, hurt: number): void;
+  /** What a capture leaves on the square (100 by 100). */
+  trace(g: G, seed: number, color: Color): void;
+  /** Moving scenery between the ground and the pieces. */
+  life(g: G, l: Layout, t: number, mess: Mess): void;
+  /** The upper border of this place as it comes in over the one before. Runs from left to right, y from 0. */
+  edge(w: number): [number, number][];
+  /** Drawn along that border, inside this place. The origin is the border's left end. */
+  rim(g: G, line: Path2D, w: number): void;
+  /** Somebody touched the scenery. True if something answered. */
+  touch?(l: Layout, x: number, y: number, mess: Mess): 'cup' | 'moon' | 'ink' | null;
+};
+
+/** The same number for the same seed, always. */
+export const chance = (seed: number) => { let s = seed * 7919 + 13; return () => { s = (s * 16807 + 11) % 2147483647; return (s & 0xffff) / 0x10000; }; };
+export const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+export const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+export const each = (fn: (file: number, rank: number, dark: boolean) => void) => { for (let i = 0; i < 64; i++) fn(i % 8, i >> 3, (i + (i >> 3)) % 2 === 1); };
+/** Coordinates in the margin of the board. */
+export function letters(g: G, l: Layout, font: string, color: string, gap: number, size = 0.19) {
+  g.font = `${Math.max(9, l.cell * size)}px ${font}`;
+  g.fillStyle = color;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  for (let i = 0; i < 8; i++) {
+    g.fillText('abcdefgh'[i]!, l.x + (i + 0.5) * l.cell, l.y + (8 + gap) * l.cell);
+    g.fillText(String(8 - i), l.x - gap * l.cell, l.y + (i + 0.5) * l.cell);
+  }
+}
