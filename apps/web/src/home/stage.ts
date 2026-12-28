@@ -11,7 +11,7 @@ import { clamp, mix, type Answer, type G, type Layout, type Mess, type Skin } fr
 import { woodReady } from './skins/wood';
 
 const SKINS: Skin[] = STOPS.map((s) => SKIN[s.id]);
-const BREAKFAST = STOPS.findIndex((s) => s.id === 'breakfast'), PAPER = STOPS.findIndex((s) => s.id === 'paper'), INK = STOPS.findIndex((s) => s.id === 'ink');
+const BREAKFAST = STOPS.findIndex((s) => s.id === 'breakfast'), BRICKS = STOPS.findIndex((s) => s.id === 'bricks'), PAPER = STOPS.findIndex((s) => s.id === 'paper'), INK = STOPS.findIndex((s) => s.id === 'ink');
 const story = getTimeline(restoreGame(OPERA.split(' ').map((m) => ({ from: m.slice(0, 2), to: m.slice(2) }) as Move))!);
 const start = newGame();
 const fileOf = (s: string) => s.charCodeAt(0) - 97, rowOf = (s: string) => 8 - Number(s[1]);
@@ -22,15 +22,18 @@ const LEAN = -0.07;
 
 type Bit = { x: number; y: number; vx: number; vy: number; turn: number; spin: number; age: number; life: number; size: number; color: string; kind: 'chip' | 'drop' | 'puff' };
 type Touch = { age: number; count: number };
-/** What a visitor has done to the four places; it outlives a game. */
+/** What a visitor has done to the places; it outlives a game. */
 const mess: Mess = { day: 0, dayGoal: 0, blots: [], ripple: 9, touched: new Map(), own: {} };
 let entered = false;
+
+/** Where the next place begins: heights at the left and right side, how far below it the words start, and its outline (for `polygon()`, from right to left). */
+export type Border = { left: number; right: number; under: number; steps?: string };
 
 export type StageHost = {
   motion(): Motion | 'off';
   /** The board's place, so that the words can stand beside it. */
   onLayout(l: Layout): void;
-  onNow(now: Now, border: { left: number; right: number }): void;
+  onNow(now: Now, border: Border): void;
   onMove(move: Move): void;
 };
 
@@ -65,11 +68,12 @@ export class Stage {
 
   constructor(private readonly canvas: HTMLCanvasElement, private readonly host: StageHost) {
     this.g = canvas.getContext('2d', { alpha: false })!;
-    const again = (i: number) => { this.grounds[i] = null; for (const k of this.sprites.keys()) if (k[0] === String(i)) this.sprites.delete(k); this.wake(); };
+    const again = (i: number) => { this.grounds[i] = null; this.work = null; for (const k of this.sprites.keys()) if (k[0] === String(i)) this.sprites.delete(k); this.wake(); };
     if (entered) this.born = 9;
     // Letters are painted into the pictures: they are painted again when the typeface is there.
     void Promise.all([woodReady(), document.fonts.load("16px 'Alegreya Variable'").catch(() => {})]).then(() => { if (this.gone) return; this.ready = true; again(0); again(1); this.ahead(); });
     void Promise.all([paperReady(), document.fonts.load("16px 'Sorts Mill Goudy'").catch(() => {})]).then(() => { if (!this.gone) again(PAPER); });
+    void document.fonts.load("600 16px 'Rubik Variable'").then(() => { if (!this.gone) again(BRICKS); }, () => {});
   }
   dispose() { this.gone = true; cancelAnimationFrame(this.raf); clearTimeout(this.later); this.free(); }
   private free() { for (const c of [...this.grounds, ...this.sprites.values()]) if (c) c.width = 0; this.grounds = []; this.sprites.clear(); this.work = null; }
@@ -121,7 +125,11 @@ export class Stage {
     if (this.host.motion() !== 'full') { now.ply = Math.floor(now.ply + 0.001); if (now.next > 0) { if (now.next >= 0.5) now.at++; now.next = 0; } }
     this.now = now;
     if (this.now.at !== this.seenAt) { this.seenAt = this.now.at; if (this.ready) this.ahead(); }
-    this.host.onNow(now, this.border());
+    const b = this.border(), next = now.next > 0 ? SKINS[now.at + 1] : undefined, l = this.l;
+    const line = (x: number) => b.left + (b.right - b.left) * (x / l.w), edge = next && this.borders[now.at + 1]!, thin = edge ? Math.ceil(edge.length / 60) : 1;
+    const points = next && (next.steps?.(l, line, true) ?? edge!.filter((_, k) => k % thin === 0 || k === edge!.length - 1).map(([u, dy]) => [u * l.w, line(u * l.w) + dy] as const));
+    const steps = points?.reverse().map(([x, y]) => `${x.toFixed(1)}px ${y.toFixed(1)}px`).join();
+    this.host.onNow(now, { ...b, under: next?.under?.(l) ?? 40, ...(steps && { steps }) });
   }
 
   private frame = (stamp: number) => {
@@ -175,7 +183,7 @@ export class Stage {
     for (const end = performance.now() + 4; !this.work.done && performance.now() < end;) this.work.done = !!this.work.steps.next().done;
   }
   /** The next places are painted while nobody waits for them, one at a time; those far away are let go, so that memory stays small. */
-  private ahead() {
+  private ahead(pause = 350) {
     clearTimeout(this.later);
     this.later = setTimeout(() => {
       if (this.gone || !this.ready || !this.awake) return;
@@ -183,18 +191,21 @@ export class Stage {
       this.grounds.forEach((c, k) => { if (c && Math.abs(k - at) > 2) { c.width = 0; this.grounds[k] = null; } });
       const i = [at, at + 1, at - 1, at + 2].find((k) => SKINS[k] && !this.grounds[k]);
       if (i === undefined) return;
-      // What is being prepared frame by frame is not forced now, or the page would stand still for a moment.
-      const wait = !!SKINS[i]!.prepare && this.now.at > 0 && this.host.motion() === 'full' && !(this.work?.i === i && this.work.done);
-      if (this.screens === this.goal && !wait) {
+      // Heavy work is never forced here, or the page would stand still for a moment: a little of it now, and soon some more.
+      if (SKINS[i]!.prepare && i !== at) {
+        this.prepare();
+        if (this.work && !(this.work.i === i && this.work.done)) { this.ahead(16); return; }
+      }
+      if (this.screens === this.goal) {
         this.ground(i);
         for (const color of ['w', 'b'] as const) for (const type of ['p', 'n', 'b', 'r', 'q', 'k'] as const) this.sprite(i, { type, color }, 0, false);
       }
       this.ahead();
-    }, 350);
+    }, pause);
   }
   /** Painted once for this size: 160 by 160 units around the square, so that tall ones fit. */
   private sprite(i: number, p: Pick<PieceState, 'type' | 'color'>, hurt: number, fright: boolean) {
-    const key = `${i}${p.color}${p.type}${i === BREAKFAST && p.type === 'p' ? Math.min(3, hurt) : 0}${fright ? 1 : 0}`;
+    const key = `${i}${p.color}${p.type}${SKINS[i]!.faces ? hurt : i === BREAKFAST && p.type === 'p' ? Math.min(3, hurt) : 0}${fright ? 1 : 0}`;
     let c = this.sprites.get(key);
     if (!c) {
       const px = Math.ceil(this.l.cell * this.dpr * 1.6);
@@ -219,13 +230,16 @@ export class Stage {
       const dusk = g.createLinearGradient(0, b.left - 34, 0, b.left + 8);
       dusk.addColorStop(0, 'rgba(10,14,14,0)'); dusk.addColorStop(1, 'rgba(10,14,14,.3)');
       g.save(); g.transform(1, (b.right - b.left) / l.w, 0, 1, 0, 0); g.fillStyle = dusk; g.fillRect(0, b.left - 34, l.w, 60); g.restore();
-      this.borders[i]!.forEach(([u, dy], k) => { const x = u * l.w; if (k) { line.lineTo(x, dy); region.lineTo(x, y(u) + dy); } else { line.moveTo(x, dy); region.moveTo(x, y(u) + dy); } });
+      const own = SKINS[i]!.steps?.(l, (x) => y(x / l.w));
+      if (own) own.forEach(([x, dy], k) => (k ? region.lineTo(x, dy) : region.moveTo(x, dy)));
+      else this.borders[i]!.forEach(([u, dy], k) => { const x = u * l.w; if (k) { line.lineTo(x, dy); region.lineTo(x, y(u) + dy); } else { line.moveTo(x, dy); region.moveTo(x, y(u) + dy); } });
       region.lineTo(l.w, l.h + 9); region.lineTo(0, l.h + 9); region.closePath();
       g.save(); g.clip(region);
       this.place(i);
       g.transform(1, (b.right - b.left) / l.w, 0, 1, 0, b.left);
-      SKINS[i]!.rim(g, line, l.w);
+      if (!own) SKINS[i]!.rim(g, line, l.w);
       g.restore();
+      SKINS[i]!.wall?.(g, l, (x) => y(x / l.w));
     }
     for (const b of this.bits) {
       const k = 1 - b.age / b.life;
@@ -248,34 +262,36 @@ export class Stage {
     for (let k = 0; k < done; k++) { const c = story.events[k]!.capture; if (c) inSquare(c.square, () => skin.trace(g, k + 1, story.events[k]!.color === 'w' ? 'b' : 'w')); }
 
     const pieces = story.pieces[done]!.map((p) => {
-      let x = fileOf(p.square), y = rowOf(p.square), hop = 0, alpha = 1, lean = 0;
+      let x = fileOf(p.square), y = rowOf(p.square), hop = 0, alpha = 1, lean = 0, burst = 0;
       const go = (from: string, to: string, high: number) => { x = mix(fileOf(from), fileOf(to), t); y = mix(rowOf(from), rowOf(to), t); hop = Math.sin(t * Math.PI) * high; lean = Math.sin(t * Math.PI * 2) * 0.09 * Math.sign(fileOf(to) - fileOf(from) || 1); };
       if (event?.id === p.id) go(event.from, event.to, p.type === 'n' ? 0.62 : p.type === 'r' || p.type === 'k' ? 0.05 : 0.14);
       else if (event?.castle?.rookId === p.id) go(event.castle.from, event.castle.to, 0.5);
-      if (event?.capture?.id === p.id) { const k = clamp((t - 0.7) / 0.3); alpha = 1 - k; lean = k * 0.9; hop = k * 0.25; }
+      if (event?.capture?.id === p.id && skin.burst) burst = clamp((now.ply - done - 0.42) / 0.56);
+      else if (event?.capture?.id === p.id) { const k = clamp((t - 0.7) / 0.3); alpha = 1 - k; lean = k * 0.9; hop = k * 0.25; }
       // They are set down one after the other when the page opens.
       const born = clamp((this.born - 0.12 - (Math.abs(x - 3.5) + (p.color === 'b' ? y : 7 - y) * 1.6) * 0.07) / 0.42);
       if (born < 1) { alpha *= clamp(born * 2.5); hop += (1 - outBack(born)) * 0.7; }
-      return { p, x, y, hop, alpha, lean, top: event?.id === p.id };
+      return { p, x, y, hop, alpha, lean, burst, top: event?.id === p.id };
     });
     // The back rows first, so that tall ones stand in front of those behind them.
     pieces.sort((a, b) => Number(a.top) - Number(b.top) || a.y - b.y);
     for (const a of pieces) {
-      if (a.alpha <= 0) continue;
-      const touch = this.touches.get(a.p.id), k = touch ? clamp(touch.age / 0.75) : 1, hurt = mess.touched.get(a.p.id) ?? 0;
+      if (a.alpha <= 0 || a.burst) continue;
+      const touch = this.touches.get(a.p.id), k = touch ? clamp(touch.age / 0.75) : 1, hurt = this.face(i, a.p.id);
       // One jump, a landing that gives, and out.
-      const jump = touch ? Math.sin(clamp(k / 0.55) * Math.PI) * 0.3 : 0, give = touch && k > 0.5 ? Math.sin(((k - 0.5) / 0.5) * Math.PI * 2) * 0.11 * (1 - k) * 2 : 0;
+      const jump = touch && !skin.lively ? Math.sin(clamp(k / 0.55) * Math.PI) * 0.3 : 0, give = touch && !skin.lively && k > 0.5 ? Math.sin(((k - 0.5) / 0.5) * Math.PI * 2) * 0.11 * (1 - k) * 2 : 0;
       const up = a.hop + jump + (this.lift.get(a.p.id) ?? 0) * 0.07 + (this.picked === a.p.square ? 0.1 : 0);
-      const act = touch && i === BREAKFAST ? Math.sin(clamp(touch.age / 0.95) * Math.PI) : 0, fright = i === PAPER && (!!touch || a.lean > 0.3);
+      const act = touch && skin.lively ? clamp(touch.age) : touch && i === BREAKFAST ? Math.sin(clamp(touch.age / 0.95) * Math.PI) : 0, fright = i === PAPER && (!!touch || a.lean > 0.3);
       const x = l.x + (a.x + 0.5) * cell, y = l.y + (a.y + 0.88 - up) * cell;
       g.save(); g.globalAlpha = a.alpha;
       const shade = i === BREAKFAST ? 'rgba(52,66,104,.24)' : i === PAPER ? 'rgba(29,51,64,.26)' : skin.shadow;
       if (shade) { g.fillStyle = shade; const s = 1 - Math.min(0.5, up); g.beginPath(); g.ellipse(x + cell * 0.07, l.y + (a.y + 0.89) * cell, cell * 0.3 * s, cell * 0.075 * s, 0, 0, 7); g.fill(); }
-      g.translate(x, y); g.rotate(a.lean + (touch ? Math.sin(k * 14) * 0.07 * (1 - k) : 0)); g.scale(1 + give, 1 - give);
-      if (act > 0.02) { g.scale(cell / 100, cell / 100); g.translate(-50, -88); skin.piece(g, a.p.type, a.p.color, a.p.type === 'k' ? clamp(touch!.age / 0.95) : act, hurt); }
+      g.translate(x, y); g.rotate(a.lean + (touch && !skin.lively ? Math.sin(k * 14) * 0.07 * (1 - k) : 0)); g.scale(1 + give, 1 - give);
+      if (act > 0.02 && act < 1) { g.scale(cell / 100, cell / 100); g.translate(-50, -88); skin.piece(g, a.p.type, a.p.color, a.p.type === 'k' ? clamp(touch!.age / 0.95) : act, hurt); }
       else g.drawImage(this.sprite(i, a.p, hurt, fright), -0.8 * cell, -1.18 * cell, 1.6 * cell, 1.6 * cell);
       g.restore();
     }
+    for (const a of pieces) if (a.burst) inSquare(a.p.square, () => skin.burst!(g, a.p.type, a.p.color, a.burst, done + 1));
     if (this.picked && i === 0) {
       const p = at(this.picked);
       g.strokeStyle = skin.mark; g.lineWidth = cell * 0.06; g.strokeRect(p.x + cell * 0.03, p.y + cell * 0.03, cell * 0.94, cell * 0.94);
@@ -285,6 +301,8 @@ export class Stage {
   }
 
   // ------------------------------------------------------------------ touch
+  /** Which of its faces a piece shows here, after all the touches. */
+  private face(i: number, id: string) { const { faces, id: world } = SKINS[i]!; return faces ? (mess.own[`${world}:${id}`] ?? 0) % faces : (mess.touched.get(id) ?? 0); }
   /** The place under this point, and the piece there. */
   private under(x: number, y: number) {
     const { l, now } = this, b = this.border(), line = b.left + (b.right - b.left) * (x / l.w);
@@ -328,8 +346,9 @@ export class Stage {
   private poke(i: number, p: PieceState) {
     const { l } = this, x = l.x + (fileOf(p.square) + 0.5) * l.cell, y = l.y + (rowOf(p.square) + 0.4) * l.cell, n = (mess.touched.get(p.id) ?? 0) + (i === BREAKFAST ? 1 : 0);
     mess.touched.set(p.id, n);
+    if (SKINS[i]!.faces) { const key = `${SKINS[i]!.id}:${p.id}`; mess.own[key] = (mess.own[key] ?? 0) + 1; }
     this.touches.set(p.id, { age: 0, count: n });
-    if (this.host.motion() !== 'full') this.touches.get(p.id)!.age = 0.6;
+    if (this.host.motion() !== 'full') this.touches.get(p.id)!.age = SKINS[i]!.lively ? 1 : 0.6;
     SKINS[i]!.poke?.(p.type, p.color, x, y, this.answer(p));
     if (i === BREAKFAST) {
       if (p.type === 'r') this.fly(x, y - l.cell * 0.4, 9, ['#a8662a', '#d79a4c'], 'chip', 210);

@@ -14,6 +14,8 @@ export type StageHandle = {
   project(square: Square): { x: number; y: number; size: number } | null;
   gesture(color: Color, gesture: Gesture): void;
   poster(): Promise<HTMLCanvasElement | null>;
+  /** Back to the playing view, after the player has looked around. */
+  unturn(): void;
 };
 
 type Props = {
@@ -40,6 +42,8 @@ type Props = {
   onSay(line: string): void;
   onFound(secret: string): void;
   onFail(): void;
+  /** The player has turned the camera (true) or brought it back; squares are elsewhere on the screen now. */
+  onTurn?(turned: boolean): void;
 };
 
 const DRAG = 7;
@@ -57,6 +61,8 @@ export function Stage(props: Props) {
   /** When the armies began to enter, and the frame the board was last put in. */
   const entered = useRef(-1e4);
   const framed = useRef('');
+  /** The camera has been turned and has not come to rest yet. */
+  const looked = useRef(false);
   const shown = useRef({ key: '' as string | number, ply: -1, preview: false });
   const { mod, beats, pieces, view, gameKey, preview } = props;
 
@@ -112,6 +118,7 @@ export function Stage(props: Props) {
           return Infinity;
         }
         if (waiting.current.length && !w.busy()) settle();
+        if (next && looked.current) { looked.current = false; live.current.onTurn?.(!!w.astray); }
         return next;
       },
     };
@@ -129,12 +136,22 @@ export function Stage(props: Props) {
       settle();
     };
     document.addEventListener('visibilitychange', hidden);
+    // The wheel brings the eye nearer.
+    const wheel = (e: WheelEvent) => {
+      if (!w.orbit) return;
+      e.preventDefault();
+      w.orbit(0, 0, Math.exp(Math.max(-60, Math.min(60, e.deltaMode ? e.deltaY * 18 : e.deltaY)) * 0.0022));
+      looked.current = true;
+      runner.current?.wake();
+    };
+    root.current!.addEventListener('wheel', wheel, { passive: false });
     const lost = () => fail('the graphics context was lost');
     root.current!.addEventListener('webglcontextlost', lost, true);
     const element = root.current!;
     return () => {
       document.removeEventListener('visibilitychange', hidden);
       element.removeEventListener('webglcontextlost', lost, true);
+      element.removeEventListener('wheel', wheel);
       observer.disconnect();
       r.stop();
       closeBerth(berth);
@@ -201,28 +218,49 @@ export function Stage(props: Props) {
 
   // ----- touches -----
   const press = useRef<{ id: number; from: Square; x: number; y: number; moved: boolean } | null>(null);
+  /** Looking around: which fingers are down beside the pieces, and whether they have moved. */
+  const eyes = useRef<{ points: Map<number, { x: number; y: number }>; x: number; y: number; moved: boolean } | null>(null);
   const place = (e: React.PointerEvent) => {
     const box = root.current!.getBoundingClientRect();
     return { x: e.clientX - box.left, y: e.clientY - box.top };
   };
   const down = (e: React.PointerEvent) => {
     const w = world.current;
-    if (!w || !e.isPrimary || e.button > 0) return;
+    if (!w) return;
     const { x, y } = place(e);
+    if (eyes.current && !e.isPrimary) {
+      eyes.current.points.set(e.pointerId, { x, y });
+      eyes.current.moved = true;
+      root.current!.setPointerCapture(e.pointerId);
+      return;
+    }
+    if (!e.isPrimary || e.button > 0) return;
     const square = w.squareAt(x, y);
     const taken = square && live.current.onPress(square);
     if (taken === 'drag') {
       press.current = { id: e.pointerId, from: square!, x, y, moved: false };
       root.current!.setPointerCapture(e.pointerId);
-    } else if (taken !== 'done') w.poke(x, y);
+    } else if (taken !== 'done') {
+      // Where the camera can be turned, only letting go tells a touch from a turn.
+      if (w.orbit) { eyes.current = { points: new Map([[e.pointerId, { x, y }]]), x, y, moved: false }; root.current!.setPointerCapture(e.pointerId); } else w.poke(x, y);
+    }
     runner.current?.wake();
   };
   const move = (e: React.PointerEvent) => {
     const w = world.current;
     if (!w) return;
     const { x, y } = place(e);
-    const p = press.current;
-    if (p) {
+    const p = press.current, eye = eyes.current, was = eye?.points.get(e.pointerId);
+    if (eye && was) {
+      eye.moved ||= Math.hypot(x - eye.x, y - eye.y) > DRAG;
+      if (!eye.moved) return;
+      const others = [...eye.points].filter(([id]) => id !== e.pointerId).map(([, q]) => q), share = 1 / eye.points.size;
+      const zoom = others[0] ? Math.hypot(was.x - others[0].x, was.y - others[0].y) / Math.max(20, Math.hypot(x - others[0].x, y - others[0].y)) : 1;
+      w.orbit!((x - was.x) * share, (y - was.y) * share, zoom);
+      eye.points.set(e.pointerId, { x, y });
+      looked.current = true;
+      root.current!.style.cursor = 'grabbing';
+    } else if (p) {
       if (e.pointerId !== p.id) return;
       p.moved ||= Math.hypot(x - p.x, y - p.y) > DRAG;
       if (p.moved) {
@@ -235,7 +273,16 @@ export function Stage(props: Props) {
     runner.current?.wake();
   };
   const up = (e: React.PointerEvent) => {
-    const p = press.current;
+    const p = press.current, eye = eyes.current;
+    if (eye?.points.delete(e.pointerId)) {
+      if (!eye.points.size) {
+        eyes.current = null;
+        root.current!.style.cursor = '';
+        if (!eye.moved && e.type === 'pointerup') world.current?.poke(eye.x, eye.y);
+      }
+      runner.current?.wake();
+      return;
+    }
     if (!p || e.pointerId !== p.id) return;
     press.current = null;
     const w = world.current;
@@ -270,6 +317,7 @@ export function Stage(props: Props) {
         world.current?.gesture?.(color, gesture);
         wake();
       },
+      unturn() { world.current?.level?.(); looked.current = true; wake(); },
       poster: async () => (await world.current?.poster()) ?? null,
     };
   }, []);

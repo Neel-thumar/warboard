@@ -3,6 +3,7 @@ import { getTimeline, keyMoments, restoreGame, tellStory, type Move } from '@che
 import { Chess } from 'chess.js';
 import { describe, expect, it } from 'vitest';
 import * as breakfast from './breakfast/story';
+import * as bricks from './bricks/voice';
 import * as classic from './classic/words';
 import * as cosmos from './cosmos/voice';
 import * as ink from './ink/voice';
@@ -25,7 +26,7 @@ function game(seed: number) {
 }
 const games = Array.from({ length: 40 }, (_, i) => game(i * 7919 + 13));
 
-describe.each(Object.entries({ classic, breakfast, paper, ink, rail, magic, cosmos }))('the voice of %s', (_, voice) => {
+describe.each(Object.entries({ classic, breakfast, paper, ink, rail, magic, cosmos, bricks }))('the voice of %s', (_, voice) => {
   it('has words for every moment of a film', () => {
     const silent = games.flatMap((beats) => keyMoments(beats).filter((m) => !voice.caption(m, beats).trim()).map((m) => m.why));
     expect([...new Set(silent)]).toEqual([]);

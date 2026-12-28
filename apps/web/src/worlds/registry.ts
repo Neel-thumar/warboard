@@ -9,6 +9,7 @@ const loaders: Record<WorldId, () => Promise<{ default: WorldModule }>> = {
   magic: () => import('./magic'),
   rail: () => import('./rail'),
   cosmos: () => import('./cosmos'),
+  bricks: () => import('./bricks'),
 };
 const cache = new Map<WorldId, Promise<WorldModule>>();
 

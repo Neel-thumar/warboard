@@ -50,6 +50,18 @@ export type Skin = {
   edge(w: number): [number, number][];
   /** Drawn along that border, inside this place. The origin is the border's left end. */
   rim(g: G, line: Path2D, w: number): void;
+  /** A border that is built up as it comes in, instead of `edge` and `rim`: its upper outline from left to right, in pixels of the stage. `line`: height of the border at x. `air`: with everything that is still coming down on it, where the old words end. */
+  steps?(l: Layout, line: (x: number) => number, air?: boolean): [number, number][];
+  /** The border itself, drawn over both places. */
+  wall?(g: G, l: Layout, line: (x: number) => number): void;
+  /** How far below the border the words of this place begin to show. */
+  under?(l: Layout): number;
+  /** While a piece is touched, `piece` is asked for every frame, with `act` running from 0 to 1. It does all its moving itself. */
+  lively?: boolean;
+  /** Every touch turns a piece to its next face, `hurt` 0 to faces - 1. */
+  faces?: number;
+  /** A captured piece comes apart, k 0..1. At 1 it must look like its `trace`, drawn with the same seed. */
+  burst?(g: G, type: PieceSymbol, color: Color, k: number, seed: number): void;
   /** Somebody touched the scenery. True if something answered. */
   touch?(l: Layout, x: number, y: number, mess: Mess): 'cup' | 'moon' | 'ink' | null;
   /** The newer way, instead of `touch`: is there something here that answers? Asked on every pointer move, changes nothing. */

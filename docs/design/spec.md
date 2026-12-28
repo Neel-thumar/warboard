@@ -26,6 +26,10 @@ did what, and mostly keeps quiet.
 A black-and-white screenshot without text must show which world it is. Worlds share no animation, no layout of
 the interface, no typeface and no sound.
 
+### `bricks`: The Brick Rebellion
+Two armies of toy bricks on a bedroom floor in the last sun, 3D, first after the plain board. Whoever is taken comes apart
+and lies beside the board for the rest of the game. The one world in which the player may turn the camera. See `bricks.md`.
+
 ### `breakfast`: The Breakfast War
 05:40. A sleeping kitchen. Every morning before the house wakes, the China cupboard and the Iron shelf fight for
 the right to serve breakfast. Real 3D objects, near and touchable, on a chequered tablecloth. Tone: dry comedy

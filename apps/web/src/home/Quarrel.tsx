@@ -12,6 +12,7 @@ const DRESS: Record<WorldId, { light: string; dark: string }> = {
   ink: { light: '#ece7da', dark: '#b3b2ab' },
   magic: { light: '#7d8a86', dark: '#4f5d5b' },
   rail: { light: '#f4efe2', dark: '#cfd6d2' },
+  bricks: { light: '#e2d9c2', dark: '#7d9c94' },
   cosmos: { light: '#778ab1', dark: '#495c84' },
 };
 

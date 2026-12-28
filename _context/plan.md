@@ -16,6 +16,7 @@ Standard chess: a professional board first, story worlds further down the same t
 - 2026-12-28 A world is built behind its setup sheet and handed to the game (`apps/web/src/stage/berth.ts`), because building it on "Begin" froze the page and cut its entrance.
 
 - 2026-12-28 Three flat worlds more (rail, magic, cosmos) on one shared canvas 2D base, because the owner wants more worlds over time and a flat one is cheaper to make and to run than a 3D one.
+- 2026-12-28 The Brick Rebellion, a 3D world with a room baked in Blender and a camera the player may turn, because the owner wants the most beautiful world first. New order on the first page: bricks, cosmos, rail, magic, breakfast, paper, ink.
 
 ## Build order
 1. Worlds, arrival table, solo opponents, story chapters, film and poster (done, branch `cinematic`).

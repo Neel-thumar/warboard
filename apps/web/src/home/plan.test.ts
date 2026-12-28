@@ -22,6 +22,11 @@ describe('the film of the first page', () => {
     }
     expect(before.ply).toBe(PLIES);
   });
+  it('gives every move to one place, and the mate to the last', () => {
+    expect(STOPS.map((s) => s.id)).toEqual(['classic', 'bricks', 'cosmos', 'rail', 'magic', 'breakfast', 'paper', 'ink']);
+    STOPS.forEach((s, i) => { expect(s.plies[0]).toBe(i ? STOPS[i - 1]!.plies[1] : 0); expect(s.to).toBeGreaterThan(s.from); });
+    expect(STOPS.at(-1)!.plies[1]).toBe(PLIES);
+  });
   it('leads to each place while it is alone on stage', () => {
     for (const s of STOPS) expect(nowAt(screenOf(s.id))).toMatchObject({ at: STOPS.indexOf(s), next: 0 });
   });

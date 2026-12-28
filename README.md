@@ -1,14 +1,15 @@
 # Small Wars
 
 Chess with standard rules. The first page is a professional board: make a move and the game begins. Scroll,
-and the same board turns into six story worlds, where every move and capture is acted out:
+and the same board turns into seven story worlds, where every move and capture is acted out:
 
+- **The Brick Rebellion**: two armies of toy bricks on a bedroom floor; whoever is taken comes apart (3D, look around freely)
+- **The Event Horizon**: a sky with a black hole in it
+- **The Last Train**: a railway map where every move is a line
+- **The Apprentice’s Mistake**: a spell book, and nobody who is taken stays what they were
 - **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
 - **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp
 - **The Unfinished Scroll**: ink and water; your finished game is a painting you keep
-- **The Last Train**: a railway map where every move is a line
-- **The Apprentice’s Mistake**: a spell book, and nobody who is taken stays what they were
-- **The Event Horizon**: a sky with a black hole in it
 
 Play alone against five animals with their own characters, with someone beside you, or with a friend by link.
 A hint against the computer, several premoves, a board that turns, every earlier position one press away. On the
@@ -25,7 +26,7 @@ npm run dev:online   # website and game server, needs Node 22.19 or newer
 npm test
 ```
 
-`/lab.html?world=ink&live` (also `paper`, `breakfast`, `rail`, `magic`, `cosmos`, `classic`) opens one world alone during development.
+`/lab.html?world=ink&live` (also `paper`, `breakfast`, `rail`, `magic`, `cosmos`, `bricks`, `classic`) opens one world alone during development.
 `tools/film.mjs` photographs any moment as a contact sheet, `tools/play.mjs` plays full games through the app.
 
 ## Add a world

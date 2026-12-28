@@ -79,6 +79,13 @@ export interface World {
   /** Pointer moved with no button (mouse only). Return a CSS cursor or ''. */
   hover?(x: number, y: number): string;
 
+  /** A world in the round may let the player look about: by `dx`, `dy` CSS pixels, and nearer or further by `zoom`. */
+  orbit?(dx: number, dy: number, zoom?: number): void;
+  /** Back to the playing view. */
+  level?(): void;
+  /** True while the player looks from somewhere else than the playing view. */
+  readonly astray?: boolean;
+
   /** A silent sign from a player: that side's king (or another actor) does it. Short, never blocks play. */
   gesture?(color: Color, gesture: Gesture): void;
 

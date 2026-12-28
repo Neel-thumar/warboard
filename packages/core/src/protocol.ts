@@ -5,7 +5,7 @@ import type { Move } from './game';
 import type { Match } from './match';
 
 /** The productions a game can be played in. The web app has one folder per id. */
-export const WORLD_IDS = ['classic', 'breakfast', 'paper', 'ink', 'magic', 'rail', 'cosmos'] as const;
+export const WORLD_IDS = ['classic', 'breakfast', 'paper', 'ink', 'magic', 'rail', 'cosmos', 'bricks'] as const;
 export type WorldId = (typeof WORLD_IDS)[number];
 
 /** Silent signs between two players far apart. Each world draws or words them in its own way. */

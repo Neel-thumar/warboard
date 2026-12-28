@@ -405,6 +405,8 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const best = inReview && arrowWanted ? lookback.judged[view]?.best : undefined;
   const [arrow, setArrow] = useState<{ x1: number; y1: number; x2: number; y2: number; size: number } | null>(null);
   const [sized, setSized] = useState(0);
+  /** The player looks at the board from somewhere else (worlds in the round). */
+  const [turnedView, setTurnedView] = useState(false);
   useEffect(() => {
     const resized = () => setSized((n) => n + 1);
     addEventListener('resize', resized);
@@ -483,6 +485,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
     ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
     { id: 'flip', label: 'Turn the board', run: () => onFlip(!flipped) },
+    ...(turnedView && !tactical ? [{ id: 'view', label: 'Reset the view', run: () => stage.current?.unturn() }] : []),
     { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
     ...(mod.id === 'classic' ? [{ id: 'focus', label: 'Focus mode (full screen)', run: () => setFocusMode(true) }] : []),
   ];
@@ -564,6 +567,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         onSay={say}
         onFound={onFound}
         onFail={() => setPlain(true)}
+        onTurn={(turned) => { setTurnedView(turned); setSized((n) => n + 1); }}
       />
       <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
         <Board

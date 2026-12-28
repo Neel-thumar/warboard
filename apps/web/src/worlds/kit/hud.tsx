@@ -10,9 +10,12 @@ const WORD: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop',
 export function Pic({ draw, type, color, className = '' }: { draw: DrawPiece; type: PieceSymbol; color: Color; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
-    const c = ref.current!, paint = () => {
+    const c = ref.current!;
+    let done = 0;
+    const paint = () => {
       const px = Math.max(1, Math.round(c.clientWidth * Math.max(2, devicePixelRatio || 1)));
-      if (c.width === px && c.height === px) return;
+      if (done === px) return;
+      done = px;
       c.width = c.height = px;
       const g = c.getContext('2d')!;
       g.scale(px / 100, px / 100);

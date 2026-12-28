@@ -100,6 +100,7 @@ const lab = {
   },
   shot: (s: Parameters<NonNullable<World['shot']>>[0]) => world.shot?.(s),
   poke: (x: number, y: number) => world.poke(x, y),
+  world: () => world,
   drag: (at: Parameters<World['drag']>[0]) => world.drag(at),
   gesture: (...a: Parameters<NonNullable<World['gesture']>>) => world.gesture?.(...a),
   caption: () => keyMoments(beats).map((m) => `${m.ply} ${m.why}: ${mod.caption(m, beats)}`),

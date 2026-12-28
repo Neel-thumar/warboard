@@ -13,7 +13,7 @@ import type { Motion } from '../worlds/types';
 import { FirstPawn } from './FirstPawn';
 import { LENGTH, LINES, screenOf, STOPS, type Now } from './plan';
 import { Quarrel } from './Quarrel';
-import { Stage } from './stage';
+import { Stage, type Border } from './stage';
 import { Stairs } from './Stairs';
 import './home.css';
 
@@ -41,6 +41,7 @@ type Props = {
 };
 
 const EXTRA: Partial<Record<WorldId, string>> = {
+  bricks: 'Whoever is taken comes apart, and somebody builds with the pieces.',
   breakfast: 'A pawn that crosses the whole cloth hatches.',
   paper: 'Whoever is taken is folded, torn or posted away.',
   ink: 'Every capture stays on the paper. At the end you keep the painting.',
@@ -49,7 +50,7 @@ const EXTRA: Partial<Record<WorldId, string>> = {
   cosmos: 'Whoever is taken falls in, and time slows down to watch.',
 };
 /** Places with pale writing. */
-const PALE: Record<WorldId, boolean> = { classic: true, breakfast: false, paper: true, ink: false, magic: true, rail: false, cosmos: true };
+const PALE: Record<WorldId, boolean> = { classic: true, bricks: false, breakfast: false, paper: true, ink: false, magic: true, rail: false, cosmos: true };
 
 export function Home(p: Props) {
   const { busy, motion } = p;
@@ -68,23 +69,23 @@ export function Home(p: Props) {
   }, []);
 
   /** The heading of the page takes the colour of what lies under it. */
-  const tone = useCallback((now?: Now, border?: { left: number }) => {
+  const tone = useCallback((now?: Now, border?: Border) => {
     const h = head.current, el = page.current;
     if (!h || !el) return;
     let pale: boolean | undefined;
     for (const part of el.querySelectorAll<HTMLElement>('[data-tone]')) if (part.offsetTop - el.scrollTop < 34) pale = part.dataset.tone === 'pale';
-    if (pale === undefined) { if (!now) return; pale = PALE[STOPS[now.next > 0 && border!.left < 34 ? now.at + 1 : now.at]!.id]; }
+    if (pale === undefined) { if (!now) return; pale = PALE[STOPS[now.next > 0 && (border!.left + border!.right) / 2 < 40 ? now.at + 1 : now.at]!.id]; }
     h.classList.toggle('pale', pale);
   }, []);
 
   useLayoutEffect(() => {
     const el = page.current!, b = box.current!;
-    const place = (now: Now, line: { left: number; right: number }) => {
+    const place = (now: Now, line: Border) => {
       panels.current.forEach((panel, i) => {
         if (!panel) return;
-        const { left, right } = line;
-        panel.style.clipPath = i === now.at ? (now.next > 0 ? `polygon(0 0,100% 0,100% ${right}px,0 ${left}px)` : 'none')
-          : i === now.at + 1 && now.next > 0 ? `polygon(0 ${left + 40}px,100% ${right + 40}px,100% 110%,0 110%)` : 'inset(100%)';
+        const { left, right, under, steps } = line;
+        panel.style.clipPath = i === now.at ? (now.next > 0 ? (steps ? `polygon(0 0,100% 0,${steps})` : `polygon(0 0,100% 0,100% ${right}px,0 ${left}px)`) : 'none')
+          : i === now.at + 1 && now.next > 0 ? `polygon(0 ${left + under}px,100% ${right + under}px,100% 110%,0 110%)` : 'inset(100%)';
       });
       setPly(Math.floor(now.ply + 0.35));
       head.current?.classList.toggle('front', now.at === 0);
@@ -161,14 +162,14 @@ export function Home(p: Props) {
                   {i === 0 ? (
                     <>
                       <h1>Small Wars</h1>
-                      <p className="place-what">Chess on a good board, and in six stranger places. Move a piece and the game begins.</p>
+                      <p className="place-what">Chess on a good board, and in seven stranger places. Move a piece and the game begins.</p>
                       <div className={`ways ${plain || p.unfinished ? 'waiting' : ''}`}>
                         {p.unfinished && <button type="button" className="way main" onClick={p.unfinished.resume}><b>Go on with your game</b> <span>{plain ? 'It waits where you left it' : BLURBS[p.unfinished.world].title}</span></button>}
                         <button type="button" className={`way ${p.unfinished ? '' : 'main'}`} onClick={() => p.onPlay('solo')}><b>Play the computer</b> <span>Five opponents, from gentle to strong</span></button>
                         {ONLINE && <button type="button" className="way" onClick={() => p.onPlay('far')}><b>Invite a friend</b> <span>Send a link, play from anywhere</span></button>}
                         <button type="button" className="way" onClick={() => p.onPlay('beside')}><b>Pass and play</b> <span>Two people, one device</span></button>
                       </div>
-                      {ply ? note : <button type="button" className="onward" onClick={() => go('breakfast')}>Scroll, and the board changes <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" /></svg></button>}
+                      {ply ? note : <button type="button" className="onward" onClick={() => go('bricks')}>Scroll, and the board changes <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7l6 6 6-6" /></svg></button>}
                     </>
                   ) : (
                     <>

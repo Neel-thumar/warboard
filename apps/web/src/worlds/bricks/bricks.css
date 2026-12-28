@@ -1,0 +1,196 @@
+/* The Brick Rebellion: a building booklet on the floor. Pale grey-green paper, big numbers, thin arrows; brick red only where it matters. */
+@font-face {
+  font-family: 'Rubik Variable'; font-style: normal; font-display: swap; font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2') format('woff2-variations');
+}
+:root.skin-bricks {
+  --sheet: #eff1eb; --ink: #292d35; --soft: #565c66; --line: #292d3530; --accent: #b8412f; --on-accent: #fffaf2;
+  --font-title: 'Rubik Variable', 'Alegreya Variable', sans-serif; --font-text: 'Alegreya Variable', Georgia, serif; --round: 6px;
+  --sq-light: #e2d9c2; --sq-dark: #7d9c94; --pc-light: #fbf7ec; --pc-dark: #2c2f38; --mark: #b8412f;
+  /* The box of parts, and a tile: a flat face, and the lip of the mould below it. */
+  --parts: #dbe5e2; --frame: #8ba19d; --tile: #fbfcf8; --lip: #c9cfc8;
+}
+.skin-bricks body { background: #6f6152; }
+.skin-bricks :is(h1, h2, h3) { font-weight: 600; letter-spacing: -.02em; line-height: 1.12; }
+.skin-bricks .sheet::backdrop { background: #2a241db0; }
+.skin-bricks :is(.sheet, .ending, .invitation, .letter) .action { font: 500 1rem/1.1 var(--font-title); }
+.skin-bricks :is(.sheet, .ending, .invitation) .action:not(.primary, .begin-with, .invitation-back) { background: var(--tile); border-color: var(--lip); box-shadow: inset 0 -3px 0 var(--lip); }
+.skin-bricks :is(.sheet, .ending, .invitation) .action.primary { border-color: transparent; box-shadow: inset 0 -3px 0 #8e2f21; }
+.skin-bricks .begin { font-weight: 500; font-size: 1.25rem; }
+.skin-bricks .invitation-back:not(:focus-visible) { box-shadow: 0 2px 0 #292d3540; }
+.skin-bricks .chair { border-bottom-width: 3px; }
+.skin-bricks .story li b { font: 500 .95em/1.5 var(--font-title); }
+/* The review is written for dark sheets. */
+.skin-bricks .rv-best { color: #22683f; } .skin-bricks .rv-slip { color: #7a5b06; } .skin-bricks .rv-mistake { color: #994c12; } .skin-bricks :is(.rv-blunder, .rv-mate) { color: #a52d1d; }
+
+.bb { --font-text: 'Rubik Variable', 'Alegreya Variable', sans-serif; position: absolute; inset: 0; pointer-events: none; color: var(--ink); font: 400 15px/1.2 var(--font-text); font-variant-numeric: lining-nums tabular-nums; }
+.bb p { margin: 0; }
+.bb :is(.bb-panel, .bb-top, .bb-bottom, .bb-reset) { pointer-events: auto; }
+.bb-icon { flex: none; width: 24px; height: 24px; display: block; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; stroke-linecap: round; }
+
+/* ----- a player: face, name, what is said, the box of parts, the time ----- */
+.bb-player { display: grid; grid-template: "face name clock" auto "face sub clock" 1fr / auto minmax(0, 1fr) auto; column-gap: 10px; align-items: center; flex: none; min-width: 0; }
+.bb-face { grid-area: face; width: 40px; height: 40px; }
+.bb-face > * { display: block; width: 100%; height: 100%; }
+.bb-face:is(.w, .b) { width: 26px; height: 26px; }
+.bb-face.w path { fill: #fffdf5; stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; } .bb-face.b path { fill: #2c2f38; stroke: #2c2f38; stroke-width: 1.5; stroke-linejoin: round; }
+.bb-name { grid-area: name; align-self: end; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 17px; font-weight: 500; line-height: 1.25; }
+.bb-name span::first-letter { text-transform: uppercase; }
+.bb-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bb-name b { flex: none; padding: 2px 7px; border-radius: 3px; background: var(--accent); color: var(--on-accent); font-size: 12.5px; font-weight: 500; }
+.bb-status { grid-area: sub; align-self: start; color: var(--soft); font: 400 15.5px/1.08 'Alegreya Variable', Georgia, serif; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.bb-clock { grid-area: clock; min-width: 3.3em; padding: 7px 8px 8px; border-radius: 5px; text-align: center; font-size: 21px; font-weight: 500; line-height: 1; color: var(--soft); box-shadow: inset 0 0 0 1px var(--lip); }
+.active .bb-clock { background: var(--ink); color: #f7f8f3; box-shadow: none; }
+.bb-clock.low { color: var(--accent); } .active .bb-clock.low { background: var(--accent); color: var(--on-accent); }
+
+.bb-parts { grid-area: sub; align-self: center; justify-self: start; display: flex; align-items: center; gap: 7px; height: 24px; max-width: 100%; padding: 0 6px 0 4px; border-radius: 4px; background: var(--parts); box-shadow: inset 0 0 0 1px var(--frame); }
+.bb-parts.none { visibility: hidden; }
+/* While nothing is said: the army, until there are parts to show. */
+.speaks .bb-parts, .bb-player:not(.speaks):has(.bb-parts:not(.none)) .bb-status { display: none; }
+.bb-player:has(.bb-status:empty):has(.none) .bb-name { grid-row: 1 / 3; align-self: center; }
+.bb-kinds { display: flex; gap: 3px; min-width: 0; overflow: hidden; } .bb-kinds:empty { display: none; }
+.bb-kinds > span { display: flex; align-items: flex-end; flex: none; }
+.bb-kinds .pic { width: 20px; height: 20px; }
+.bb-kinds i { margin-left: -1px; font: 500 12.5px/1.25 var(--font-text); }
+.bb-kinds > span:not(.many) i { display: none; }
+.bb-lead { flex: none; font-size: 14px; font-weight: 600; }
+
+/* ----- a step: the number, and the drawing ----- */
+.bb-no { font-weight: 500; letter-spacing: -.045em; line-height: .8; }
+.bb-page { display: flex; }
+.bb-do { display: flex; align-items: center; gap: 5px; color: var(--soft); }
+.bb-do .pic { width: 30px; height: 30px; flex: none; }
+.bb-do b { font-weight: 500; } .bb-do.now, .bb-do.now b { color: var(--ink); }
+.bb-arrow { width: 34px; height: 16px; flex: none; } .bb-arrow path { fill: none; stroke: currentColor; stroke-width: 1.6; } .bb-arrow path + path { fill: currentColor; stroke: none; }
+.bb-arrow.takes { color: var(--accent); }
+
+/* ----- read aloud ----- */
+.bb-read { display: flex; gap: 9px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; text-align: left; color: var(--ink); font: 400 17px/1.2 'Alegreya Variable', Georgia, serif; text-wrap: pretty; }
+.bb-read .bb-icon { width: 21px; height: 21px; color: var(--soft); }
+.bb-read span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; animation: bb-in .35s ease-out; }
+.bb-read.quiet { color: var(--soft); }
+@media (hover: hover) { .bb-read:hover span { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
+@keyframes bb-in { from { opacity: 0; } }
+.bb-notice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; min-width: 0; font: 400 17px/1.2 'Alegreya Variable', Georgia, serif; }
+.bb-notice .action { background: var(--tile); border-color: var(--lip); }
+
+/* ----- tiles ----- */
+.bb .bb-tile { min-width: 0; min-height: 44px; padding: 3px 5px 6px; border: 0; border-radius: 5px; background: var(--tile); box-shadow: inset 0 0 0 1px var(--lip), inset 0 -3px 0 var(--lip); font: 450 14px/1.08 var(--font-text); color: var(--ink); }
+.bb .bb-tile:disabled { opacity: 1; color: #666c74; background: none; box-shadow: inset 0 0 0 1px #d3d8d1; }
+.bb .bb-tile.primary { background: var(--accent); color: var(--on-accent); box-shadow: inset 0 -3px 0 #8e2f21; }
+@media (hover: hover) { .bb .bb-tile:not(:disabled, .primary):hover { background: #fff; box-shadow: inset 0 0 0 1px var(--frame), inset 0 -3px 0 var(--frame); } }
+.bb .bb-tile:not(:disabled):active { padding: 5px 5px 4px; box-shadow: inset 0 0 0 1px var(--frame), inset 0 2px 0 #292d3524; }
+.bb .bb-tile:focus-visible, .bb .bb-tool:focus-visible { outline-offset: -3px; }
+.bb-actions { display: grid; gap: 5px; }
+.bb-tools { position: relative; display: flex; }
+.bb .bb-tool { flex: 1 1 0; min-width: 44px; min-height: 44px; padding: 0; border: 0; display: grid; justify-items: center; align-content: center; gap: 3px; color: var(--soft); font-size: 12px; line-height: 1; }
+.bb .bb-tool:is(:hover, [aria-expanded=true]) { color: var(--ink); }
+.bb-signs { position: absolute; z-index: 4; inset: auto 0 calc(100% + 4px); display: grid; grid-template-columns: 1fr 1fr; gap: 5px; padding: 8px; border-radius: 6px; background: var(--parts); box-shadow: inset 0 0 0 1px var(--frame), 0 8px 24px #292d3540; }
+
+.bb .walk { border-block: 1px solid var(--line); }
+.bb .walk-turn { border-radius: 4px; font-weight: 450; }
+.bb .walk-turn i { border-radius: 3px; background: #fffdf5; } .bb .walk-turn i.b { background: #2c2f38; border-color: #2c2f38; }
+.bb .walk-turn.yours { background: var(--ink); color: #f7f8f3; }
+.bb .walk-turn.yours i { border-color: #f7f8f3; } .bb .walk-turn.low { background: var(--accent); color: var(--on-accent); }
+
+/* ----- a phone: the booklet is cut in two, above and below the board ----- */
+.bb-top, .bb-bottom { position: absolute; left: 0; right: 0; background: var(--sheet); }
+.bb-top { top: 0; padding: calc(5px + env(safe-area-inset-top)) 10px 5px; box-shadow: 0 1px 0 #292d3533; }
+.bb-bottom { bottom: 0; padding: 3px 10px max(2px, env(safe-area-inset-bottom)); box-shadow: 0 -1px 0 #292d3533; }
+.tall .bb-player { height: 52px; }
+.tall .bb-row { display: flex; align-items: center; gap: 10px; height: 48px; }
+.tall .bb-step { display: contents; }
+.tall .bb-no { flex: none; min-width: 1.1em; font-size: 34px; }
+.tall .bb-page { flex: none; gap: 10px; } .tall .bb-do { gap: 3px; } .tall .bb-do .pic { width: 26px; height: 26px; } .tall .bb-arrow { width: 24px; }
+.tall .told .bb-page { display: none; }
+.tall .bb-read { flex: 1; align-items: center; align-self: stretch; font-size: 16px; line-height: 1.1; }
+.tall .told .bb-read .bb-icon, .tall .quiet span { display: none; } .tall .bb-read.quiet { justify-content: flex-end; }
+.tall .bb-actions { grid-template-columns: repeat(var(--n), 1fr); gap: 4px; }
+.tall .bb-tile { padding-inline: 2px; }
+.tall :is(.n5, .n6) .bb-tile { font-size: 13px; letter-spacing: -.01em; }
+.tall .bb-tool span { display: none; }
+@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
+  .bb-top { padding-block: calc(2px + env(safe-area-inset-top)) 2px; } .bb-bottom { padding-block: 0 env(safe-area-inset-bottom); }
+  .tall .bb-player { height: 42px; } .bb-face { width: 36px; height: 36px; } .bb-name { font-size: 16px; line-height: 1.15; } .bb-parts { height: 21px; } .bb-kinds .pic { width: 18px; height: 18px; }
+  .bb-status { font-size: 14.5px; -webkit-line-clamp: 1; line-height: 1.2; }
+  .tall .bb-row { height: 44px; } .tall .bb-no { font-size: 28px; } .tall .bb-read { font-size: 15px; } .tall .bb-read span { -webkit-line-clamp: 2; }
+}
+
+/* ----- a page beside the board ----- */
+.wide .bb-panel {
+  --out: 12px; position: absolute; inset: var(--out) max(var(--out), env(safe-area-inset-right)) max(var(--out), env(safe-area-inset-bottom)) auto; width: clamp(280px, 20.8vw, 372px);
+  display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 9px 18px; border-radius: 3px 8px 8px 3px;
+  background: linear-gradient(90deg, #292d3522, #292d3500 9px) var(--sheet);
+  /* The pages below it, then the floor. */
+  box-shadow: 2px 2px 0 #dfe2da, 3px 3px 0 #b4b8af, 0 10px 30px #2a1f1459;
+}
+/* Two staples hold it together. */
+.wide .bb-panel::before { content: ''; position: absolute; left: 4px; top: 24%; bottom: 24%; width: 2px; background: linear-gradient(#8d928f 0 22px, #0000 22px calc(100% - 22px), #8d928f calc(100% - 22px)); }
+/* The corner is turned up a little, and the next page shows. */
+.wide .bb-panel::after { content: ''; position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; border-radius: 3px 0 8px 0; pointer-events: none; background: linear-gradient(135deg, #fbfcf8 0 40%, #cdd3cb 49%, #aeb5ad 50%, #d5dad1 52%, #dfe2da 70%); box-shadow: -1px -1px 2px #292d3526; }
+.bb .bb-reset { display: none; position: absolute; left: 14px; bottom: 14px; align-items: center; gap: 7px; padding-inline: 9px 13px; }
+/* Where there is floor beside the board, the way back to the first view lies on it: it comes and goes, and moves nothing in the page. */
+@media (min-aspect-ratio: 7/4) and (min-height: 600px) { .bb .bb-reset { display: flex; } .wide .bb-tool[data-id=view] { display: none; } .wide .bb-tools:has(> [data-id=view]) { margin: 0 8px 0 -6px; } .wide .bb-tools:has(> [data-id=view]) .bb-tool span { display: block; } }
+.wide .bb-player { min-height: 44px; }
+.wide .bb-player:has(.bb-face:not(.w, .b)) { min-height: 54px; }
+.wide .bb-step { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.wide .bb-no { font-size: 62px; }
+.wide .bb-page { flex-direction: column; width: 142px; padding: 4px 8px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--frame); }
+.wide .bb-do { height: 32px; }
+.wide .bb-do b { font-size: 16px; }
+.bb .score { flex: 1; min-height: 0; margin: 0; padding: 6px 0; list-style: none; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--lip) transparent; }
+/* No line is cut in half where the list goes on. */
+.wide .score { mask: linear-gradient(#0000, #000 12px calc(100% - 12px), #0000); }
+.bb .score li { display: grid; grid-template-columns: 2.5em 1fr 1fr; align-items: center; }
+.bb .score li > span { color: var(--soft); }
+.bb .score .score-none { display: block; color: var(--soft); font: 400 17px/1.3 'Alegreya Variable', Georgia, serif; }
+.bb .score button { min-height: 32px; padding: 0 7px; border: 0; border-radius: 4px; background: none; text-align: left; }
+.bb .score button:hover { background: #292d3512; }
+.bb .score [aria-current] { background: var(--parts); box-shadow: inset 0 0 0 1px var(--frame); font-weight: 500; }
+.wide .bb-read, .wide .bb-notice { flex: none; height: 62px; font-size: 16.5px; }
+.wide .walk { flex: none; gap: 3px; }
+.wide .walk .walk-turn { font-size: .82rem; padding-inline: 6px; } .wide .walk .walk-steps button { width: 27px; }
+.wide .bb-actions { flex: none; grid-template-columns: repeat(6, 1fr); }
+.wide .bb-actions .bb-tile { grid-column: span 2; }
+.wide .bb-actions.n1 .bb-tile { grid-column: span 6; } .wide .bb-actions:is(.n2, .n4) .bb-tile, .wide .bb-actions.n5 .bb-tile:nth-child(n + 4) { grid-column: span 3; }
+.wide .bb-tools { flex: none; margin: 0 8px 0 -6px; } .wide .bb-tools:has(> :nth-child(6)) { margin: 0 -6px; } .wide .bb-tools:has(> :nth-child(6)) span { display: none; } .wide .bb-tool { min-height: 46px; }
+/* Tall enough for the box of parts to have its own line, whatever is being said. */
+@media (min-height: 730px) {
+  .wide .bb-player { grid-template: "face name clock" auto "face sub clock" auto "parts parts parts" auto / auto minmax(0, 1fr) auto; }
+  .wide .bb-parts { grid-area: parts; justify-self: stretch; justify-content: space-between; height: 32px; margin-top: 7px; padding: 0 9px 0 6px; }
+  .wide .speaks .bb-parts { display: flex; } .wide .bb-player:not(.speaks):has(.bb-parts:not(.none)) .bb-status { display: block; } .wide .bb-parts.none { visibility: visible; background: none; box-shadow: inset 0 0 0 1px var(--lip); }
+  .wide .bb-kinds { gap: 5px; } .wide .bb-kinds .pic { width: 26px; height: 26px; } .wide .bb-kinds > span:not(.many) i { display: block; }
+  .wide .bb-player:has(.bb-status:empty) .bb-name { grid-row: 1 / 3; align-self: center; }
+}
+@media (min-width: 1500px) and (min-height: 860px) {
+  .bb.wide { font-size: 17px; } .wide .bb-panel { --out: 20px; gap: 12px; padding: 20px 20px 14px 26px; }
+  .wide .bb-face:not(.w, .b) { width: 50px; height: 50px; } .wide .bb-name { font-size: 20px; } .wide .bb-status { font-size: 17.5px; } .wide .bb-clock { font-size: 26px; }
+  .wide .bb-no { font-size: 84px; } .wide .bb-page { width: 176px; padding: 6px 12px; } .wide .bb-do { height: 38px; gap: 8px; } .wide .bb-do .pic { width: 36px; height: 36px; } .wide .bb-do b { font-size: 19px; }
+  .wide .bb-parts { height: 38px; } .wide .bb-kinds .pic { width: 31px; height: 31px; } .wide .bb-kinds i { font-size: 14px; } .bb-lead { font-size: 16px; }
+  .wide .bb-read { font-size: 19.5px; height: 71px; } .bb .score button { min-height: 36px; } .bb.wide .bb-tile { font-size: 15.5px; min-height: 48px; } .bb.wide .bb-tool { font-size: 13px; }
+}
+/* A phone on its side: the board is as high as the screen, so the page may be wider than it is long. */
+@media (max-height: 460px) {
+  .wide .bb-panel { --out: 5px; width: clamp(280px, calc(100vw - 100dvh - 40px), 350px); gap: 2px; padding: 3px 10px 0 14px; } .wide .bb-panel::after { display: none; }
+  .wide .bb-player, .wide .bb-player:has(.bb-face:not(.w, .b)) { min-height: 40px; height: 40px; } .bb-face { width: 34px; height: 34px; } .bb-name { font-size: 15.5px; line-height: 1.15; } .bb-parts { height: 20px; } .bb-kinds .pic { width: 17px; height: 17px; } .bb-clock { font-size: 19px; }
+  .bb-status { font-size: 14px; -webkit-line-clamp: 1; line-height: 1.2; }
+  .wide .bb-step { display: none; } .bb .score button { min-height: 30px; }
+  .wide .bb-read, .wide .bb-notice { height: 44px; font-size: 15px; line-height: 1.1; align-items: center; } .wide .bb-read span { -webkit-line-clamp: 2; }
+  .wide .bb-actions { grid-template-columns: repeat(var(--n), 1fr); gap: 3px; } .wide .bb-actions .bb-tile.bb-tile { grid-column: auto !important; font-size: 12.5px; padding-inline: 1px; letter-spacing: -.01em; }
+  .wide .bb-tool { min-height: 44px; } .wide .bb-tool span { display: none; }
+}
+.is-tactical .wide .bb-panel { box-shadow: inset 0 0 0 1px #292d3524; }
+
+/* ----- the last step of a pawn ----- */
+.bb-choice { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: #2a241d9c; color: var(--ink); }
+.bb-choice[open] { display: grid; place-items: center; animation: bb-in .2s; }
+.bb-choice::backdrop { background: none; }
+.bb-choice > div { width: min(440px, 100%); max-height: 100%; overflow: auto; padding: 22px 18px 8px; border-radius: 8px; background: var(--sheet); box-shadow: 0 20px 60px #0008; }
+.bb-choice h2 { font-size: 23px; margin-bottom: 16px; }
+.bb-choice .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.bb-choice .four button { display: grid; justify-items: center; gap: 3px; min-width: 0; padding: 8px 2px 10px; border: 0; border-radius: 6px; background: var(--parts); box-shadow: inset 0 0 0 1px var(--frame); }
+.bb-choice .four button:is(:hover, :focus-visible) { background: #eef4f1; box-shadow: inset 0 0 0 2.5px var(--accent); outline: 0; }
+.bb-choice .pic { width: min(84px, 100%); aspect-ratio: 1; }
+.bb-choice b { font: 500 15.5px/1.2 var(--font-title); } .bb-choice small { font-size: 15px; line-height: 1.1; color: var(--soft); }
+.bb-choice .later { display: block; min-height: 44px; margin: 6px auto 0; padding: 0 18px; border: 0; background: none; font: 500 15px/1 var(--font-title); color: var(--soft); }
+.bb-choice .later:hover { color: var(--ink); }

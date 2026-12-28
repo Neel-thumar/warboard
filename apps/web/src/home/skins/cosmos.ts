@@ -6,12 +6,14 @@ import { paintRemains, type Fate } from '../../worlds/cosmos/fates';
 import { holeSize, holeSteps, paintHole } from '../../worlds/cosmos/hole';
 import { INK, drawPiece } from '../../worlds/cosmos/pieces';
 import { Sky, type Band } from '../../worlds/cosmos/sky';
-import { PLIES } from '../plan';
+import { pliesOf } from '../plan';
 import { chance, clamp, mix, type G, type Layout, type Mess, type Skin } from './types';
 import './cosmos.css';
 
-/** One light map for every size a hole grows to: a new one in the middle of a scroll would be felt. */
-const GROWN = 1.1, PIT = 0.47;
+/** One light map for every size the hole grows to: a new one in the middle of a scroll would be felt. */
+const GROWN = 1.1, [FIRST, LAST] = pliesOf('cosmos');
+/** The moves by which somebody falls in here: it flares up after each. */
+const MEALS = [8, 9];
 const ROOM = 0.44, sky = new Sky(), LEFT: Fate[] = ['ring', 'nova', 'star', 'shoot', 'transit'];
 const LEAN = -0.32;
 /** Everything in the sky, from the place of the board. The hole is half hidden by the sheet, so that one wants to see more of it. */
@@ -36,7 +38,7 @@ const since = (mess: Mess, name: string) => mess.own[name] ?? 99;
 
 export const cosmos: Skin = {
   id: 'cosmos', mark: 'rgba(255,246,226,.85)', last: 'rgba(244,214,158,.3)', shadow: 'rgba(8,12,28,.3)',
-  *prepare(l, dpr) { const p = plan(l); yield* sky.steps(l.w, l.h, p.band, p.hole); yield* holeSteps(holeSize(p.hole.R * GROWN, dpr)); yield* holeSteps(holeSize(l.cell * PIT, dpr)); },
+  *prepare(l, dpr) { const p = plan(l); yield* sky.steps(l.w, l.h, p.band, p.hole); yield* holeSteps(holeSize(p.hole.R * GROWN, dpr)); },
   ground(g, l) {
     const p = plan(l);
     sky.paint(g, l.w, l.h, p.band, p.hole);
@@ -57,9 +59,10 @@ export const cosmos: Skin = {
   life(g, l, t, mess, ply) {
     const p = plan(l), { hole, orb } = p, pull = since(mess, 'pullAge'), turn = since(mess, 'turnAge'), k = clamp(pull / 4);
     // It has eaten well by the time the game ends, and it is warmer for a while after every meal.
-    const R = hole.R * (1 + clamp((ply - 27) / 6) * (GROWN - 1)), fed = (mess.own.meals ?? 0) * 3, time = t * 0.5 + (fed - 3 * (1 - k) ** 3 * (pull < 4 ? 1 : 0)) * 1.4;
+    const R = hole.R * (1 + clamp((ply - FIRST) / (LAST - FIRST)) * (GROWN - 1)), fed = (mess.own.meals ?? 0) * 3, time = t * 0.5 + (fed - 3 * (1 - k) ** 3 * (pull < 4 ? 1 : 0)) * 1.4;
+    const meal = MEALS.reduce((sum, m) => { const u = ply - m - 0.5; return sum + (u > 0 ? 0.4 * clamp(u * 6) * Math.exp(-u * 2.6) : 0); }, 0);
     g.save(); behind(g, l);
-    paintHole(g, hole.x, hole.y, R, LEAN, Math.round(time * 30) / 30, 1 + 0.55 * Math.exp(-pull * 1.1) * clamp(pull * 3), g.getTransform().a, holeSize(hole.R * GROWN, g.getTransform().a));
+    paintHole(g, hole.x, hole.y, R, LEAN, Math.round(time * 30) / 30, 1 + 0.55 * Math.exp(-pull * 1.1) * clamp(pull * 3) + meal, g.getTransform().a, holeSize(hole.R * GROWN, g.getTransform().a));
     if (pull < 4) {
       // Three stars come down in ever closer rounds; light bends outward in rings.
       g.lineCap = 'round';
@@ -77,15 +80,6 @@ export const cosmos: Skin = {
     globe(g, 'ringed', 'ringed', orb.x, orb.y, orb.r, Math.round(spin * 90) / 90, g.getTransform().a, sun);
     rings(g, orb.x, orb.y, orb.r, true);
     g.restore();
-    // Mate: the last orbit closes round the dark king, and a small hole opens behind him. He is still falling.
-    // An age keeps the page drawing, so there is none before the mate, only a note that it is still to come.
-    if (ply < PLIES - 0.28) { delete mess.own.mateAge; mess.own.mateDue = 1; }
-    else {
-      if (mess.own.mateDue) { mess.own.mateDue = 0; mess.own.mateAge = 0; }
-      const age = Math.max(0, mess.own.mateAge ?? 99), x = l.x + 4.5 * l.cell, y = l.y + 0.5 * l.cell, close = 1 - (1 - clamp(age / 0.9)) ** 3, open = clamp((age - 0.75) / 1.5), v = open * open * (3 - 2 * open);
-      paintHole(g, x, y, l.cell * PIT * v, LEAN, Math.round(time * 1.3 * 30) / 30, 1, g.getTransform().a, holeSize(l.cell * PIT, g.getTransform().a));
-      g.strokeStyle = '#e08a50'; g.globalAlpha = clamp(age * 3) * (1 - v); g.lineWidth = Math.max(1.5, l.cell * 0.05); g.beginPath(); g.ellipse(x, y, l.cell * mix(2.6, 0.47, close), l.cell * mix(1.5, 0.44, close), 0, 0, 7); g.stroke(); g.globalAlpha = 1;
-    }
     // Now and then somebody leaves.
     const go = (t % 9) / 0.9;
     if (go < 1) {

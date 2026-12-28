@@ -1,0 +1,16 @@
+/* The same file as in the world itself; latin only. */
+@font-face {
+  font-family: 'Rubik Variable'; font-style: normal; font-display: swap; font-weight: 300 900;
+  src: url('@fontsource-variable/rubik/files/rubik-latin-wght-normal.woff2') format('woff2-variations');
+}
+.place.bricks { color: #2d2620; --button: #a63a29; --on-button: #fff8ea; --font-title: 'Rubik Variable', 'Alegreya Variable', sans-serif; }
+.place.bricks h2 { font-weight: 800; letter-spacing: -.035em; font-size: clamp(2.7rem, 5.4vw, 6rem); line-height: .96; }
+[data-wide=false] .place.bricks h2 { font-size: 2.15rem; }
+/* Full ink: these words may cross a dark ring of the rug. */
+.place.bricks .place-more { opacity: 1; }
+/* The button is a brick: knobs on top, and it goes down when it is pressed. */
+.place.bricks .enter { position: relative; border-radius: 3px; font-weight: 600; font-size: clamp(1.1rem, 1.4vw, 1.4rem); margin-top: calc(clamp(14px, 3vh, 30px) + 7px); box-shadow: inset 0 2px 0 #d06a55, 0 4px 0 #6f2418; }
+.place.bricks .enter::before { content: ''; position: absolute; left: 10px; right: 10px; bottom: 100%; height: 7px; background: linear-gradient(#cc6652 2px, #a63a29 2px 5px, #7e2a1c 5px); mask: linear-gradient(90deg, #0000 5px, #000 5px 21px, #0000 21px) 50% 0 / 26px 100% round; }
+.place.bricks .enter:hover { box-shadow: inset 0 2px 0 #d06a55, 0 6px 0 #6f2418; }
+.place.bricks .enter:active { box-shadow: inset 0 2px 0 #d06a55, 0 0 0 #6f2418; }
+[data-wide=false] .place.bricks .enter { margin-top: 14px; }

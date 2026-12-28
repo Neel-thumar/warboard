@@ -108,5 +108,5 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 - what makes it exciting and what to avoid: `docs/design/psychology.md`
 - features, stack, build order: `_context/plan.md`
 - computer opponents, their strength and search: `packages/engine/AGENTS.md`
-- adding a world, or one place (worlds table, classic board, breakfast, paper, ink, rail, magic, cosmos): `docs/design/table.md`, `docs/design/classic.md`, `docs/design/breakfast.md`, `docs/design/paper.md`, `docs/design/ink.md`, `docs/design/rail.md`, `docs/design/magic.md`, `docs/design/cosmos.md`
+- adding a world, or one place (worlds table, classic board, breakfast, paper, ink, rail, magic, cosmos, bricks): `docs/design/table.md`, `docs/design/classic.md`, `docs/design/breakfast.md`, `docs/design/paper.md`, `docs/design/ink.md`, `docs/design/rail.md`, `docs/design/magic.md`, `docs/design/cosmos.md`, `docs/design/bricks.md`
 - a new flat (canvas 2D) world starts from `FlatWorld` in `apps/web/src/worlds/kit/flat.ts`

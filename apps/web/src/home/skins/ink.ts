@@ -1,6 +1,7 @@
 /** The scroll: the world's own brush strokes (`worlds/ink/figures.ts`), painted here in canvas 2D. */
 import { figure } from '../../worlds/ink/figures';
 import type { Stroke } from '../../worlds/ink/brush';
+import { PLIES } from '../plan';
 import { chance, clamp, each, mix, type G, type Layout, type Skin } from './types';
 
 const PAPER = '#f3efe4';
@@ -74,6 +75,19 @@ export function blot(g: G, x: number, y: number, r: number, seed: number, a: num
   for (let i = 0; i < 6; i++) { const t = c() * 6.28, d = r * (1.5 + c()); g.fillStyle = `rgba(27,24,22,${a * 0.55})`; g.beginPath(); g.arc(x + Math.cos(t) * d, y + Math.sin(t) * d, r * 0.09 * (0.5 + c()), 0, 7); g.fill(); }
 }
 
+/** One turn of a red brush round x, y, begun at the lower left, `u` of it done: wet at first, dry hairs at the end. */
+function circle(g: G, x: number, y: number, r: number, u: number) {
+  const turn = u * 6.05, hair = chance(77);
+  g.save(); g.lineCap = 'butt'; g.lineJoin = 'round';
+  for (let i = 0; i < 26; i++) {
+    const lane = (i / 25) * 2 - 1, end = Math.min(turn, 6.05 * (0.62 + 0.38 * hair() + (Math.abs(lane) < 0.3 ? 0.12 : 0))), n = Math.max(2, Math.ceil(end * 9));
+    g.strokeStyle = '#a3231a'; g.lineWidth = r * (0.02 + hair() * 0.018); g.beginPath();
+    for (let j = 0; j <= n; j++) { const a = (j / n) * end, press = Math.min(1, a * 2.2 + 0.25) * (1 - 0.45 * (a / 6.05) ** 2), d = r * (1 + 0.035 * Math.sin(a * 1.3) - 0.016 * a + lane * 0.115 * press); g.lineTo(x + Math.cos(a + 2.25) * d, y + Math.sin(a + 2.25) * d * 0.96); }
+    g.stroke();
+  }
+  g.restore();
+}
+
 const inBoard = (l: Layout, x: number, y: number) => x > l.x && y > l.y && x < l.x + l.cell * 8 && y < l.y + l.cell * 8;
 
 export const ink: Skin = {
@@ -110,9 +124,16 @@ export const ink: Skin = {
     figure(type, color).forEach((s, i) => brush(g, s, i));
   },
   trace(g, seed) { blot(g, 50 + (seed % 7) - 3, 56, 24, seed, 0.3); },
-  life(g, l, t, mess) {
+  life(g, l, t, mess, ply) {
     const { w, h, cell } = l;
     if (l.wide) reeds(g, l.x - cell * 0.75, h - 4, cell * 1.35, 5, 1, Math.sin(t * 0.7) * 0.05);
+    // Mate: the painter closes a red circle round the dark king. An age keeps the page drawing, so there is none before the mate, only a note that it is due.
+    if (ply < PLIES - 0.3) { delete mess.own.inkMateAge; mess.own.inkMate = 1; }
+    else {
+      if (mess.own.inkMate) { mess.own.inkMate = 0; mess.own.inkMateAge = 0; }
+      const u = clamp((mess.own.inkMateAge ?? 99) / 0.9);
+      circle(g, l.x + 4.5 * cell, l.y + 0.5 * cell, cell * 0.56, u * u * (3 - 2 * u));
+    }
     g.strokeStyle = 'rgba(30,28,26,.72)';
     for (let i = 0; i < 5; i++) {
       const u = (t * 0.012 + 0.32) % 1.3 - 0.15;

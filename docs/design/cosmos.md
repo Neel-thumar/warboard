@@ -32,7 +32,7 @@ A board as a sheet of a star atlas, laid over a real sky. At one edge a black ho
 - Idle and patience use real time (`performance.now()`), because the loop sleeps between events.
 - The home page may import `pieces`, `board`, `sky`, `hole`, `bodies`, `fates` only. Never `world.ts`.
 
-- Home page: at the final mate an orbit closes round the dark king and a small hole opens behind him. It runs by `mateAge`, set back when the reader scrolls up.
+- Home page: the hole grows over the moves played there and flares at captures. No mate any more: that belongs to the last place (ink).
 - The story line is empty when there is nothing to tell.
 - Board colours stand in `board.ts`; `home/Quarrel.tsx` has a copy.
 

@@ -24,6 +24,10 @@ export type Framing = {
   half: number;
   /** Height of the tallest piece, so the far row is not cut off. */
   height: number;
+  /** Half width that must be visible when there is room to the sides; `half` if left out. */
+  broad?: number;
+  /** Shift the lens, not the camera, to the middle of the free area: the board does not lean beside a panel and turns around its own middle. */
+  shift?: boolean;
   /** Scenery behind the far edge that must also stay in view: its height, for wide and for tall screens. */
   scenery?: { wide: number; tall: number };
 };
@@ -37,6 +41,7 @@ export class Stage3D {
   /** Added after `view`, for impacts; keep it small and always let it decay to 0. */
   readonly kick = new Vector3();
   width = 1;
+  private broad = false;
   height = 1;
   private readonly ray = new Raycaster();
 
@@ -66,6 +71,7 @@ export class Stage3D {
     const inset = this.host.insets();
     const w = Math.max(80, this.width - inset.left - inset.right);
     const h = Math.max(80, this.height - inset.top - inset.bottom);
+    this.broad = w > h * 1.15;
     const tall = Math.min(1, Math.max(0, (1.25 - w / h) / 0.6));
     const view: View = {
       target: new Vector3(), yaw: this.host.flipped() ? 180 : 0, roll: 0, distance: 20, fov: framing.fov,
@@ -96,7 +102,7 @@ export class Stage3D {
 
   private bounds(view: View) {
     this.aim(view);
-    const { half, height } = this.framing;
+    const { half, height } = this.framing, wide = this.framing.broad && this.broad ? this.framing.broad : half;
     const v = new Vector3();
     const out = { left: 9, right: -9, top: -9, bottom: 9 };
     const { scenery } = this.framing;
@@ -105,9 +111,9 @@ export class Stage3D {
       const tall = this.width < this.height;
       out.top = v.set(0, tall ? scenery.tall : scenery.wide, far).project(this.camera).y;
     }
-    for (const x of [-half, half]) for (const z of [-half, half]) for (const y of [0, height]) {
+    for (const x of [-wide, wide]) for (const z of [-half, half]) for (const y of [0, height]) {
       // Pieces stand inside their squares, half a square from the edge.
-      v.set(y ? x * 0.93 : x, y, y ? z * 0.93 : z).project(this.camera);
+      v.set(y ? Math.sign(x) * half * 0.93 : x, y, y ? z * 0.93 : z).project(this.camera);
       out.left = Math.min(out.left, v.x);
       out.right = Math.max(out.right, v.x);
       out.top = Math.max(out.top, v.y);
@@ -123,6 +129,10 @@ export class Stage3D {
     const c = this.camera;
     c.fov = view.fov;
     c.aspect = this.width / this.height;
+    if (this.framing.shift) {
+      const i = this.host.insets();
+      c.setViewOffset(this.width, this.height, (i.right - i.left) / 2, (i.bottom - i.top) / 2, this.width, this.height);
+    }
     c.near = Math.max(0.1, view.distance * 0.08);
     c.far = view.distance + 120;
     c.updateProjectionMatrix();

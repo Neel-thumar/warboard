@@ -30,4 +30,8 @@ export const BLURBS: Record<WorldId, { object: string; title: string; line: stri
     object: 'A brass telescope', title: 'The Event Horizon',
     line: 'The Day and the Night have circled each other for a long time. Something at the edge has begun to pull.',
   },
+  bricks: {
+    object: 'A toy brick', title: 'The Brick Rebellion',
+    line: 'One army was built by the booklet. The other was built from what was left over.',
+  },
 };

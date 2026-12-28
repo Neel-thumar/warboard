@@ -38,7 +38,7 @@ try {
   page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/GPU stall|GL Driver|vite|WebSocket/i.test(m.text()) && console.error(m.type(), m.text()));
   // Another builder saving a file must not reload the page halfway.
   await page.addInitScript(() => { const W = window.WebSocket; window.WebSocket = class extends W { constructor(u, p) { super(u, p); if (String(p).includes('vite')) this.close(); } }; });
-  await page.goto(`http://localhost:5173/lab.html?world=${world}&${o.query}`);
+  await page.goto(`${(process.env.URL ?? 'http://localhost:5173').replace(/\/$/, '')}/lab.html?world=${world}&${o.query}`);
   await page.waitForFunction(() => window.lab?.ready, null, { timeout: 15000 });
   const plies = await page.evaluate(([g, f]) => lab.load(g, f), [o.game, o.fen]);
   const [verb, ...args] = o.do.split(' ');
