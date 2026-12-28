@@ -41,10 +41,10 @@ export class ClassicWorld implements World {
   resize(width: number, height: number, dpr: number) {
     this.W = width; this.H = height;
     this.dpr = Math.min(dpr, this.host.quality() === 0 ? 1.5 : 3);
-    const { top, right, bottom, left } = this.host.insets(), w = Math.max(120, width - left - right), h = Math.max(120, height - top - bottom);
+    const { top, right, bottom, left, tight } = this.host.insets(), w = Math.max(120, width - left - right), h = Math.max(120, height - top - bottom);
     // A phone gives the board its whole width; elsewhere some table is seen around it.
-    const air = w < 500 ? 4 : Math.min(w, h) * 0.045, full = 8 + FRAME * 2;
-    const cell = Math.floor((Math.min(w - (w < 500 ? 4 : air * 2), h - air * 2) / full) * this.dpr) / this.dpr;
+    const air = tight ? 0 : w < 500 ? 4 : Math.min(w, h) * 0.045, full = 8 + FRAME * 2;
+    const cell = Math.floor((Math.min(w - (w < 500 && !tight ? 4 : air * 2), h - air * 2) / full) * this.dpr) / this.dpr;
     const snap = (v: number) => Math.round(v * this.dpr) / this.dpr;
     this.place = { x: snap(left + (w - cell * 8) / 2), y: snap(top + (h - cell * 8) / 2), cell, flipped: this.host.flipped() };
     for (const c of [this.ground, this.play_]) {

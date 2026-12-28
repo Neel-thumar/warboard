@@ -20,8 +20,9 @@ export type Motion = 'full' | 'calm';
  */
 export type Pace = 'full' | 'brisk' | 'instant' | 'film';
 
-/** Pixels at each edge covered by the interface; the board must be fully visible inside the rest. */
-export type Insets = { top: number; right: number; bottom: number; left: number };
+/** Pixels at each edge covered by the interface; the board must be fully visible inside the rest. `tight`: focus mode,
+ *  the board takes all of that rest. */
+export type Insets = { top: number; right: number; bottom: number; left: number; tight?: boolean };
 
 export type Marks = {
   selected: Square | null;

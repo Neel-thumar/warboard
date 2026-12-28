@@ -96,7 +96,7 @@ try {
         if (game.clock) await page.clock.runFor(12_000);
         // The ending may take up to 9 seconds plus a breath.
         await page.locator('.ending').waitFor({ timeout: 14_000 });
-        const fact = await page.locator('.ending-fact').innerText();
+        const fact = await page.locator('.ending h2').innerText();
         if (!game.end.test(fact)) throw new Error(`ending says "${fact}"`);
       } else await page.waitForTimeout(400);
       const board = await page.locator('.board button').evaluateAll((all) => all.filter((b) => !b.getAttribute('aria-label').includes('empty')).length);

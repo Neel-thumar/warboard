@@ -18,10 +18,13 @@ export type Judged = {
   lost: number;
   /** The best was a mate that was there to be given, and was not. */
   missedMate: boolean;
+  /** The position before and after the move, seen by the side that made it: centipawns, or near ±`MATE` for a mate. */
+  before: number;
+  after: number;
 };
 type Limits = { depth: number; nodes: number; ms?: number };
 const CARE: Limits = { depth: 9, nodes: 400_000, ms: 700 };
-const GLANCE: Limits = { depth: 6, nodes: 60_000, ms: 160 };
+const GLANCE: Limits = { depth: 8, nodes: 150_000, ms: 350 };
 
 /** A good move here, or null if there is none. */
 export function hint(game: Game, limits: Limits = CARE): PlainMove | null {
@@ -47,7 +50,7 @@ export function* judge(game: Game, limits: Limits = GLANCE): Generator<Judged> {
     const best = plain(before.move), m = game.moves[ply - 1]!;
     const same = best.from === m.from && best.to === m.to && (best.promotion ?? '') === (m.promotion ?? '');
     const given = after.score <= -MATED;
-    yield { ply, best, lost: same || given ? 0 : Math.max(0, cap(before.score) - cap(-after.score)), missedMate: !same && !given && before.score >= MATED && -after.score < MATED };
+    yield { ply, best, lost: same || given ? 0 : Math.max(0, cap(before.score) - cap(-after.score)), missedMate: !same && !given && before.score >= MATED && -after.score < MATED, before: before.score, after: -after.score };
     before = after;
   }
 }

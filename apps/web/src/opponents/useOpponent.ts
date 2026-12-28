@@ -14,6 +14,8 @@ export type Reply = {
 };
 
 const PATIENCE = 6000;
+/** The longest pause in a fast game: still long enough to see the answer coming and premove. */
+const QUICK = 350;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 
 /** Asks a character for moves in a Web Worker, which is started by the first question. */
@@ -32,7 +34,7 @@ export class Opponent {
    * The move to play, after a natural pause. Null if it was cancelled, a newer question was asked,
    * or the game is over. Never rejects.
    */
-  async think(game: GameState, opponent: OpponentId, clock?: OpponentClock): Promise<Reply | null> {
+  async think(game: GameState, opponent: OpponentId, clock?: OpponentClock, quick = false): Promise<Reply | null> {
     const started = Date.now();
     const asking = this.ask({ opponent, game, seed: this.seed, ...(clock && { clock }) });
     const mine = this.asked;
@@ -41,7 +43,7 @@ export class Opponent {
     let move = answer.move as Move | undefined;
     if (!move || !makeMove(game, move)) move = anyMove(game, this.seed);
     if (!move) return null;
-    await wait(answer.pause - (Date.now() - started));
+    await wait((quick ? Math.min(answer.pause, QUICK) : answer.pause) - (Date.now() - started));
     if (mine !== this.asked) return null;
     return { move, drawAnswer: answer.acceptsDraw, resigns: answer.resigns };
   }

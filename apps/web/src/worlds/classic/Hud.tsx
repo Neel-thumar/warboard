@@ -17,8 +17,9 @@ const ICON: Record<string, ReactNode> = {
   settings: <path d="M4 7.500h9M17 7.500h3M15 5.500v4M4 16.500h3M11 16.500h9M9 14.500v4" />,
   flip: <path d="M7 20V5M7 5L3.500 8.500M7 5l3.500 3.500M17 4v15M17 19l-3.500-3.500M17 19l3.500-3.500" />,
   signs: <path d="M5 5.500h14v10h-8l-4 3.500v-3.500H5z" />,
+  focus: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
 };
-const SHORT: Record<string, string> = { 'plain-off': 'Plain', 'plain-on': 'Wood', settings: 'Settings', flip: 'Turn' };
+const SHORT: Record<string, string> = { 'plain-off': 'Plain', 'plain-on': 'Wood', settings: 'Settings', flip: 'Turn', focus: 'Full' };
 const Icon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" className="cl-icon" aria-hidden="true">{ICON[id] ?? ICON.settings}</svg>;
 
 /** One piece of the set as a small picture. */

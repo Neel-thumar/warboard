@@ -205,8 +205,6 @@
 .world-paper .ending::before { content: ''; position: absolute; top: 0; left: 24px; width: 74px; height: 12px; background: var(--straw); }
 .world-paper .action:not(.paper-hud *) { background: #fffdf6; border: 1.5px solid var(--ink); }
 .world-paper .action.primary:not(.paper-hud *) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.world-paper .film-bar { background: #140f10; }
-.world-paper .film p { color: #f7f0e0; }
 
 @keyframes paper-in { from { transform: translateY(-14px) rotate(20deg); opacity: 0; } }
 @keyframes paper-stamp { from { transform: rotate(-9deg) scale(2); opacity: 0; } }

@@ -15,7 +15,7 @@ export function SettingsSheet({ settings, reduced, onChange, onClose }: {
     ['calm', 'Calm', 'still camera, gentle scenes'],
     ['off', 'No scenes', 'pieces simply arrive'],
   ];
-  const toggle = (key: 'hints' | 'coords' | 'autoFlip' | 'tactical' | 'plan', label: string) => (
+  const toggle = (key: 'hints' | 'coords' | 'autoFlip' | 'tactical' | 'plan' | 'speed', label: string) => (
     <label className="check">
       <input type="checkbox" checked={settings[key]} onChange={(e) => onChange({ [key]: e.target.checked })} />
       <span>{label}</span>
@@ -47,7 +47,8 @@ export function SettingsSheet({ settings, reduced, onChange, onClose }: {
       <fieldset>
         <legend>Board</legend>
         {toggle('hints', 'Show where a piece can go')}
-        {toggle('plan', 'Plan a move while the other side thinks')}
+        {toggle('speed', 'Speed mode: no animation, instant replies, always a queen')}
+        {toggle('plan', 'Premove: move while the other side thinks')}
         {toggle('tactical', 'Plain board')}
         {toggle('coords', 'Letters and numbers on the plain board')}
         {toggle('autoFlip', 'Turn the table after each move (two players)')}

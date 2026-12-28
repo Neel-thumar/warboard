@@ -6,7 +6,6 @@
 }
 .skin-classic :is(h1, h2) { font-weight: 600; }
 .skin-classic :is(.action.primary, .begin) { background: var(--deep); border-color: var(--deep); color: #f7fbf4; }
-.skin-classic .ending-text:empty { display: none; }
 
 .cl { position: absolute; inset: 0; pointer-events: none; color: var(--ink); font: 17px/1.2 var(--font-text); font-variant-numeric: lining-nums tabular-nums; }
 .cl p { margin: 0; }
@@ -59,6 +58,7 @@
 .tall .cl-score li { display: flex; align-items: center; flex: none; margin-right: 4px; }
 .tall .cl-score button { min-height: 44px; padding: 0 5px; background-clip: content-box; }
 .tall .cl-score [aria-current] { background: linear-gradient(var(--deep) 0 0) 50% / 100% 28px no-repeat; }
+@media (max-width: 420px) { .cl.tall .cl-tool { min-width: 38px; } .tall .cl-line { gap: 4px; } }
 /* Always two rows, so that the board does not jump when "Take back" appears. */
 .tall .cl-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; min-height: 94px; align-content: end; }
 .tall .cl-actions .action { grid-column: span 2; min-width: 0; }

@@ -1,6 +1,8 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import type { Insets } from '../worlds/types';
 
+type Edge = 'top' | 'right' | 'bottom' | 'left';
+
 /**
  * How much of each edge the interface covers. A world's Hud marks its blocks with data-edge="top|right|bottom|left";
  * the board is framed in what is left. `frozen` keeps the picture still, unless `key` says the interface was replaced.
@@ -18,12 +20,12 @@ export function useInsets(ref: RefObject<HTMLElement | null>, frozen: boolean, k
       for (const el of root.querySelectorAll<HTMLElement>('[data-edge]')) {
         const r = el.getBoundingClientRect();
         if (!r.width || !r.height) continue;
-        const edge = el.dataset.edge as keyof Insets;
+        const edge = el.dataset.edge as Edge;
         const covered = { top: r.bottom - box.top, bottom: box.bottom - r.top, left: r.right - box.left, right: box.right - r.left }[edge];
         next[edge] = Math.max(next[edge], Math.round(covered));
       }
       // A line of text more or less must not make the camera jump.
-      setInsets((old) => ((Object.keys(next) as (keyof Insets)[]).every((k) => Math.abs(old[k] - next[k]) < 3) ? old : next));
+      setInsets((old) => ((Object.keys(next) as Edge[]).every((k) => Math.abs(old[k] - next[k]) < 3) ? old : next));
     };
     measure();
     if (frozen) return;

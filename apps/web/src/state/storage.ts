@@ -13,8 +13,10 @@ export type Settings = {
   coords: boolean;
   /** Turn the table to whoever is to move (two players, one device). */
   autoFlip: boolean;
-  /** A move may be planned while the other side thinks. */
+  /** Premove: a move may be made while the other side thinks. */
   plan: boolean;
+  /** For fast games: nothing is animated, the computer answers at once, a pawn becomes a queen unasked. */
+  speed: boolean;
   /** The plain 2D board. */
   tactical: boolean;
 };
@@ -108,6 +110,7 @@ export function load(): Saved {
       coords: bool(s?.coords, false),
       autoFlip: bool(s?.autoFlip, false),
       plan: bool(s?.plan, true),
+      speed: bool(s?.speed, false),
       tactical: bool(s?.tactical, false),
     },
     wish: {

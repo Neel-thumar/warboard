@@ -1,7 +1,7 @@
 # Small Wars
 
 Chess with standard rules. The first page is a professional board: make a move and the game begins. Scroll,
-and the same board turns into six story worlds, where a game is told as a short film:
+and the same board turns into six story worlds, where every move and capture is acted out:
 
 - **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
 - **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp
@@ -11,9 +11,10 @@ and the same board turns into six story worlds, where a game is told as a short 
 - **The Event Horizon**: a sky with a black hole in it
 
 Play alone against five animals with their own characters, with someone beside you, or with a friend by link.
-A hint against the computer, a move planned ahead, a board that turns, every earlier position one press away.
-After a game you can watch its film, look back at the best moment and the biggest mistake, copy the game for other
-chess programs and keep its picture. No accounts, no ads, nothing to collect.
+A hint against the computer, premoves, a board that turns, every earlier position one press away. On the
+professional board there is a full-screen focus mode, and a speed mode without animation for fast games.
+After a game you can review it (evaluation bar and graph, a mark on every move, the engine's best move), copy it
+for other chess programs and keep its picture. No accounts, no ads, nothing to collect.
 
 ## Run locally
 
@@ -59,5 +60,3 @@ The site appears at `https://warboard.<your-subdomain>.workers.dev`.
 - `packages/engine`: our own chess engine and the five opponents
 - `apps/web`: the website
 - `apps/server`: the Cloudflare Worker and game room
-
-Pushing to `main` also deploys the one-device version to GitHub Pages.

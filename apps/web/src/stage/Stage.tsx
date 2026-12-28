@@ -1,5 +1,5 @@
 /** Hosts one world: keeps it in step with the game, turns touches into moves, and says when a scene has ended. */
-import type { Beat, Gesture, Color, PieceState, Result, Square } from '@chess/core';
+import type { Beat, Gesture, Color, PieceState, Square } from '@chess/core';
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, type Ref } from 'react';
 import { Runner } from '../worlds/runner';
 import type { Insets, Marks, Motion, Pace, World, WorldModule } from '../worlds/types';
@@ -14,13 +14,6 @@ export type StageHandle = {
   project(square: Square): { x: number; y: number; size: number } | null;
   gesture(color: Color, gesture: Gesture): void;
   poster(): Promise<HTMLCanvasElement | null>;
-  /** Film only: take over from the game, then give the stage back. */
-  film: {
-    show(ply: number): void;
-    play(ply: number, squares: Square[], kind: 'wide' | 'close' | 'follow' | 'last'): void;
-    end(result: Result): void;
-    stop(): void;
-  };
 };
 
 type Props = {
@@ -32,7 +25,6 @@ type Props = {
   pieces: PieceState[][];
   /** How many plies are shown. */
   view: number;
-  result: Result | null;
   marks: Marks;
   pace: Pace;
   motion: Motion;
@@ -50,6 +42,9 @@ type Props = {
 
 const DRAG = 7;
 
+/** The mating or drawing move is told like any other: no ending is played, only the last position stays. */
+const quiet = ({ end, ...beat }: Beat): Beat => (end ? { ...beat, feats: beat.feats.filter((f) => !f.endsWith('Mate')) } : beat);
+
 export function Stage(props: Props) {
   const root = useRef<HTMLDivElement>(null);
   const live = useRef(props);
@@ -57,12 +52,11 @@ export function Stage(props: Props) {
   const world = useRef<World | null>(null);
   const runner = useRef<Runner | null>(null);
   const waiting = useRef<(() => void)[]>([]);
-  const filming = useRef(false);
   /** When the armies began to enter, and the frame the board was last put in. */
   const entered = useRef(-1e4);
   const framed = useRef('');
-  const shown = useRef({ key: '' as string | number, ply: -1, ended: false });
-  const { mod, beats, pieces, view, gameKey, result } = props;
+  const shown = useRef({ key: '' as string | number, ply: -1 });
+  const { mod, beats, pieces, view, gameKey } = props;
 
   const settle = () => {
     const calls = waiting.current;
@@ -144,7 +138,7 @@ export function Stage(props: Props) {
       closeBerth(berth);
       settle();
       world.current = runner.current = null;
-      shown.current = { key: '', ply: -1, ended: false };
+      shown.current = { key: '', ply: -1 };
     };
   }, [mod]);
 
@@ -173,32 +167,28 @@ export function Stage(props: Props) {
   // Play the newest move; jump for everything else (review, restored games, several moves at once).
   useLayoutEffect(() => {
     const w = world.current;
-    if (!w || filming.current) return;
+    if (!w) return;
     const was = shown.current;
     const { pace, arrive } = live.current;
+    const past = () => beats.slice(0, view).map(quiet);
     if (was.key !== gameKey || was.ply < 0) {
       w.skip();
-      w.show(pieces[view]!, beats.slice(0, view));
+      w.show(pieces[view]!, past());
       if (arrive && view === 0 && pace !== 'instant') {
         w.arrive(pace);
         entered.current = performance.now();
       }
-      shown.current = { key: gameKey, ply: view, ended: !!result };
-    } else {
-      if (view !== was.ply) {
-        w.skip();
-        if (view === was.ply + 1) w.play(beats[view - 1]!, pieces[view]!, pace);
-        else w.show(pieces[view]!, beats.slice(0, view));
-      }
-      if (result && !was.ended) w.end(result, pace);
-      shown.current = { key: gameKey, ply: view, ended: !!result };
+    } else if (view !== was.ply) {
+      w.skip();
+      if (view === was.ply + 1) w.play(quiet(beats[view - 1]!), pieces[view]!, pace);
+      else w.show(pieces[view]!, past());
     }
+    shown.current = { key: gameKey, ply: view };
     runner.current?.wake();
-  }, [mod, gameKey, view, beats, result]);
+  }, [mod, gameKey, view, beats]);
 
   const { marks } = props;
   useLayoutEffect(() => {
-    if (filming.current) return;
     world.current?.mark(marks);
     runner.current?.wake();
   }, [mod, marks]);
@@ -211,7 +201,7 @@ export function Stage(props: Props) {
   };
   const down = (e: React.PointerEvent) => {
     const w = world.current;
-    if (!w || filming.current || !e.isPrimary || e.button > 0) return;
+    if (!w || !e.isPrimary || e.button > 0) return;
     const { x, y } = place(e);
     const square = w.squareAt(x, y);
     const taken = square && live.current.onPress(square);
@@ -223,7 +213,7 @@ export function Stage(props: Props) {
   };
   const move = (e: React.PointerEvent) => {
     const w = world.current;
-    if (!w || filming.current) return;
+    if (!w) return;
     const { x, y } = place(e);
     const p = press.current;
     if (p) {
@@ -275,34 +265,6 @@ export function Stage(props: Props) {
         wake();
       },
       poster: async () => (await world.current?.poster()) ?? null,
-      film: {
-        show(ply) {
-          filming.current = true;
-          const { beats: b, pieces: p } = live.current;
-          world.current?.skip();
-          world.current?.show(p[ply]!, b.slice(0, ply));
-          world.current?.mark({ selected: null, targets: [], last: null, check: null, focus: null });
-          wake();
-        },
-        play(ply, squares, kind) {
-          const { beats: b, pieces: p } = live.current;
-          world.current?.shot?.({ kind, squares });
-          world.current?.play(b[ply - 1]!, p[ply]!, 'film');
-          wake();
-        },
-        end(result) {
-          world.current?.end(result, 'film');
-          wake();
-        },
-        stop() {
-          filming.current = false;
-          const { beats: b, pieces: p, view: v, marks: m } = live.current;
-          world.current?.skip();
-          world.current?.show(p[v]!, b.slice(0, v));
-          world.current?.mark(m);
-          wake();
-        },
-      },
     };
   }, []);
 

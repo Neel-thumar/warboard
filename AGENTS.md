@@ -98,7 +98,8 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 - `packages/core` has no DOM or React, so the server and mobile app can reuse it.
 - State updates first; a world only plays what already happened. Contract: `apps/web/src/worlds/types.ts`.
 - A world draws and moves only inside `frame(dt)`: no own rAF, timers or Date, otherwise skipping, sleeping and filming break.
-- Never push or deploy without the user's word: pushing `main` publishes the site.
+- Never push or deploy without the user's word. The site is a Cloudflare Worker: `npm run deploy` (Node 22.19+, `nvm use 24`).
+- The app plays no ending: `Stage` strips `Beat.end` and never calls `World.end`; the worlds' ending, film and `caption` code is unused (owner's decision); otherwise the removed scenes come back.
 
 ## Map
 - the first page: `docs/design/home.md`

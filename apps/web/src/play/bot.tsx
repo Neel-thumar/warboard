@@ -29,13 +29,15 @@ type Props = {
   stage: RefObject<StageHandle | null>;
   /** False while the player looks at earlier moves or a film. */
   active: boolean;
+  /** Speed mode: no long pauses. */
+  quick: boolean;
   onMove(move: Move): void;
   onMatch(change: (m: Match) => Match): void;
 };
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 
-export function useBot({ mode, match, beats, stage, active, onMove, onMatch }: Props): Bot | null {
+export function useBot({ mode, match, beats, stage, active, quick, onMove, onMatch }: Props): Bot | null {
   const solo = mode.kind !== 'duo';
   const id = known(solo ? mode.opponent : '');
   const me: Color = solo ? other(mode.you) : 'b';
@@ -98,7 +100,7 @@ export function useBot({ mode, match, beats, stage, active, onMove, onMatch }: P
     const { clock } = match;
     const time = clock && { remaining: timeLeft(clock, me, Date.now()), increment: clock.increment };
     void (async () => {
-      const reply = await mind.think(match.game, id, time ?? undefined);
+      const reply = await mind.think(match.game, id, time ?? undefined, quick);
       if (gone || !reply) return;
       // With a clock running the scenes are short, and its time is running too.
       if (!clock) await stage.current?.idle();
@@ -113,7 +115,7 @@ export function useBot({ mode, match, beats, stage, active, onMove, onMatch }: P
       setThinking(false);
       mind.cancel();
     };
-  }, [mine, match.game, again]);
+  }, [mine, match.game, again, quick]);
 
   if (!solo) return null;
   const yours = match.game.moves.length - (turn === me ? 1 : 2);

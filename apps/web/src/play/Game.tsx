@@ -1,6 +1,6 @@
 /** The game screen: one world on the stage, its interface on top, and the rules of who may do what. */
 import {
-  answerDraw, getPosition, keyMoments, materialBalance, legalTargets, needsPromotion, offerDraw, plannedTargets, playMove, resign, setPaused, takeBack, toPgn,
+  answerDraw, getPosition, materialBalance, legalTargets, needsPromotion, offerDraw, plannedTargets, playMove, resign, setPaused, takeBack, toPgn,
   type ClientMessage, type Color, type Gesture, type Match, type Move, type PieceState, type PieceSymbol, type Square,
 } from '@chess/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -10,13 +10,14 @@ import { Board } from '../stage/Board';
 import { Stage, type StageHandle } from '../stage/Stage';
 import type { Settings } from '../state/storage';
 import { formatTime, resultFact } from '../ui/format';
+import { useWide } from '../ui/useWide';
 import { Sheet } from '../ui/Sheet';
 import type { HudAction, HudSide, Marks, Pace, WorldModule } from '../worlds/types';
 import { useBot } from './bot';
 import { askHint } from './coach';
-import { ReviewSheet, useLookback } from './Review';
+import { EvalBar, ReviewPanel, useLookback, useReport } from './Review';
 import { Ending } from './Ending';
-import { Film } from './Film';
+import { FocusHud, useFocusMode } from './Focus';
 import { useMatch, type Session } from './session';
 import { PosterSheet, SettingsSheet, StorySheet } from './sheets';
 import { useInsets } from './useInsets';
@@ -30,6 +31,18 @@ const SIDE: Record<Color, string> = { w: 'White', b: 'Black' };
 export const GESTURE_WORDS: Record<Gesture, string> = { greet: 'Greet', salute: 'Well played', laugh: 'Laugh', gasp: 'Gasp' };
 /** Moves that follow each other faster than this are shown briefly. */
 const FAST_MS = 1300;
+
+/** From the middle of one square to the middle of another; `size` is a square's side. */
+function BestArrow({ x1, y1, x2, y2, size }: { x1: number; y1: number; x2: number; y2: number; size: number }) {
+  const length = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / length, uy = (y2 - y1) / length;
+  const head = size * 0.42, bx = x2 - ux * head, by = y2 - uy * head, w = head * 0.62;
+  return (
+    <svg className="rv-arrow" aria-hidden="true">
+      <line x1={x1 + ux * size * 0.2} y1={y1 + uy * size * 0.2} x2={bx} y2={by} strokeWidth={size * 0.16} />
+      <polygon points={`${x2},${y2} ${bx - uy * w},${by + ux * w} ${bx + uy * w},${by - ux * w}`} />
+    </svg>
+  );
+}
 
 type Props = {
   session: Session;
@@ -80,14 +93,19 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const [focus, setFocus] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<Pick<Move, 'from' | 'to'> | null>(null);
   const [review, setReview] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | 'review' | null>(net && !rival ? 'invite' : null);
-  /** A move shown as an answer: a hint that was asked for, or what would have been better in a finished game. */
+  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | null>(net && !rival ? 'invite' : null);
+  /** A hint that was asked for. */
   const [shownMove, setShownMove] = useState<{ from: Square; to: Square; view: number } | null>(null);
   /** Made while the other side thinks; played as soon as it is allowed, or forgotten. */
   const [plan, setPlan] = useState<{ from: Square; to: Square } | null>(null);
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(!!match.result);
-  const [film, setFilm] = useState(false);
+  /** The game review of a finished game is open. */
+  const [reviewing, setReviewing] = useState(false);
+  const [arrowWanted, setArrowWanted] = useState(true);
+  const [focusMode, setFocusMode] = useFocusMode();
+  const wide = useWide();
+  const speed = settings.speed;
   const [poster, setPoster] = useState<HTMLCanvasElement | null>(null);
   const view = review ?? total;
   const shown = beats[view - 1];
@@ -95,7 +113,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   // ----- how long scenes may take -----
   const lastMove = useRef(0);
   const cut = useRef(0); // scenes the player ended early, in a row
-  const pace: Pace = motion === 'off' || tactical || document.hidden
+  const pace: Pace = motion === 'off' || tactical || speed || document.hidden
     ? 'instant'
     : review !== null || match.clock?.running || cut.current >= 3
       ? 'brisk'
@@ -134,11 +152,12 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     setPromotion(null);
   }
   function attempt(from: Square, to: Square) {
-    if (needsPromotion(match.game, from, to)) setPromotion({ from, to });
-    else commit({ from, to });
+    if (!needsPromotion(match.game, from, to)) commit({ from, to });
+    else if (speed) commit({ from, to, promotion: 'q' });
+    else setPromotion({ from, to });
   }
-  const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion && !film;
-  const planning = playing && !paused && review === null && canAct && you !== null && turn !== you && !film && settings.plan;
+  const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion;
+  const planning = playing && !paused && review === null && canAct && you !== null && turn !== you && settings.plan;
   const targets = useMemo(() => (selected && playing ? (planning ? plannedTargets : legalTargets)(match.game, selected) : []), [match.game, selected, playing, planning]);
 
   /** Everybody here has a name; touching somebody is how you learn it. */
@@ -190,14 +209,14 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     if (interactive && to && to !== from && legalTargets(match.game, from).includes(to)) attempt(from, to);
   };
 
-  // A planned move is played when its turn comes, after the scene of the answer, or at once when time is running.
+  // A premove is played when its turn comes, after the scene of the answer, or at once when time is running.
   useEffect(() => {
     if (!plan || !interactive) return;
     let gone = false;
     const go = () => {
       if (gone) return;
       setPlan(null);
-      if (!legalTargets(match.game, plan.from).includes(plan.to)) return say('That plan is no longer possible.');
+      if (!legalTargets(match.game, plan.from).includes(plan.to)) return say('That premove is no longer possible.');
       commit({ ...plan, ...(needsPromotion(match.game, plan.from, plan.to) && { promotion: 'q' as const }) });
     };
     if (match.clock) go(); else void stage.current?.idle().then(go);
@@ -205,6 +224,13 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }, [plan, interactive, match.game]);
   // Nothing of it survives a take back, a new game or a change of the position.
   useEffect(() => { setShownMove((m) => (m && m.view !== (review ?? total) ? null : m)); }, [total, review]);
+
+  // A right click takes a premove back.
+  useEffect(() => {
+    const cancel = () => { setPlan(null); setSelected(null); };
+    addEventListener('contextmenu', cancel);
+    return () => removeEventListener('contextmenu', cancel);
+  }, []);
 
   const marks: Marks = useMemo(() => {
     const at = new Set(pieces[view]!.map((p) => p.square)), two = shownMove ?? plan;
@@ -224,7 +250,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }, [selected, targets, shown, focus, settings.hints, position, shownMove, plan, pieces, view]);
 
   // ----- the computer opponent -----
-  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !film && !card, onMove: commit, onMatch });
+  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !card, quick: speed, onMove: commit, onMatch });
 
   // ----- the end -----
   const over = useRef(!!match.result);
@@ -240,16 +266,16 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     setReview(null);
     setSheet(null);
     let gone = false;
-    void stage.current?.idle().then(() => setTimeout(() => !gone && setEnding(true), motion === 'off' ? 100 : 1700));
+    void stage.current?.idle().then(() => setTimeout(() => !gone && setEnding(true), pace === 'instant' ? 100 : 400));
     return () => {
       gone = true;
       over.current = false;
     };
   }, [match.result]);
 
-  // Outside the board, a press or key ends only the long scenes: the arrival and the ending.
+  // Outside the board, a press or key ends the arrival.
   const longScene = useRef(false);
-  longScene.current = (total === 0 || !!match.result) && !film;
+  longScene.current = total === 0;
   useEffect(() => {
     const skip = (e: Event) => {
       if (e instanceof KeyboardEvent && ['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key)) return;
@@ -277,7 +303,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     const onKey = (e: KeyboardEvent) => {
       const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
       if (e.key === 'Escape') { setSelected(null); setPlan(null); setShownMove(null); }
-      if (!step || film || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest('.board, input, dialog')) return;
+      if (!step || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest('.board, input, dialog')) return;
       setSelected(null);
       setShownMove(null);
       setReview((r) => {
@@ -287,7 +313,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     };
     addEventListener('keydown', onKey);
     return () => removeEventListener('keydown', onKey);
-  }, [total, film]);
+  }, [total]);
 
   // ----- gestures -----
   const sent = useRef(0);
@@ -317,10 +343,45 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   useEffect(() => () => { stopHint.current(); setAsking(false); }, [match.game]);
   const [wantsReview, setWantsReview] = useState(false);
   const lookback = useLookback(match.game, wantsReview && !!match.result);
-  useEffect(() => { if (!match.result) setWantsReview(false); }, [match.result]);
+  useEffect(() => { if (!match.result) { setWantsReview(false); setReviewing(false); } }, [match.result]);
+  const report = useReport(match.game, beats, lookback.judged, match.result);
+  const openReview = () => { setWantsReview(true); setReviewing(true); look(0); };
+  const closeReview = () => { setReviewing(false); setReview(null); setEnding(true); };
+  const inReview = reviewing && !!match.result;
 
   // ----- the interface -----
-  const insets = useInsets(shell, !!match.result && !film, `${mod.id}${plain}${film}`);
+  const focused = focusMode && mod.id === 'classic' && !inReview;
+  const covered = useInsets(shell, !!match.result && !inReview && !focused, `${mod.id}${plain}${inReview}${focused}${wide}`);
+  const insets = focused ? { ...covered, tight: true } : covered;
+
+  // ----- the best move, drawn over the board -----
+  const best = inReview && arrowWanted ? lookback.judged[view]?.best : undefined;
+  const [arrow, setArrow] = useState<{ x1: number; y1: number; x2: number; y2: number; size: number } | null>(null);
+  const [sized, setSized] = useState(0);
+  useEffect(() => {
+    const resized = () => setSized((n) => n + 1);
+    addEventListener('resize', resized);
+    return () => removeEventListener('resize', resized);
+  }, []);
+  useEffect(() => {
+    setArrow(null);
+    if (!best) return;
+    let gone = false, frame = 0;
+    const draw = () => {
+      if (gone) return;
+      // The world knows where its squares are; the plain board is measured instead.
+      const origin = shell.current!.getBoundingClientRect();
+      const at = (square: string) => {
+        if (!tactical) return stage.current?.project(square as Square);
+        const r = shell.current!.querySelector(`[data-square="${square}"]`)?.getBoundingClientRect();
+        return r && { x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, size: r.width };
+      };
+      const a = at(best.from), b = at(best.to);
+      if (a && b) setArrow({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, size: a.size });
+    };
+    void stage.current?.idle().then(() => { frame = requestAnimationFrame(draw); });
+    return () => { gone = true; cancelAnimationFrame(frame); };
+  }, [best?.from, best?.to, view, flipped, tactical, sized, insets.top, insets.right, insets.bottom, insets.left]);
   const bottom: Color = flipped ? 'b' : 'w';
   const lead = useMemo(() => materialBalance(pieces[view]!), [pieces, view]);
   const side = (color: Color): HudSide => {
@@ -365,16 +426,27 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     add('resign', 'Resign', () => setSheet('resign'), { disabled: total === 0 || !canAct });
     if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
   } else {
-    add('ending', 'The end', () => setEnding(true), { primary: true });
-    if (wantsReview) add('review', 'Look back', () => setSheet('review'));
+    add('ending', 'Result', () => setEnding(true), { primary: true });
+    if (total > 1) add('review', 'Game review', openReview);
   }
-  add('leave', 'Leave', () => (net && playing && total > 1 ? setSheet('leave') : onLeave()));
+  // Leaving the table also leaves the full screen.
+  const leave = () => { setFocusMode(false); onLeave(); };
+  add('leave', 'Leave', () => (net && playing && total > 1 ? setSheet('leave') : leave()));
 
   const tools: HudAction[] = [
     { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
     ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
     { id: 'flip', label: 'Turn the board', run: () => onFlip(!flipped) },
     { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
+    ...(mod.id === 'classic' ? [{ id: 'focus', label: 'Focus mode (full screen)', run: () => setFocusMode(true) }] : []),
+  ];
+  const focusActions: HudAction[] = [
+    ...actions,
+    { id: 'speed', label: speed ? 'Speed: on' : 'Speed: off', run: () => onSettings({ speed: !speed }) },
+    tools[0]!,
+    { id: 'flip', label: 'Turn the board', run: () => onFlip(!flipped) },
+    { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
+    { id: 'unfocus', label: 'Exit focus', run: () => setFocusMode(false) },
   ];
 
   const notice = !net ? null : !net.live ? 'Reconnecting…' : !rival ? (
@@ -388,16 +460,13 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const again = net?.state.rematch[net.you] ? 'Waiting…' : net?.state.rematch[other(net.you)] ? 'Accept another game' : next ? next.label : 'Again';
   const endActions: HudAction[] = [];
   if (result) {
-    if (total > 3 && !plain && motion !== 'off' && keyMoments(beats).length > 2) {
-      endActions.push({ id: 'film', label: 'Watch the film', run: () => { setEnding(false); setFilm(true); } });
-    }
-    if (total > 1) endActions.push({ id: 'review', label: 'Look back', run: () => { setWantsReview(true); setEnding(false); setSheet('review'); } });
+    if (total > 1) endActions.push({ id: 'review', label: 'Game review', run: openReview });
     if (!plain) endActions.push({ id: 'keep', label: 'Keep the picture', run: () => void stage.current?.poster().then((p) => p && setPoster(p)) });
     endActions.push({
       id: 'again', label: again, primary: true, disabled: !!net?.state.rematch[net.you],
       run: () => (net ? net.send({ type: 'rematch' }) : next ? next.run() : onAgain()),
     });
-    endActions.push({ id: 'leave', label: 'Leave', run: onLeave });
+    endActions.push({ id: 'leave', label: 'Leave', run: leave });
   }
 
   const copy = async () => {
@@ -421,13 +490,13 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const running = match.clock?.running;
   const yours = playing && review === null && canAct && turn === mover && !paused;
   const turnWords = review !== null ? `Move ${view} of ${total}` : result ? 'Game over' : paused ? 'Paused' : !canAct ? 'Waiting'
-    : plan ? 'Planned' : you === null ? `${SIDE[turn]}’s turn` : turn === you ? 'Your turn' : 'Their turn';
+    : plan ? 'Premove set' : you === null ? `${SIDE[turn]}’s turn` : turn === you ? 'Your turn' : 'Their turn';
 
   return (
     <div
       ref={shell}
-      className={`game ${tactical ? 'is-tactical' : ''} ${film ? 'is-film' : ''} ${ending && result ? 'is-ended' : ''}`}
-      data-motion={motion === 'full' ? undefined : 'calm'}
+      className={`game ${tactical ? 'is-tactical' : ''} ${speed ? 'is-speed' : ''} ${focused ? 'is-focus' : ''} ${inReview ? 'is-review' : ''} ${ending && result && !inReview ? 'is-ended' : ''}`}
+      data-motion={motion === 'full' && !speed ? undefined : 'calm'}
     >
       <Stage
         ref={stage}
@@ -436,7 +505,6 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         beats={beats}
         pieces={pieces}
         view={view}
-        result={result}
         marks={marks}
         pace={pace}
         motion={motion === 'full' ? 'full' : 'calm'}
@@ -450,22 +518,35 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         onFound={onFound}
         onFail={() => setPlain(true)}
       />
-      {!film && (
-        <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
-          <Board
-            pieces={pieces[view]!}
-            marks={marks}
-            flipped={flipped}
-            visible={tactical}
-            coords={settings.coords}
-            label={label}
-            onPress={press}
-            onDrop={drop}
-            onFocus={setFocus}
+      <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
+        <Board
+          pieces={pieces[view]!}
+          marks={marks}
+          flipped={flipped}
+          visible={tactical}
+          coords={settings.coords}
+          label={label}
+          onPress={press}
+          onDrop={drop}
+          onFocus={setFocus}
+        />
+      </div>
+      {arrow && best && <BestArrow {...arrow} />}
+      {inReview ? (
+        <>
+          <EvalBar score={report.scores[view]} flipped={flipped} bottom={insets.bottom} />
+          <ReviewPanel
+            report={report} beats={beats} found={lookback} view={view} names={fullNames}
+            arrow={arrowWanted} onArrow={setArrowWanted} onView={look} onCopy={copy} onClose={closeReview}
+            walk={<Walk sign={turnWords} color={null} yours={false} low={false} view={view} total={total}
+              idle={() => stage.current?.idle() ?? Promise.resolve()} onView={look} />}
           />
-        </div>
-      )}
-      {!film && (
+        </>
+      ) : focused ? (
+        <FocusHud top={side(other(bottom))} bottom={side(bottom)} actions={focusActions} notice={notice}
+          walk={<Walk sign={turnWords} color={review !== null || result ? null : turn} yours={yours} low={yours && (time(turn) ?? 1e9) < 20_000} view={view} total={total}
+            idle={() => stage.current?.idle() ?? Promise.resolve()} onView={look} />} />
+      ) : (
         <mod.Hud
           top={side(other(bottom))}
           bottom={side(bottom)}
@@ -498,7 +579,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       {paused && !sheet && (
         <Sheet title="Paused" onClose={() => onMatch((m) => setPaused(m, false, Date.now()))}>
           <div className="actions">
-            <button type="button" className="action" onClick={onLeave}>Leave</button>
+            <button type="button" className="action" onClick={leave}>Leave</button>
             <button type="button" className="action primary" data-autofocus onClick={() => onMatch((m) => setPaused(m, false, Date.now()))}>Go on</button>
           </div>
         </Sheet>
@@ -529,7 +610,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           <p>The other player will be left waiting. You can come back with the same link.</p>
           <div className="actions">
             <button type="button" className="action" onClick={() => setSheet(null)}>Stay</button>
-            <button type="button" className="action primary" data-autofocus onClick={onLeave}>Leave</button>
+            <button type="button" className="action primary" data-autofocus onClick={leave}>Leave</button>
           </div>
         </Sheet>
       )}
@@ -543,15 +624,6 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       )}
       {sheet === 'invite' && net && !rival && <InviteSheet code={net.code} onClose={() => setSheet(null)} />}
       {sheet === 'settings' && <SettingsSheet settings={settings} reduced={reduced} onChange={onSettings} onClose={() => setSheet(null)} />}
-      {sheet === 'review' && result && (
-        <ReviewSheet
-          game={match.game} beats={beats} found={lookback} you={you} names={fullNames}
-          onShow={(j) => { look(j.ply - 1); setReview(j.ply - 1); setShownMove({ from: j.best.from as Square, to: j.best.to as Square, view: j.ply - 1 }); setSheet(null); }}
-          onView={(ply) => { look(ply); setSheet(null); }}
-          onCopy={copy}
-          onClose={() => { setSheet(null); if (review === null) setEnding(true); }}
-        />
-      )}
       {sheet === 'story' && (
         <StorySheet
           mod={mod}
@@ -564,10 +636,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           onCopy={copy}
         />
       )}
-      {ending && result && epilogue && !film && review === null && (
-        <Ending title={epilogue.title} text={epilogue.text} fact={fact} actions={endActions} onClose={() => setEnding(false)} />
-      )}
-      {film && result && <Film stage={stage} mod={mod} beats={beats} result={result} onDone={() => { setFilm(false); setEnding(true); }} />}
+      {ending && result && !inReview && review === null && <Ending title={fact} actions={endActions} onClose={() => setEnding(false)} />}
       {poster && epilogue && (
         <PosterSheet
           picture={poster}

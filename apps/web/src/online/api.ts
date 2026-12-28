@@ -1,6 +1,6 @@
 import type { CreateRoom } from '@chess/core';
 
-/** False on hosts that only serve files (such as GitHub Pages), where there is no game server. */
+/** False on hosts that only serve files, where there is no game server. */
 export const ONLINE = import.meta.env.VITE_ONLINE !== 'off';
 
 const TOKEN_KEY = 'warboard.token';

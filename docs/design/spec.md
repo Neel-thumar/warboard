@@ -102,6 +102,7 @@ Each world hides at least four things to find, one of which needs patience. A to
 ## Around the game
 - **Opponents** are characters with a face, a mood and a style of play. They react to what happened, never to what is
   good or bad, and never tell who is winning.
-- **The film**: after a game, its key moments (`keyMoments` in core) with camera and narration, ending on a poster.
+- **After a game**: the result and a **game review** (evaluation bar and graph, a mark on every move, best-move arrow).
+  No film, no ending scene, no closing story (owner's decision 2026-12-28: unnecessary).
 - **Story**: chapters through the worlds, each a real position with a reason to fight.
 - **Online**: two players by link, with a few silent gestures. One player's scene never delays the other.
