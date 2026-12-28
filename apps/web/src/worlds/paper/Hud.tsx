@@ -54,6 +54,7 @@ function Side({ side, place }: { side: HudSide; place: 'top' | 'bottom' }) {
         {status ? <small>{status}</small> : null}
         <span className="paper-taken" role="img" aria-label={taken.length ? `Has taken: ${counts}` : 'Has taken nothing'} style={{ '--n': taken.length } as React.CSSProperties}>
           {taken.map((t) => <Doll key={t.id} color={other} type={t.type} who={file(t.id)} width={20} height={26} />)}
+          {side.lead > 0 && <b className="lead">+{side.lead}</b>}
         </span>
       </div>
       {check ? <b className="paper-check">Check</b> : null}
@@ -67,6 +68,7 @@ const ICONS: Record<string, string> = {
   'sound-off': 'M5 12h4l6-5v14l-6-5H5zM19 11l6 6M25 11l-6 6',
   'plain-off': 'M6 6h16v16H6zM14 6v16M6 14h16M6 6h8v8H6zM14 14h8v8h-8z',
   'plain-on': 'M5 22V12l5-4 4 4 4-4 5 4v10zM12 22v-5h4v5M10 8V5M18 8V5',
+  flip: 'M8 23V6M8 6l-4 4M8 6l4 4M20 5v17M20 22l-4-4M20 22l4-4',
   settings: 'M9 6v16M9 6a2.6 2.6 0 1 0 .1 0M19 22V6M19 22a2.6 2.6 0 1 0-.1 0M14 5v18',
   signs: 'M9 22v-7l-3-4 2-1 3 3V6h2v6-8h2v8-7h2v8-5h2v9l-2 5z',
 };
@@ -80,7 +82,7 @@ const SIGN: Record<string, React.ReactNode> = {
   gasp: <path d="M24 5a16 16 0 1 1-.1 0M17 14v5M31 14v5M24 24a4 5 0 1 1-.1 0" />,
 };
 
-export function PaperHud({ top, bottom, line, actions, tools, gestures, onHistory, notice }: HudProps) {
+export function PaperHud({ top, bottom, line, actions, tools, gestures, onHistory, notice, walk }: HudProps) {
   const [signs, setSigns] = useState(false);
   // She pauses often; the last thing she said stays on the card, paler, until she speaks again.
   const said = useRef(line);
@@ -109,6 +111,7 @@ export function PaperHud({ top, bottom, line, actions, tools, gestures, onHistor
           <span key={now.key} role="status" className={line.text ? '' : 'is-past'}>{now.text || <i>The story so far</i>}</span>
         </button>
         <Side side={bottom} place="bottom" />
+        {walk}
       </footer>
       <nav className="paper-tabs" aria-label="Game">
         {gestures?.length ? (

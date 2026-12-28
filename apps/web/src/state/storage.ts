@@ -13,6 +13,8 @@ export type Settings = {
   coords: boolean;
   /** Turn the table to whoever is to move (two players, one device). */
   autoFlip: boolean;
+  /** A move may be planned while the other side thinks. */
+  plan: boolean;
   /** The plain 2D board. */
   tactical: boolean;
 };
@@ -105,6 +107,7 @@ export function load(): Saved {
       hints: bool(s?.hints, true),
       coords: bool(s?.coords, false),
       autoFlip: bool(s?.autoFlip, false),
+      plan: bool(s?.plan, true),
       tactical: bool(s?.tactical, false),
     },
     wish: {

@@ -20,6 +20,7 @@ const TOOLS: Record<string, ReactNode> = {
   // The plain board: a grid. Back to the scroll: a hill.
   'plain-on': <path d="M4 4.600 20 4v16l-16 .4zM4.200 9.600l15.600-.2M4 14.800l16-.2M9.400 4.400v15.800M14.800 4.200V20" />,
   'plain-off': <path d="M2.600 19.400C6 17 7.400 9.400 10.400 5c2.600 3.400 3 8 6 9.600 1.600.6 3 2.600 5 4.600M8.400 11.600l1.400 5M12.400 9.600l1 4.600" />,
+  flip: <path d="M7 20V5M7 5L3.500 8.500M7 5l3.500 3.500M17 4v15M17 19l-3.500-3.500M17 19l3.500-3.500" />,
   settings: <path d="M4 6.800h9M17.600 6.800H20M4 12h2.600M11 12h9M4 17.200h10.600M19 17.200h1M15.200 4.800v4.200M8.800 9.800v4.400M16.800 15v4.400" />,
 };
 const Sign = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
@@ -48,7 +49,7 @@ function useMargins() {
   return margins;
 }
 /** What is wanted most stands in the margin; the rest waits behind one mark. Resigning is never hidden: it gets its room first. */
-const RANK = ['ending', 'return', 'back', 'pause', 'draw', 'resign', 'flip', 'leave'];
+const RANK = ['ending', 'return', 'review', 'hint', 'back', 'pause', 'draw', 'resign', 'flip', 'leave'];
 const ROOM = ['ending', 'return', 'resign', 'back', 'pause', 'draw', 'flip', 'leave'];
 function share(actions: HudAction[], { room, letter, gap }: { room: number; letter: number; gap: number }, signs: boolean) {
   const by = (order: string[]) => [...actions].sort((a, b) => Number(!!b.primary) - Number(!!a.primary) || order.indexOf(a.id) - order.indexOf(b.id));
@@ -82,6 +83,7 @@ function Side({ side, edge, place }: { side: HudSide; edge: string; place: 'far'
         {taken.map((t, i) => (
           <Sign key={t.id} className={`${t.id[0] === 'w' ? 'pale' : 'dark'} ${i && taken[i - 1]!.type !== t.type ? 'next' : ''}`}><path d={SIGNS[t.type]} /></Sign>
         ))}
+        {side.lead > 0 && <b className="lead">+{side.lead}</b>}
       </p>
       {side.time !== null && <p className={`ink-clock ${low ? 'low' : ''}`} role="timer">{formatTime(side.time)}</p>}
       {side.status && <p className="ink-status" key={side.status}>{side.status}</p>}
@@ -97,7 +99,7 @@ const SIGN_OF: Record<string, string> = {
   gasp: 'M12 3c-3.400 5-4.600 7.600-4.600 10a4.600 4.600 0 0 0 9.200 0C16.600 10.600 15.400 8 12 3zM12 20.600v.8',
 };
 
-export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory, notice }: HudProps) {
+export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory, notice, walk }: HudProps) {
   const margins = useMargins();
   const { across } = margins;
   const [open, setOpen] = useState(false);
@@ -153,7 +155,7 @@ export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory,
       <Side side={top} edge="left" place="far" />
       <Side side={bottom} edge="left" place="near" />
       <div className="ink-right-top" data-edge="right">{toolbar}{notice && <div className="ink-notice" role="status">{notice}</div>}</div>
-      <div className="ink-right-end" data-edge="right">{words}{foot}</div>
+      <div className="ink-right-end" data-edge="right">{words}{walk}{foot}</div>
     </div>
   );
   return (
@@ -162,6 +164,7 @@ export function InkHud({ top, bottom, line, actions, tools, gestures, onHistory,
       {notice && <div className="ink-notice" role="status">{notice}</div>}
       <footer className="ink-foot" data-edge="bottom">
         <Side side={bottom} edge="" place="near" />
+        {walk}
         {words}
         {foot}
       </footer>

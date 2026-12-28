@@ -150,3 +150,9 @@ li:nth-child(odd) .tale:hover { rotate: 1.6deg; } li:nth-child(even) .tale:hover
 .first-man:hover canvas { translate: 0 -9%; }
 .first-man.go { translate: 0 -200%; }
 @media (max-aspect-ratio: 1/1) { .first-pawn { grid-template-columns: 1fr; align-content: center; gap: 34px; } .first-board { width: min(100%, 560px); } }
+
+/* The list of worlds under "Worlds" in the heading. */
+.places { position: fixed; inset: 58px 20px auto auto; margin: 0; padding: 6px; border: 1px solid #0002; border-radius: 6px; background: #f6f1e6; color: #221d18; box-shadow: 0 10px 30px #0004; }
+.places:popover-open { display: grid; }
+.home-head .places button { display: block; width: 100%; min-height: 44px; padding: 6px 14px; border: 0; border-radius: 4px; background: none; color: inherit; text-align: left; font-size: 1.05rem; cursor: pointer; text-shadow: none; }
+.home-head .places button:is(:hover, :focus-visible) { background: #221d1814; }

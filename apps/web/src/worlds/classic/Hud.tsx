@@ -15,9 +15,10 @@ const ICON: Record<string, ReactNode> = {
   'plain-off': <path d="M4.500 4.500h15v15h-15zM4.500 12h15M12 4.500v15" />,
   'plain-on': <path d="M4.500 4.500h15v15h-15zM8 16.500h8M9.500 16.500l1-5h3l1 5M12 11.500a2 2 0 1 0 .01 0" />,
   settings: <path d="M4 7.500h9M17 7.500h3M15 5.500v4M4 16.500h3M11 16.500h9M9 14.500v4" />,
+  flip: <path d="M7 20V5M7 5L3.500 8.500M7 5l3.500 3.500M17 4v15M17 19l-3.500-3.500M17 19l3.500-3.500" />,
   signs: <path d="M5 5.500h14v10h-8l-4 3.500v-3.500H5z" />,
 };
-const SHORT: Record<string, string> = { 'plain-off': 'Plain', 'plain-on': 'Wood', settings: 'Settings' };
+const SHORT: Record<string, string> = { 'plain-off': 'Plain', 'plain-on': 'Wood', settings: 'Settings', flip: 'Turn' };
 const Icon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" className="cl-icon" aria-hidden="true">{ICON[id] ?? ICON.settings}</svg>;
 
 /** One piece of the set as a small picture. */
@@ -40,9 +41,9 @@ function Player({ side }: { side: HudSide }) {
       {side.face ? <div className="cl-face">{side.face}</div> : <i className={`cl-dot ${side.color}`} aria-hidden="true" />}
       <div className="cl-who">
         <p className="cl-name"><span>{side.name}</span>{side.check && <b>Check</b>}</p>
-        {side.status ? <p className="cl-status">{side.status}</p> : taken.length > 0 && (
+        {side.status ? <p className="cl-status">{side.status}</p> : (taken.length > 0 || side.lead > 0) && (
           <p className="cl-taken" role="img" aria-label={`Has taken ${said}`}>
-            {kinds.map((t) => <span key={t}>{taken.filter((o) => o.type === t).map((o) => <Piece key={o.id} type={t} color={o.id[0] as 'w' | 'b'} />)}</span>)}
+            {kinds.map((t) => <span key={t}>{taken.filter((o) => o.type === t).map((o) => <Piece key={o.id} type={t} color={o.id[0] as 'w' | 'b'} />)}</span>)}{side.lead > 0 && <b className="lead">+{side.lead}</b>}
           </p>
         )}
       </div>
@@ -72,7 +73,7 @@ function Score({ moves, view, onView, wide }: Pick<HudProps, 'moves' | 'view' | 
   );
 }
 
-export function Hud({ top, bottom, actions, tools, gestures, notice, moves, view, onView }: HudProps) {
+export function Hud({ top, bottom, actions, tools, gestures, notice, moves, view, onView, walk }: HudProps) {
   const wide = useWide();
   const [signs, setSigns] = useState(false);
   const tool = (a: HudAction) => <ActionButton key={a.id} action={a} className="cl-tool"><Icon id={a.id} /><span>{SHORT[a.id] ?? a.label}</span></ActionButton>;
@@ -88,13 +89,13 @@ export function Hud({ top, bottom, actions, tools, gestures, notice, moves, view
   const words = <div className="cl-actions" style={{ '--n': actions.length } as CSSProperties}>{actions.map((a) => <ActionButton key={a.id} action={a} />)}</div>;
   if (wide) return (
     <div className="cl wide">
-      <aside className="cl-panel" data-edge="right"><Player side={top} />{middle}<Player side={bottom} />{words}{small}</aside>
+      <aside className="cl-panel" data-edge="right"><Player side={top} />{middle}<Player side={bottom} />{walk}{words}{small}</aside>
     </div>
   );
   return (
     <div className="cl tall">
       <div className="cl-top" data-edge="top"><Player side={top} /></div>
-      <div className="cl-bottom" data-edge="bottom"><Player side={bottom} /><div className="cl-line">{middle}{small}</div>{words}</div>
+      <div className="cl-bottom" data-edge="bottom"><Player side={bottom} />{walk}<div className="cl-line">{middle}{small}</div>{words}</div>
     </div>
   );
 }

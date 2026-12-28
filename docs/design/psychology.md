@@ -19,6 +19,8 @@
 ## Fairness and trust
 - Never hint at good moves, mistakes, threats or who is winning during a live game: not in narration, faces, music
   or light. Tension rises with captures, checks and an emptier board, the same for both sides.
+  Two things the owner asked for are not hints of ours: the difference in taken pieces (`+3`), and the Hint button, which
+  answers only when pressed and only against the computer. After the game, "Look back" may judge.
 - Two people may share the screen. Honour the loser. Comedy is about the objects, never about the player.
 - No streaks, loot, locks, countdowns, ratings pressure or nagging. Secrets are a gift, not a list to fill in.
 - Spectacle never costs time: the clock, the opponent and the next move never wait for a scene.

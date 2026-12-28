@@ -44,15 +44,18 @@ const EXTRA: Partial<Record<WorldId, string>> = {
   breakfast: 'A pawn that crosses the whole cloth hatches.',
   paper: 'Whoever is taken is folded, torn or posted away.',
   ink: 'Every capture stays on the paper. At the end you keep the painting.',
+  magic: 'Whoever is taken is turned into something else. Mostly frogs.',
+  rail: 'Every move is a line on the map, and the map is never the same twice.',
+  cosmos: 'Whoever is taken falls in, and time slows down to watch.',
 };
 /** Places with pale writing. */
-const PALE: Record<WorldId, boolean> = { classic: true, breakfast: false, paper: true, ink: false };
+const PALE: Record<WorldId, boolean> = { classic: true, breakfast: false, paper: true, ink: false, magic: true, rail: false, cosmos: true };
 
 export function Home(p: Props) {
   const { busy, motion } = p;
   const page = useRef<HTMLDivElement>(null), film = useRef<HTMLElement>(null), box = useRef<HTMLDivElement>(null), canvas = useRef<HTMLCanvasElement>(null);
   const panels = useRef<(HTMLElement | null)[]>([]), head = useRef<HTMLElement>(null);
-  const stage = useRef<Stage | null>(null);
+  const stage = useRef<Stage | null>(null), places = useRef<HTMLDivElement>(null);
   const [ply, setPly] = useState(0);
   const live = useRef(p);
   live.current = p;
@@ -124,10 +127,13 @@ export function Home(p: Props) {
       <header className="home-head pale front" ref={head}>
         <button type="button" className="home-name" onClick={() => go('classic')}>Small Wars</button>
         <nav aria-label="On this page">
-          <button type="button" onClick={() => go('breakfast')}>Worlds</button>
+          <button type="button" popoverTarget="places">Worlds</button>
           <button type="button" onClick={() => go('people')}>Opponents</button>
           <button type="button" onClick={() => go('story')}>Story</button>
         </nav>
+        <div id="places" className="places" popover="auto" ref={places}>
+          {STOPS.slice(1).map(({ id }) => <button key={id} type="button" data-place={id} onClick={() => { places.current?.hidePopover(); go(id, false); }}>{BLURBS[id].title}</button>)}
+        </div>
         <button type="button" className="home-sound" aria-pressed={p.soundOn} aria-label="Sound" title={p.soundOn ? 'Sound is on' : 'Sound is off'} onClick={() => { p.onSound(!p.soundOn); if (!p.soundOn) sound.unlock(); }}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" />{p.soundOn ? <path className="air" d="M15 9q2.500 3 0 6M17.800 6.500q4.700 5.500 0 11" /> : <path className="air" d="M15.500 9.500l5 5M20.500 9.500l-5 5" />}</svg>
         </button>
@@ -155,7 +161,7 @@ export function Home(p: Props) {
                   {i === 0 ? (
                     <>
                       <h1>Small Wars</h1>
-                      <p className="place-what">Chess on a good board, and in three stranger places. Move a piece and the game begins.</p>
+                      <p className="place-what">Chess on a good board, and in six stranger places. Move a piece and the game begins.</p>
                       <div className={`ways ${plain || p.unfinished ? 'waiting' : ''}`}>
                         {p.unfinished && <button type="button" className="way main" onClick={p.unfinished.resume}><b>Go on with your game</b> <span>{plain ? 'It waits where you left it' : BLURBS[p.unfinished.world].title}</span></button>}
                         <button type="button" className={`way ${p.unfinished ? '' : 'main'}`} onClick={() => p.onPlay('solo')}><b>Play the computer</b> <span>Five opponents, from gentle to strong</span></button>

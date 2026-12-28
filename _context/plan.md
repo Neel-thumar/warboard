@@ -15,6 +15,8 @@ Standard chess: a professional board first, story worlds further down the same t
 - 2026-12-28 The first page is a plain professional board with three ways to play, because people must see at once that this is chess; the worlds follow on scrolling. No random opponents for now, only invitations (owner's decision).
 - 2026-12-28 A world is built behind its setup sheet and handed to the game (`apps/web/src/stage/berth.ts`), because building it on "Begin" froze the page and cut its entrance.
 
+- 2026-12-28 Three flat worlds more (rail, magic, cosmos) on one shared canvas 2D base, because the owner wants more worlds over time and a flat one is cheaper to make and to run than a 3D one.
+
 ## Build order
 1. Worlds, arrival table, solo opponents, story chapters, film and poster (done, branch `cinematic`).
 2. Deploy of the online server: the user's step.
@@ -24,4 +26,4 @@ Standard chess: a professional board first, story worlds further down the same t
 Ending card on 360 px phones still covers part of the board; table on large screens can fall below 40 fps on weak graphics; sound and a real phone were never tested by the builders.
 
 ## Later
-Accounts, history, ratings, matchmaking, puzzles, analysis, chat, spectators, store apps.
+Accounts, history, ratings, matchmaking, puzzles, chat, spectators, store apps.

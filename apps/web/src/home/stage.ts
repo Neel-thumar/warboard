@@ -1,18 +1,18 @@
 /**
- * One board that wears four worlds. Everything on it is a function of the scroll position (plan.ts), so scrolling back
+ * One board that wears every world. Everything on it is a function of the scroll position (plan.ts), so scrolling back
  * plays the game backwards; touches lie on top of that. Canvas 2D: no three.js on this page.
  */
 import { getTimeline, legalTargets, newGame, restoreGame, type Move, type PieceState, type Square } from '@chess/core';
 import type { Motion } from '../worlds/types';
-import { nowAt, OPERA, PLIES, type Now } from './plan';
-import { breakfast } from './skins/breakfast';
-import { ink } from './skins/ink';
-import { paper, paperReady } from './skins/paper';
-import { clamp, mix, type G, type Layout, type Mess, type Skin } from './skins/types';
-import { wood, woodReady } from './skins/wood';
-import { tones } from './tones';
+import { nowAt, OPERA, PLIES, STOPS, type Now } from './plan';
+import { SKIN } from './skins';
+import { paperReady } from './skins/paper';
+import { clamp, mix, type Answer, type G, type Layout, type Mess, type Skin } from './skins/types';
+import { woodReady } from './skins/wood';
+import { tone, tones } from './tones';
 
-const SKINS: Skin[] = [wood, breakfast, paper, ink];
+const SKINS: Skin[] = STOPS.map((s) => SKIN[s.id]);
+const BREAKFAST = STOPS.findIndex((s) => s.id === 'breakfast'), PAPER = STOPS.findIndex((s) => s.id === 'paper'), INK = STOPS.findIndex((s) => s.id === 'ink');
 const story = getTimeline(restoreGame(OPERA.split(' ').map((m) => ({ from: m.slice(0, 2), to: m.slice(2) }) as Move))!);
 const start = newGame();
 const SIZE = { p: 0, n: 0.4, b: 0.45, r: 0.8, q: 0.7, k: 1 } as const;
@@ -25,7 +25,7 @@ const LEAN = -0.07;
 type Bit = { x: number; y: number; vx: number; vy: number; turn: number; spin: number; age: number; life: number; size: number; color: string; kind: 'chip' | 'drop' | 'puff' };
 type Touch = { age: number; count: number };
 /** What a visitor has done to the four places; it outlives a game. */
-const mess: Mess = { day: 0, dayGoal: 0, blots: [], ripple: 9, touched: new Map() };
+const mess: Mess = { day: 0, dayGoal: 0, blots: [], ripple: 9, touched: new Map(), own: {} };
 let entered = false;
 
 export type StageHost = {
@@ -41,6 +41,8 @@ export class Stage {
   private l: Layout = { w: 0, h: 0, x: 0, y: 0, cell: 0, wide: true };
   private dpr = 1;
   private grounds: (HTMLCanvasElement | null)[] = [];
+  /** The place whose heavy work is being done bit by bit. */
+  private work: { i: number; steps: Generator<void, void>; done: boolean } | null = null;
   private sprites = new Map<string, HTMLCanvasElement>();
   private borders: [number, number][][] = [];
   private goal = 0;
@@ -59,6 +61,7 @@ export class Stage {
   private hovered: string | null = null;
   private lift = new Map<string, number>();
   private born = 0;
+  private seenAt = 0;
   private gone = false;
   private later?: ReturnType<typeof setTimeout>;
 
@@ -68,10 +71,10 @@ export class Stage {
     if (entered) this.born = 9;
     // Letters are painted into the pictures: they are painted again when the typeface is there.
     void Promise.all([woodReady(), document.fonts.load("16px 'Alegreya Variable'").catch(() => {})]).then(() => { if (this.gone) return; this.ready = true; again(0); again(1); this.ahead(); });
-    void Promise.all([paperReady(), document.fonts.load("16px 'Sorts Mill Goudy'").catch(() => {})]).then(() => { if (!this.gone) again(2); });
+    void Promise.all([paperReady(), document.fonts.load("16px 'Sorts Mill Goudy'").catch(() => {})]).then(() => { if (!this.gone) again(PAPER); });
   }
   dispose() { this.gone = true; cancelAnimationFrame(this.raf); clearTimeout(this.later); this.free(); }
-  private free() { for (const c of [...this.grounds, ...this.sprites.values()]) if (c) c.width = 0; this.grounds = []; this.sprites.clear(); }
+  private free() { for (const c of [...this.grounds, ...this.sprites.values()]) if (c) c.width = 0; this.grounds = []; this.sprites.clear(); this.work = null; }
 
   resize(w: number, h: number, ratio: number) {
     if (!w || !h) return;
@@ -119,6 +122,7 @@ export class Stage {
     // With less motion a place is there or not, and a move is made or not.
     if (this.host.motion() !== 'full') { now.ply = Math.floor(now.ply + 0.001); if (now.next > 0) { if (now.next >= 0.5) now.at++; now.next = 0; } }
     this.now = now;
+    if (this.now.at !== this.seenAt) { this.seenAt = this.now.at; if (this.ready) this.ahead(); }
     this.host.onNow(now, this.border());
   }
 
@@ -134,6 +138,7 @@ export class Stage {
     }
     if (this.ready && this.born < 2) { this.born += dt; busy = true; if (!full) this.born = 9; if (this.born >= 2) entered = true; }
     if (full) this.time += dt;
+    for (const k in mess.own) if (k.endsWith('Age') && mess.own[k]! < 60) { mess.own[k]! += dt; if (mess.own[k]! < 4) busy = true; }
     if (mess.ripple < 3) { mess.ripple += dt; busy = true; }
     const day = mix(mess.day, mess.dayGoal, full ? 1 - Math.exp(-dt * 7) : 1);
     if (Math.abs(day - mess.day) > 0.0005) { mess.day = day; busy = true; } else mess.day = mess.dayGoal;
@@ -148,6 +153,7 @@ export class Stage {
     // Scenery alone moves at half speed: steam and clouds need no more.
     const scenery = full && (this.now.at > 0 || this.now.next > 0);
     if (busy || this.dirty || (scenery && stamp - this.drawn > 30)) { this.dirty = false; this.drawn = stamp; this.draw(); }
+    if (this.ready) this.prepare();
     if ((busy || scenery) && this.awake && !this.gone) this.raf = requestAnimationFrame(this.frame);
   };
 
@@ -163,14 +169,25 @@ export class Stage {
     }
     return c;
   }
-  /** The places further on are painted while nobody waits for them, one at a time. */
+  /** A few milliseconds of every frame for a place that is coming and has much to work out. */
+  private prepare() {
+    const at = this.now.at, i = [at + 1, at + 2, at - 1, at - 2].find((k) => SKINS[k]?.prepare && !this.grounds[k]);
+    if (i === undefined) { this.work = null; return; }
+    if (this.work?.i !== i) this.work = { i, steps: SKINS[i]!.prepare!(this.l, this.dpr), done: false };
+    for (const end = performance.now() + 4; !this.work.done && performance.now() < end;) this.work.done = !!this.work.steps.next().done;
+  }
+  /** The next places are painted while nobody waits for them, one at a time; those far away are let go, so that memory stays small. */
   private ahead() {
     clearTimeout(this.later);
     this.later = setTimeout(() => {
       if (this.gone || !this.ready || !this.awake) return;
-      const i = [1, 2, 3].find((k) => !this.grounds[k]);
+      const at = this.now.at;
+      this.grounds.forEach((c, k) => { if (c && Math.abs(k - at) > 2) { c.width = 0; this.grounds[k] = null; } });
+      const i = [at, at + 1, at - 1, at + 2].find((k) => SKINS[k] && !this.grounds[k]);
       if (i === undefined) return;
-      if (this.screens === this.goal) {
+      // What is being prepared frame by frame is not forced now, or the page would stand still for a moment.
+      const wait = !!SKINS[i]!.prepare && this.now.at > 0 && this.host.motion() === 'full' && !(this.work?.i === i && this.work.done);
+      if (this.screens === this.goal && !wait) {
         this.ground(i);
         for (const color of ['w', 'b'] as const) for (const type of ['p', 'n', 'b', 'r', 'q', 'k'] as const) this.sprite(i, { type, color }, 0, false);
       }
@@ -179,7 +196,7 @@ export class Stage {
   }
   /** Painted once for this size: 160 by 160 units around the square, so that tall ones fit. */
   private sprite(i: number, p: Pick<PieceState, 'type' | 'color'>, hurt: number, fright: boolean) {
-    const key = `${i}${p.color}${p.type}${i === 1 && p.type === 'p' ? Math.min(3, hurt) : 0}${fright ? 1 : 0}`;
+    const key = `${i}${p.color}${p.type}${i === BREAKFAST && p.type === 'p' ? Math.min(3, hurt) : 0}${fright ? 1 : 0}`;
     let c = this.sprites.get(key);
     if (!c) {
       const px = Math.ceil(this.l.cell * this.dpr * 1.6);
@@ -224,7 +241,7 @@ export class Stage {
   private place(i: number) {
     const { g, l, now } = this, skin = SKINS[i]!, { cell } = l;
     g.drawImage(this.ground(i), 0, 0, l.w, l.h);
-    skin.life(g, l, this.time, mess);
+    skin.life(g, l, this.time, mess, now.ply);
     const done = Math.min(PLIES, Math.floor(now.ply + 1e-6)), part = clamp((now.ply - done) / 0.72), t = part > 0 ? inOut(part) : 0;
     const event = part > 0 ? story.events[done] : undefined, last = event ?? (done ? story.events[done - 1] : undefined);
     const at = (s: string) => ({ x: l.x + fileOf(s) * cell, y: l.y + rowOf(s) * cell });
@@ -251,10 +268,11 @@ export class Stage {
       // One jump, a landing that gives, and out.
       const jump = touch ? Math.sin(clamp(k / 0.55) * Math.PI) * 0.3 : 0, give = touch && k > 0.5 ? Math.sin(((k - 0.5) / 0.5) * Math.PI * 2) * 0.11 * (1 - k) * 2 : 0;
       const up = a.hop + jump + (this.lift.get(a.p.id) ?? 0) * 0.07 + (this.picked === a.p.square ? 0.1 : 0);
-      const act = touch && i === 1 ? Math.sin(clamp(touch.age / 0.95) * Math.PI) : 0, fright = i === 2 && (!!touch || a.lean > 0.3);
+      const act = touch && i === BREAKFAST ? Math.sin(clamp(touch.age / 0.95) * Math.PI) : 0, fright = i === PAPER && (!!touch || a.lean > 0.3);
       const x = l.x + (a.x + 0.5) * cell, y = l.y + (a.y + 0.88 - up) * cell;
       g.save(); g.globalAlpha = a.alpha;
-      if (i === 1 || i === 2) { g.fillStyle = i === 1 ? 'rgba(52,66,104,.24)' : 'rgba(29,51,64,.26)'; const s = 1 - Math.min(0.5, up); g.beginPath(); g.ellipse(x + cell * 0.07, l.y + (a.y + 0.89) * cell, cell * 0.3 * s, cell * 0.075 * s, 0, 0, 7); g.fill(); }
+      const shade = i === BREAKFAST ? 'rgba(52,66,104,.24)' : i === PAPER ? 'rgba(29,51,64,.26)' : skin.shadow;
+      if (shade) { g.fillStyle = shade; const s = 1 - Math.min(0.5, up); g.beginPath(); g.ellipse(x + cell * 0.07, l.y + (a.y + 0.89) * cell, cell * 0.3 * s, cell * 0.075 * s, 0, 0, 7); g.fill(); }
       g.translate(x, y); g.rotate(a.lean + (touch ? Math.sin(k * 14) * 0.07 * (1 - k) : 0)); g.scale(1 + give, 1 - give);
       if (act > 0.02) { g.scale(cell / 100, cell / 100); g.translate(-50, -88); skin.piece(g, a.p.type, a.p.color, a.p.type === 'k' ? clamp(touch!.age / 0.95) : act, hurt); }
       else g.drawImage(this.sprite(i, a.p, hurt, fright), -0.8 * cell, -1.18 * cell, 1.6 * cell, 1.6 * cell);
@@ -286,7 +304,8 @@ export class Stage {
     if (piece || (square && this.picked && legalTargets(start, this.picked).includes(square))) return 'pointer';
     const { l } = this;
     // Only what answers shows a hand.
-    if (i === 1 || i === 2) { const probe: Mess = { ...mess, blots: [] }; return SKINS[i]!.touch!(l, x, y, probe) ? 'pointer' : ''; }
+    if (SKINS[i]!.over) return SKINS[i]!.over(l, x, y) ? 'pointer' : '';
+    if (i === BREAKFAST || i === PAPER) { const probe: Mess = { ...mess, blots: [] }; return SKINS[i]!.touch!(l, x, y, probe) ? 'pointer' : ''; }
     return '';
   }
   leave() { if (this.hovered) { this.hovered = null; this.wake(); } }
@@ -300,6 +319,7 @@ export class Stage {
       this.picked = null;
     }
     if (piece) this.poke(i, piece);
+    else if (skin.scenery) { if (skin.over?.(this.l, x, y)) skin.scenery(this.l, x, y, this.answer(null)); }
     else {
       const what = skin.touch?.(this.l, x, y, mess);
       if (what === 'cup') tones.breakfast(0.9);
@@ -309,12 +329,13 @@ export class Stage {
     this.wake();
   }
   private poke(i: number, p: PieceState) {
-    const { l } = this, x = l.x + (fileOf(p.square) + 0.5) * l.cell, y = l.y + (rowOf(p.square) + 0.4) * l.cell, n = (mess.touched.get(p.id) ?? 0) + (i === 1 ? 1 : 0);
+    const { l } = this, x = l.x + (fileOf(p.square) + 0.5) * l.cell, y = l.y + (rowOf(p.square) + 0.4) * l.cell, n = (mess.touched.get(p.id) ?? 0) + (i === BREAKFAST ? 1 : 0);
     mess.touched.set(p.id, n);
     this.touches.set(p.id, { age: 0, count: n });
     if (this.host.motion() !== 'full') this.touches.get(p.id)!.age = 0.6;
     if (i === 0) tones.classic(SIZE[p.type]);
-    if (i === 1) {
+    SKINS[i]!.poke?.(p.type, p.color, x, y, this.answer(p));
+    if (i === BREAKFAST) {
       if (p.type === 'r') { tones.toast(); this.fly(x, y - l.cell * 0.4, 9, ['#a8662a', '#d79a4c'], 'chip', 210); }
       else tones.breakfast(SIZE[p.type]);
       if (p.type === 'p' && n >= 3) this.fly(x, y - l.cell * 0.2, 8, p.color === 'w' ? ['#fff9ee', '#ecd9bd'] : ['#8a5534', '#4d2b19'], 'chip', 220);
@@ -324,8 +345,11 @@ export class Stage {
       // Pepper in the air: the neighbours sneeze.
       if (p.type === 'b') this.neighbours(p);
     }
-    if (i === 2) { tones.paper(); this.fly(x, y, 5, ['#fdf9ee', '#c34d38', '#8fa8a4'], 'chip', 180); this.neighbours(p); }
-    if (i === 3) { tones.ink(); this.fly(x, y, 9, ['#1b1816'], 'drop', 230); if (mess.blots.length < 24) mess.blots.push({ x: fileOf(p.square) + 0.2 + Math.random() * 0.6, y: rowOf(p.square) + 0.75, seed: 1 + Math.floor(Math.random() * 900), age: 0 }); }
+    if (i === PAPER) { tones.paper(); this.fly(x, y, 5, ['#fdf9ee', '#c34d38', '#8fa8a4'], 'chip', 180); this.neighbours(p); }
+    if (i === INK) { tones.ink(); this.fly(x, y, 9, ['#1b1816'], 'drop', 230); if (mess.blots.length < 24) mess.blots.push({ x: fileOf(p.square) + 0.2 + Math.random() * 0.6, y: rowOf(p.square) + 0.75, seed: 1 + Math.floor(Math.random() * 900), age: 0 }); }
+  }
+  private answer(p: PieceState | null): Answer {
+    return { cell: this.l.cell, mess, tone, neighbours: () => { if (p) this.neighbours(p); }, fly: (x, y, n, colors, kind, speed, small) => this.fly(x, y, n, colors, kind, speed, small) };
   }
   /** Those standing next to it jump too, a moment later. */
   private neighbours(p: PieceState) {

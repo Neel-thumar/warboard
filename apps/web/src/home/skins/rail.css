@@ -1,0 +1,4 @@
+@import '../../worlds/rail/font.css';
+.place.rail { color: #1f2c45; --button: #a5473a; --on-button: #fffaf0; --font-title: 'Overpass Variable', 'Alegreya Variable', sans-serif; }
+.place.rail h2 { font-weight: 800; letter-spacing: -.035em; font-size: clamp(2.7rem, 5.6vw, 6.2rem); line-height: .94; }
+[data-wide=false] .place.rail h2 { font-size: 2.2rem; }

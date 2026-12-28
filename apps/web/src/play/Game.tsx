@@ -1,6 +1,6 @@
 /** The game screen: one world on the stage, its interface on top, and the rules of who may do what. */
 import {
-  answerDraw, getPosition, keyMoments, legalTargets, needsPromotion, offerDraw, playMove, resign, setPaused, takeBack,
+  answerDraw, getPosition, keyMoments, materialBalance, legalTargets, needsPromotion, offerDraw, plannedTargets, playMove, resign, setPaused, takeBack, toPgn,
   type ClientMessage, type Color, type Gesture, type Match, type Move, type PieceState, type PieceSymbol, type Square,
 } from '@chess/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,15 +13,19 @@ import { formatTime, resultFact } from '../ui/format';
 import { Sheet } from '../ui/Sheet';
 import type { HudAction, HudSide, Marks, Pace, WorldModule } from '../worlds/types';
 import { useBot } from './bot';
+import { askHint } from './coach';
+import { ReviewSheet, useLookback } from './Review';
 import { Ending } from './Ending';
 import { Film } from './Film';
 import { useMatch, type Session } from './session';
 import { PosterSheet, SettingsSheet, StorySheet } from './sheets';
 import { useInsets } from './useInsets';
+import { Walk } from './Walk';
 
 const other = (c: Color): Color => (c === 'w' ? 'b' : 'w');
 const reducedQuery = matchMedia('(prefers-reduced-motion: reduce)');
 const WORDS: Record<PieceSymbol, string> = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+const cap = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const SIDE: Record<Color, string> = { w: 'White', b: 'Black' };
 export const GESTURE_WORDS: Record<Gesture, string> = { greet: 'Greet', salute: 'Well played', laugh: 'Laugh', gasp: 'Gasp' };
 /** Moves that follow each other faster than this are shown briefly. */
@@ -76,7 +80,12 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const [focus, setFocus] = useState<Square | null>(null);
   const [promotion, setPromotion] = useState<Pick<Move, 'from' | 'to'> | null>(null);
   const [review, setReview] = useState<number | null>(null);
-  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | null>(net && !rival ? 'invite' : null);
+  const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | 'review' | null>(net && !rival ? 'invite' : null);
+  /** A move shown as an answer: a hint that was asked for, or what would have been better in a finished game. */
+  const [shownMove, setShownMove] = useState<{ from: Square; to: Square; view: number } | null>(null);
+  /** Made while the other side thinks; played as soon as it is allowed, or forgotten. */
+  const [plan, setPlan] = useState<{ from: Square; to: Square } | null>(null);
+  const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(!!match.result);
   const [film, setFilm] = useState(false);
   const [poster, setPoster] = useState<HTMLCanvasElement | null>(null);
@@ -119,6 +128,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     const now = performance.now();
     if (now - lastMove.current < FAST_MS) cut.current = Math.max(cut.current, 3);
     lastMove.current = now;
+    setShownMove(null);
     dispatch({ type: 'move', move, ply: total }, (m) => playMove(m, move, Date.now()));
     setSelected(null);
     setPromotion(null);
@@ -128,11 +138,12 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     else commit({ from, to });
   }
   const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion && !film;
-  const targets = useMemo(() => (selected && playing ? legalTargets(match.game, selected) : []), [match.game, selected, playing]);
+  const planning = playing && !paused && review === null && canAct && you !== null && turn !== you && !film && settings.plan;
+  const targets = useMemo(() => (selected && playing ? (planning ? plannedTargets : legalTargets)(match.game, selected) : []), [match.game, selected, playing, planning]);
 
   /** Everybody here has a name; touching somebody is how you learn it. */
   const sans = useMemo(() => beats.map((b) => b.san), [beats]);
-  const look = (ply: number) => { setSelected(null); setReview(ply === total ? null : ply); setEnding(false); };
+  const look = (ply: number) => { setSelected(null); setShownMove(null); setReview(ply === total ? null : ply); setEnding(false); };
   const introduce = (p: PieceState) => {
     const name = mod.character(p.id, p.type);
     const who = name ? `${name}, ${WORDS[p.type]}` : `${WORDS[p.type]}, ${p.square}`;
@@ -145,6 +156,14 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     if (stage.current?.skip()) cut.current++;
     else cut.current = 0;
     const seen = pieces[view]!.find((p) => p.square === square);
+    setShownMove(null);
+    if (planning) {
+      if (selected && targets.includes(square)) { setPlan({ from: selected, to: square }); setSelected(null); return 'done'; }
+      setPlan(null);
+      if (seen?.color === you && selected !== square) { setSelected(square); return 'drag'; }
+      setSelected(null);
+      return 'none';
+    }
     if (!interactive) {
       if (seen) say(introduce(seen));
       return 'none';
@@ -167,11 +186,29 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     return 'none';
   }
   const drop = (from: Square, to: Square | null) => {
+    if (planning && to && to !== from && plannedTargets(match.game, from).includes(to)) { setPlan({ from, to }); setSelected(null); return; }
     if (interactive && to && to !== from && legalTargets(match.game, from).includes(to)) attempt(from, to);
   };
 
+  // A planned move is played when its turn comes, after the scene of the answer, or at once when time is running.
+  useEffect(() => {
+    if (!plan || !interactive) return;
+    let gone = false;
+    const go = () => {
+      if (gone) return;
+      setPlan(null);
+      if (!legalTargets(match.game, plan.from).includes(plan.to)) return say('That plan is no longer possible.');
+      commit({ ...plan, ...(needsPromotion(match.game, plan.from, plan.to) && { promotion: 'q' as const }) });
+    };
+    if (match.clock) go(); else void stage.current?.idle().then(go);
+    return () => { gone = true; };
+  }, [plan, interactive, match.game]);
+  // Nothing of it survives a take back, a new game or a change of the position.
+  useEffect(() => { setShownMove((m) => (m && m.view !== (review ?? total) ? null : m)); }, [total, review]);
+
   const marks: Marks = useMemo(() => {
-    const at = new Set(position.pieces.map((p) => p.square));
+    const at = new Set(pieces[view]!.map((p) => p.square)), two = shownMove ?? plan;
+    if (two) return { selected: two.from, targets: [{ square: two.to, capture: at.has(two.to) }], last: shown ? { from: shown.from, to: shown.to } : null, check: shown?.check?.king ?? null, focus };
     return {
       selected,
       targets: settings.hints
@@ -184,7 +221,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       check: shown?.check?.king ?? null,
       focus,
     };
-  }, [selected, targets, shown, focus, settings.hints, position]);
+  }, [selected, targets, shown, focus, settings.hints, position, shownMove, plan, pieces, view]);
 
   // ----- the computer opponent -----
   const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !film && !card, onMove: commit, onMatch });
@@ -227,9 +264,9 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }, []);
 
   // ----- turning the table -----
-  const canFlip = mode.kind === 'duo' && !net;
+  const byTurns = mode.kind === 'duo' && !net;
   useEffect(() => {
-    if (!settings.autoFlip || !canFlip || !playing || flipped === (turn === 'b')) return;
+    if (!settings.autoFlip || !byTurns || !playing || flipped === (turn === 'b')) return;
     let gone = false;
     void stage.current?.idle().then(() => setTimeout(() => !gone && onFlip(turn === 'b'), 250));
     return () => { gone = true; };
@@ -239,9 +276,10 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-      if (e.key === 'Escape') setSelected(null);
+      if (e.key === 'Escape') { setSelected(null); setPlan(null); setShownMove(null); }
       if (!step || film || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest('.board, input, dialog')) return;
       setSelected(null);
+      setShownMove(null);
       setReview((r) => {
         const to = Math.max(0, Math.min(total, (r ?? total) + step));
         return to === total ? null : to;
@@ -274,9 +312,17 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     return () => clearTimeout(t);
   }, [status]);
 
+  // ----- hint and looking back -----
+  const stopHint = useRef(() => {});
+  useEffect(() => () => { stopHint.current(); setAsking(false); }, [match.game]);
+  const [wantsReview, setWantsReview] = useState(false);
+  const lookback = useLookback(match.game, wantsReview && !!match.result);
+  useEffect(() => { if (!match.result) setWantsReview(false); }, [match.result]);
+
   // ----- the interface -----
   const insets = useInsets(shell, !!match.result && !film, `${mod.id}${plain}${film}`);
   const bottom: Color = flipped ? 'b' : 'w';
+  const lead = useMemo(() => materialBalance(pieces[view]!), [pieces, view]);
   const side = (color: Color): HudSide => {
     const isRival = you !== null && color !== you;
     return {
@@ -286,6 +332,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       active: playing && turn === color,
       check: !(match.result && view === total) && shown?.check !== undefined && shown.color !== color,
       taken: beats.slice(0, view).flatMap((b) => (b.capture && b.color === color ? [{ id: b.capture.id, type: b.victim!.type }] : [])),
+      lead: Math.max(0, lead * (color === 'w' ? 1 : -1)),
       ...(isRival && bot && { status: bot.status, face: bot.face }),
       ...(isRival && status && { status: status.text }),
     };
@@ -295,6 +342,18 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const add = (id: string, label: string, run: () => void, extra: Partial<HudAction> = {}) => actions.push({ id, label, run, ...extra });
   if (review !== null) add('return', 'Return to now', () => setReview(null), { primary: true });
   if (playing) {
+    // Only against the computer: between people it would not be fair.
+    if (bot && mode.kind === 'solo' && review === null) add('hint', asking ? 'Thinking' : 'Hint', () => {
+      setAsking(true);
+      stopHint.current = askHint(match.game, (m) => {
+        setAsking(false);
+        if (!m) return say('No idea. Honestly.');
+        const p = position.pieces.find((x) => x.square === m.from)!;
+        setSelected(null);
+        setShownMove({ from: m.from, to: m.to, view: total });
+        say(`Perhaps the ${WORDS[p.type]} to ${m.to}.`);
+      });
+    }, { disabled: asking || !interactive });
     if (bot?.canTakeBack) add('back', 'Take back', () => { setSelected(null); bot.takeBack(); });
     add('draw', bot && drawTold ? 'Draw offered' : 'Offer a draw', () => {
       if (bot) {
@@ -305,13 +364,16 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     }, { disabled: !canAct || total < 2 || !!match.drawOffer || match.offeredAt[mover] === total || review !== null || drawTold });
     add('resign', 'Resign', () => setSheet('resign'), { disabled: total === 0 || !canAct });
     if (!net && match.clock?.running) add('pause', paused ? 'Go on' : 'Pause', () => onMatch((m) => setPaused(m, !paused, Date.now())));
-  } else add('ending', 'The end', () => setEnding(true), { primary: true });
-  if (canFlip) add('flip', mod.id === 'classic' ? 'Turn the board' : 'Turn the table', () => onFlip(!flipped));
+  } else {
+    add('ending', 'The end', () => setEnding(true), { primary: true });
+    if (wantsReview) add('review', 'Look back', () => setSheet('review'));
+  }
   add('leave', 'Leave', () => (net && playing && total > 1 ? setSheet('leave') : onLeave()));
 
   const tools: HudAction[] = [
     { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
     ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
+    { id: 'flip', label: 'Turn the board', run: () => onFlip(!flipped) },
     { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
   ];
 
@@ -329,14 +391,19 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     if (total > 3 && !plain && motion !== 'off' && keyMoments(beats).length > 2) {
       endActions.push({ id: 'film', label: 'Watch the film', run: () => { setEnding(false); setFilm(true); } });
     }
+    if (total > 1) endActions.push({ id: 'review', label: 'Look back', run: () => { setWantsReview(true); setEnding(false); setSheet('review'); } });
     if (!plain) endActions.push({ id: 'keep', label: 'Keep the picture', run: () => void stage.current?.poster().then((p) => p && setPoster(p)) });
     endActions.push({
       id: 'again', label: again, primary: true, disabled: !!net?.state.rematch[net.you],
       run: () => (net ? net.send({ type: 'rematch' }) : next ? next.run() : onAgain()),
     });
-    endActions.push({ id: 'leave', label: 'Back to the table', run: onLeave });
+    endActions.push({ id: 'leave', label: 'Leave', run: onLeave });
   }
 
+  const copy = async () => {
+    const d = new Date(), text = toPgn(match.game, fullNames, result, `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`);
+    try { await navigator.clipboard.writeText(text); return true; } catch { return false; }
+  };
   const label = (square: Square, piece: PieceState | undefined) => {
     const state = [
       selected === square && 'selected',
@@ -352,6 +419,9 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       (latest.promotion ? `, becomes a ${WORDS[latest.promotion]}` : '') + (latest.check && !result ? ', check' : '')
     : 'The game begins';
   const running = match.clock?.running;
+  const yours = playing && review === null && canAct && turn === mover && !paused;
+  const turnWords = review !== null ? `Move ${view} of ${total}` : result ? 'Game over' : paused ? 'Paused' : !canAct ? 'Waiting'
+    : plan ? 'Planned' : you === null ? `${SIDE[turn]}’s turn` : turn === you ? 'Your turn' : 'Their turn';
 
   return (
     <div
@@ -406,6 +476,8 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           view={view}
           onView={look}
           onHistory={() => setSheet('story')}
+          walk={<Walk sign={turnWords} color={review !== null || result ? null : turn} yours={yours} low={yours && (time(turn) ?? 1e9) < 20_000} view={view} total={total}
+            idle={() => stage.current?.idle() ?? Promise.resolve()} onView={look} />}
           {...((net ? rival : bot) && playing && {
             gestures: (Object.keys(GESTURE_WORDS) as Gesture[]).map((id) => ({ id, label: GESTURE_WORDS[id], run: () => !resting && gesture(id) })),
           })}
@@ -471,6 +543,15 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       )}
       {sheet === 'invite' && net && !rival && <InviteSheet code={net.code} onClose={() => setSheet(null)} />}
       {sheet === 'settings' && <SettingsSheet settings={settings} reduced={reduced} onChange={onSettings} onClose={() => setSheet(null)} />}
+      {sheet === 'review' && result && (
+        <ReviewSheet
+          game={match.game} beats={beats} found={lookback} you={you} names={fullNames}
+          onShow={(j) => { look(j.ply - 1); setReview(j.ply - 1); setShownMove({ from: j.best.from as Square, to: j.best.to as Square, view: j.ply - 1 }); setSheet(null); }}
+          onView={(ply) => { look(ply); setSheet(null); }}
+          onCopy={copy}
+          onClose={() => { setSheet(null); if (review === null) setEnding(true); }}
+        />
+      )}
       {sheet === 'story' && (
         <StorySheet
           mod={mod}
@@ -480,6 +561,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           view={view}
           onClose={() => setSheet(null)}
           onView={(ply) => { look(ply); setSheet(null); }}
+          onCopy={copy}
         />
       )}
       {ending && result && epilogue && !film && review === null && (

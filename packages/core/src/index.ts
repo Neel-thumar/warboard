@@ -5,3 +5,4 @@ export * from './match';
 export * from './protocol';
 export * from './room';
 export * from './story';
+export * from './extras';

@@ -13,6 +13,14 @@ function ring(hz: number, level: number, seconds: number, wait = 0, to = hz) {
   g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(level, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
   o.connect(g).connect(a.out); o.start(t); o.stop(t + seconds + 0.02);
 }
+/** One plain note, for skins. */
+export function tone(hz: number, seconds: number, level: number, wave: OscillatorType = 'sine', to = hz) {
+  const a = sound.output(); if (!a) return;
+  const t = a.ctx.currentTime, o = a.ctx.createOscillator(), g = a.ctx.createGain();
+  o.type = wave; o.frequency.setValueAtTime(hz, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + seconds);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(0.0002, level * 0.4), t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  o.connect(g).connect(a.out); o.start(t); o.stop(t + seconds + 0.02);
+}
 function rustle(hz: number, level: number, seconds: number, wait = 0) {
   const a = sound.output(); if (!a) return;
   const t = a.ctx.currentTime + wait, s = hiss(a.ctx, seconds), f = a.ctx.createBiquadFilter(), g = a.ctx.createGain();

@@ -1,7 +1,7 @@
-import { WORLD_IDS, type WorldId } from '@chess/core';
+import type { WorldId } from '@chess/core';
 
-/** The worlds that lie on the table as objects. The classic board is the table's own. */
-export const TABLE_WORLDS = WORLD_IDS.filter((id) => id !== 'classic');
+/** The worlds that lay on the old table as objects (`table/scene`, no longer shown). Newer worlds have none. */
+export const TABLE_WORLDS = ['breakfast', 'paper', 'ink'] as const satisfies readonly WorldId[];
 
 /** What the storyteller says about each object before it is opened. */
 export const BLURBS: Record<WorldId, { object: string; title: string; line: string }> = {
@@ -17,5 +17,17 @@ export const BLURBS: Record<WorldId, { object: string; title: string; line: stri
   ink: {
     object: 'A rolled scroll', title: 'The Unfinished Scroll',
     line: 'The painter left before the battle did. The brush is still wet.',
+  },
+  magic: {
+    object: 'A crooked wand', title: 'The Apprentice’s Mistake',
+    line: 'The master is out until morning. Two armies of chalk and soot have read the wrong page aloud.',
+  },
+  rail: {
+    object: 'A railway ticket', title: 'The Last Train',
+    line: 'Two companies, one network, and only one more train tonight.',
+  },
+  cosmos: {
+    object: 'A brass telescope', title: 'The Event Horizon',
+    line: 'The Day and the Night have circled each other for a long time. Something at the edge has begun to pull.',
   },
 };

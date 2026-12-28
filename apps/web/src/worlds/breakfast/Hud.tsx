@@ -29,6 +29,7 @@ const TOOL: Record<string, ReactNode> = {
   'sound-off': <path d="M7 16.500c0-7 1.500-10.500 5-10.500s5 3.500 5 10.500zM5 16.500h14M12 6V4M10.500 19h3M4 4l16 16" />,
   'plain-off': <path d="M4.500 4.500h15v15h-15zM4.500 9.500h15M4.500 14.500h15M9.500 4.500v15M14.500 4.500v15" />,
   'plain-on': <path d="M5 4h14v14H5zM12 4v14M5 11h14M3 20.500h18" />,
+  flip: <path d="M7 20V5M7 5L3.500 8.500M7 5l3.500 3.500M17 4v15M17 19l-3.500-3.500M17 19l3.500-3.500" />,
   settings: <path d="M12 7.500a4.500 4.500 0 1 0 .01 0M12 7.500v3.500M12 2.500v2M5.300 5.300l1.400 1.400M2.500 12h2M19.500 12h2M17.300 6.700l1.400-1.400" />,
 };
 const SIGN: Record<string, ReactNode> = {
@@ -88,6 +89,7 @@ function Label({ side }: { side: HudSide }) {
         <div className={`bk-under ${side.status ? 'says' : ''}`}>
           {side.check && <b className="bk-check">Check</b>}
           {side.status && <p className="bk-status">{side.status}</p>}
+          {side.lead > 0 && <b className="lead">+{side.lead}</b>}
           {taken.length > 0 && (
             <span className="bk-taken" role="img" aria-label={`Has taken ${words.join(', ')}`} style={{ '--n': taken.length } as CSSProperties}>
               {taken.map((t, i) => <Print key={t.id} type={t.type} side={t.id[0] as 'w' | 'b'} className={i && taken[i - 1]!.type !== t.type ? 'next' : ''} />)}
@@ -100,7 +102,7 @@ function Label({ side }: { side: HudSide }) {
   );
 }
 
-export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, notice }: HudProps) {
+export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, notice, walk }: HudProps) {
   const wide = useWide();
   const [signs, setSigns] = useState(false);
   const tool = (a: HudAction) => <ActionButton key={a.id} action={a} className="bk-tool"><Icon>{TOOL[a.id] ?? TOOL.settings}</Icon></ActionButton>;
@@ -134,6 +136,7 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
         {words}
         {row}
         <Label side={bottom} />
+        {walk}
         {pegs}
         {small}
       </div>
@@ -144,6 +147,7 @@ export function Hud({ top, bottom, line, actions, tools, gestures, onHistory, no
       <div className={`bk-shelf ${top.face || top.status ? 'talks' : ''}`} data-edge="top" onPointerDown={brush}><Label side={top} />{small}</div>
       <div className="bk-towel" data-edge="bottom" onPointerDown={brush}>
         <div className="bk-mine"><Label side={bottom} />{sign}</div>
+        {walk}
         {row || words}
         {pegs}
       </div>

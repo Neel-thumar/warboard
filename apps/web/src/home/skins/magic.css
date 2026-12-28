@@ -1,0 +1,4 @@
+@import '@fontsource/almendra/latin-700.css';
+.place.magic { color: #f1eddf; --button: #e6b066; --on-button: #2a1c0a; --font-title: 'Almendra', 'Young Serif', serif; }
+.place.magic h2 { font-weight: 700; font-size: clamp(2.7rem, 5.3vw, 5.8rem); line-height: .96; }
+[data-wide=false] .place.magic h2 { font-size: 2.4rem; }

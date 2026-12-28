@@ -1,14 +1,19 @@
 # Small Wars
 
 Chess with standard rules. The first page is a professional board: make a move and the game begins. Scroll,
-and the same board turns into three story worlds, where a game is told as a short film:
+and the same board turns into six story worlds, where a game is told as a short film:
 
 - **The Breakfast War**: china against iron on a kitchen tablecloth, at twenty to six in the morning
 - **The Paper Crown**: a pop-up book of folded, jointed actors under one lamp
 - **The Unfinished Scroll**: ink and water; your finished game is a painting you keep
+- **The Last Train**: a railway map where every move is a line
+- **The Apprentice’s Mistake**: a spell book, and nobody who is taken stays what they were
+- **The Event Horizon**: a sky with a black hole in it
 
 Play alone against five animals with their own characters, with someone beside you, or with a friend by link.
-After a game you can watch its film and keep its picture. No accounts, no ads, nothing to collect.
+A hint against the computer, a move planned ahead, a board that turns, every earlier position one press away.
+After a game you can watch its film, look back at the best moment and the biggest mistake, copy the game for other
+chess programs and keep its picture. No accounts, no ads, nothing to collect.
 
 ## Run locally
 
@@ -19,12 +24,12 @@ npm run dev:online   # website and game server, needs Node 22.19 or newer
 npm test
 ```
 
-`/lab.html?world=ink&live` (also `paper`, `breakfast`, `classic`) opens one world alone during development.
+`/lab.html?world=ink&live` (also `paper`, `breakfast`, `rail`, `magic`, `cosmos`, `classic`) opens one world alone during development.
 `tools/film.mjs` photographs any moment as a contact sheet, `tools/play.mjs` plays full games through the app.
 
 ## Add a world
 
-The steps are in `docs/design/table.md`: one folder under `apps/web/src/worlds/`, one object on the table.
+The steps are in `docs/design/table.md`: one folder under `apps/web/src/worlds/`, one place on the first page.
 
 ## Deploy to Cloudflare (free plan)
 

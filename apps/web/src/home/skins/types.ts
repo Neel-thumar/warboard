@@ -15,6 +15,20 @@ export type Mess = {
   ripple: number;
   /** How often each piece was touched. */
   touched: Map<string, number>;
+  /** Whatever else a skin wants to remember, under its own names. Numbers called `*Age` count seconds up by themselves. */
+  own: Record<string, number>;
+};
+
+/** What a skin can do when it is touched. x, y in CSS pixels. */
+export type Answer = {
+  cell: number;
+  /** Small things fly up from here: how many, their colours, their kind, how fast (px/s at a 62px square), how large. */
+  fly(x: number, y: number, n: number, colors: string[], kind: 'chip' | 'drop' | 'puff', speed: number, small?: number): void;
+  /** Those standing next to it jump too, a moment later. */
+  neighbours(): void;
+  /** One short note: Hz, seconds, loudness 0..1, wave, and the Hz it slides to. */
+  tone(hz: number, seconds: number, level: number, wave?: OscillatorType, to?: number): void;
+  mess: Mess;
 };
 
 export type Skin = {
@@ -22,20 +36,30 @@ export type Skin = {
   /** Frame colours: dots and rings on the squares. */
   mark: string;
   last: string;
+  /** Heavy work for `ground`, done in small steps over many frames while an earlier place is on stage. `ground` must also work without it. */
+  prepare?(l: Layout, dpr: number): Generator<void, void>;
   /** Paints the resting place once: everything that does not move. */
   ground(g: G, l: Layout): void;
   /** In a square of 100 by 100, feet at y = 88. `act` 0..1: its own little trick; `hurt`: how often it was touched. */
   piece(g: G, type: PieceSymbol, color: Color, act: number, hurt: number): void;
   /** What a capture leaves on the square (100 by 100). */
   trace(g: G, seed: number, color: Color): void;
-  /** Moving scenery between the ground and the pieces. */
-  life(g: G, l: Layout, t: number, mess: Mess): void;
+  /** Moving scenery between the ground and the pieces. `ply`: moves of the famous game (OPERA in plan.ts) played so far, with fractions. */
+  life(g: G, l: Layout, t: number, mess: Mess, ply: number): void;
   /** The upper border of this place as it comes in over the one before. Runs from left to right, y from 0. */
   edge(w: number): [number, number][];
   /** Drawn along that border, inside this place. The origin is the border's left end. */
   rim(g: G, line: Path2D, w: number): void;
   /** Somebody touched the scenery. True if something answered. */
   touch?(l: Layout, x: number, y: number, mess: Mess): 'cup' | 'moon' | 'ink' | null;
+  /** The newer way, instead of `touch`: is there something here that answers? Asked on every pointer move, changes nothing. */
+  over?(l: Layout, x: number, y: number): boolean;
+  /** It was touched. */
+  scenery?(l: Layout, x: number, y: number, a: Answer): void;
+  /** A piece was touched; it jumps by itself. x, y is its middle. */
+  poke?(type: PieceSymbol, color: Color, x: number, y: number, a: Answer): void;
+  /** Colour of the small shadow under the feet, if pieces have one here. */
+  shadow?: string;
 };
 
 /** The same number for the same seed, always. */

@@ -244,7 +244,7 @@ input.word-value { outline-offset: 1px; }
   .ending { left: auto; right: 12px; transform: none; width: clamp(214px, calc((100vw - 100dvh) / 2 - 16px), 420px); max-height: 92dvh; padding: 18px; animation: words .5s; }
   .ending h2 { font-size: clamp(24px, 2.6vw, 36px); }
   .ending { padding-bottom: 0; }
-  .ending .actions { display: grid; position: sticky; bottom: 0; margin-inline: -18px; padding: 8px 18px 14px; background: var(--sheet); }
+  .ending .actions { display: grid; grid-template-columns: 1fr 1fr; justify-content: stretch; gap: 8px; position: sticky; bottom: 0; margin-inline: -18px; padding: 8px 18px 14px; background: var(--sheet); }
 }
 @media (max-height: 500px) and (orientation: landscape) {
   .post { padding: 10px 16px 26px; }
@@ -262,3 +262,40 @@ input.word-value { outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-delay: 0s !important; transition-duration: .01ms !important; }
 }
+
+/* ---------- Whose turn, and the way through the moves (play/Walk.tsx). Each world may restyle it. */
+/* Its own width decides: beside the board it may be very narrow. */
+.walk { container-type: inline-size; display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; min-width: 0; min-height: 44px; color: var(--ink); }
+@container (max-width: 325px) { .walk .walk-steps button { width: 32px; } .walk .walk-turn { padding-inline: 8px; font-size: .95rem; } }
+@container (max-width: 268px) { .walk .walk-steps button { width: 28px; } .walk .walk-turn { padding-inline: 6px; gap: 5px; font-size: .88rem; } .walk .walk-turn i { width: 10px; height: 10px; } }
+/* The way back to the start is left out first; the list of moves and the replay lead there too. */
+@container (max-width: 246px) { .walk .walk-turn i, .walk .walk-steps button:first-child { display: none; } }
+.walk-turn { display: flex; align-items: center; gap: 8px; min-width: 0; margin: 0; padding: 5px 11px 5px 9px; border: 1.5px solid transparent; border-radius: var(--round, 4px); font: 600 1rem/1.15 var(--font-text); }
+.walk-turn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.walk-turn i { flex: none; width: 13px; height: 13px; border-radius: 50%; border: 2px solid currentColor; background: #fbf5e6; }
+.walk-turn i.b { background: #14110f; }
+.walk-turn.yours { background: var(--accent); color: var(--on-accent); }
+.walk-turn.yours span { animation: said .3s ease-out; }
+.walk-turn.low { animation: walk-low 1s steps(2, jump-none) infinite; }
+@keyframes walk-low { from { border-color: transparent; } to { border-color: currentColor; } }
+.walk-steps { display: flex; flex: none; }
+.walk-steps button { display: grid; place-items: center; width: 40px; height: 44px; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; border-radius: var(--round, 4px); }
+.walk-steps button:disabled { opacity: .32; cursor: default; }
+.walk-steps svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
+@media (hover: hover) { .walk-steps button:not(:disabled):hover { background: color-mix(in srgb, currentColor 14%, transparent); } }
+@media (max-width: 380px) { .walk-steps button { width: 35px; } .walk-turn { font-size: .94rem; padding-inline: 7px; } }
+.is-film .walk { display: none; }
+@media (prefers-reduced-motion: reduce) { .walk-turn.low { animation: none; border-color: currentColor; } }
+@keyframes said { from { opacity: 0; } }
+.lead { align-self: center; margin-left: 6px; font: 600 .92rem/1 var(--font-text); font-variant-numeric: lining-nums; opacity: .85; }
+/* Interfaces that let touches through to the stage. */
+.walk button { pointer-events: auto; }
+
+/* ---------- Looking back (play/Review.tsx) */
+.review section + section { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.review h3 { margin: 0 0 2px; font: 400 1.25rem/1.2 var(--font-title); }
+.review ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.review li button { display: grid; gap: 1px; width: 100%; min-height: 48px; padding: 7px 10px; margin-inline: -10px; border: 0; border-radius: var(--round, 4px); background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.review li button:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
+.review li span { color: var(--soft); }
+.review progress { width: 100%; height: 8px; accent-color: var(--accent); }

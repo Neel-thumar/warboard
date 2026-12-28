@@ -31,7 +31,7 @@
   display: flex; align-items: center; gap: 4px; background: var(--sheet); clip-path: var(--torn);
 }
 .paper-card {
-  position: absolute; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); height: 122px; padding: 5px 10px 6px; display: grid; grid-template-rows: 1fr 52px;
+  position: absolute; inset: auto 0 calc(48px + env(safe-area-inset-bottom)); height: 168px; padding: 5px 10px 2px; display: grid; grid-template-rows: 1fr 52px 44px;
   background: var(--sheet); border-top: 3px solid var(--accent); box-shadow: 0 -3px 0 #0003;
 }
 .paper-side { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
@@ -87,16 +87,16 @@
 
 /* The reserved places. */
 .paper-edge.is-top { inset: 0 0 auto; height: calc(58px + env(safe-area-inset-top)); }
-.paper-edge.is-bottom { inset: auto 0 0; height: calc(171px + env(safe-area-inset-bottom)); }
+.paper-edge.is-bottom { inset: auto 0 0; height: calc(215px + env(safe-area-inset-bottom)); }
 .paper-edge.is-left, .paper-edge.is-right { display: none; }
 
 @media (max-height: 700px) and (orientation: portrait) {
-  .paper-card { height: 104px; grid-template-rows: 1fr 46px; padding-block: 2px 4px; }
+  .paper-card { height: 148px; grid-template-rows: 1fr 46px 44px; padding-block: 2px 2px; }
   .paper-line { min-height: 44px; }
   .paper-line span { font-size: 16px; line-height: 1.15; }
   .paper-top { height: calc(56px + env(safe-area-inset-top)); }
   .paper-edge.is-top { height: calc(52px + env(safe-area-inset-top)); }
-  .paper-edge.is-bottom { height: calc(152px + env(safe-area-inset-bottom)); }
+  .paper-edge.is-bottom { height: calc(196px + env(safe-area-inset-bottom)); }
 }
 
 @media (orientation: portrait) {
@@ -163,7 +163,7 @@
   .paper-top { padding-block: 4px 10px; }
   .paper-tools { margin-top: 0; }
   .paper-card { gap: 2px; padding-block: 4px; }
-  .paper-line { min-height: 90px; background: none; }
+  .paper-line { min-height: 46px; background: none; }
   .paper-line span { font-size: 15.5px; line-height: 1.2; -webkit-line-clamp: 6; }
   .paper-tabs { top: 6px; gap: 4px; }
   .paper-tabs .action { height: 46px; font-size: 15px; white-space: normal; }

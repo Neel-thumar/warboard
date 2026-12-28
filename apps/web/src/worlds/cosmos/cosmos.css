@@ -1,0 +1,155 @@
+/* The Event Horizon: the margin of a star atlas. Ink blue, warm white, hairlines; ember is the only strong colour, and small. */
+@import './font.css';
+:root.skin-cosmos {
+  --sheet: #101a31; --ink: #ede7d9; --soft: #abb7cf; --line: #b9c4d836; --accent: #e79a63; --on-accent: #1c0f07;
+  --font-title: 'Josefin Sans Variable', 'Alegreya Variable', sans-serif; --font-text: 'Alegreya Variable', Georgia, serif; --round: 2px;
+  --sq-light: #8494b6; --sq-dark: #4a5c82; --pc-light: #fff6e2; --pc-dark: #0b1226; --mark: #e79a63;
+  /* The scale of degrees along the edge of the sheet. */
+  --scale: repeating-linear-gradient(var(--way, 90deg), #b9c4d8 0 14px, #2b3b60 14px 28px);
+}
+.skin-cosmos body { background: #0a1020; }
+.skin-cosmos :is(h1, h2) { font-weight: 600; letter-spacing: .005em; line-height: 1.16; }
+/* This typeface stands high on its line. */
+.skin-cosmos :is(.sheet, .ending, .invitation, .co-choice) :is(h1, h2) { padding-top: .16em; }
+.skin-cosmos .sheet, .skin-cosmos .ending { border: 1px solid #b9c4d866; outline: 1px solid #b9c4d82e; outline-offset: -6px; }
+.skin-cosmos .sheet::backdrop { background: #060a15b8; }
+.skin-cosmos .invitation-body { background-color: var(--sheet); background-image: var(--scale); background-size: 100% 4px; background-repeat: no-repeat; }
+.skin-cosmos :is(.action.begin, .action.primary) { font-family: var(--font-title); font-weight: 600; padding-top: .62em; }
+
+.co { position: absolute; inset: 0; pointer-events: none; color: var(--ink); font: 16px/1.2 var(--font-text); font-variant-numeric: lining-nums tabular-nums; }
+.co p { margin: 0; }
+.co :is(button, .co-slip, .co-notice) { pointer-events: auto; }
+.co-top, .co-bottom { position: absolute; left: 0; right: 0; }
+.co .action { border: 0; background: none; font: 600 15px/1 var(--font-title); padding: 5px 6px 0; min-height: 44px; color: var(--ink); }
+@media (hover: hover) { .co .action:not(:disabled):hover { color: var(--accent); } }
+.co .action.primary { color: var(--on-accent); background: linear-gradient(var(--accent) 0 0) 50% / 100% 34px no-repeat; }
+.co .action.primary:hover { color: var(--on-accent); background-color: #e79a6330; }
+.co .action:disabled { opacity: .5; }
+
+.co-side { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.co-face { flex: none; width: 40px; height: 40px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1.5px #b9c4d8; }
+.co-face > * { width: 100%; height: 100%; display: block; }
+/* Without a face: day or night, as a small disc with its orbit. */
+.co-dot { flex: none; width: 18px; height: 18px; margin: 0 5px; border-radius: 50%; background: #fff3da; box-shadow: 0 0 0 3px #101a31, 0 0 0 4px #b9c4d8; }
+.co-dot.b { background: #070b16; border: 1.5px solid #c2d0ea; }
+.co-who { flex: 1; min-width: 0; }
+.co-name { display: flex; align-items: baseline; gap: 9px; font: 600 18px/1.15 var(--font-title); color: var(--soft); padding-top: .18em; }
+.co-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.co-name b { flex: none; font-size: 15px; color: var(--accent); }
+.active .co-name { color: var(--ink); }
+.co-status { font-size: 15px; font-style: italic; line-height: 1.12; color: var(--ink); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.co .taken { display: flex; align-items: center; height: 21px; }
+.co .taken-row { display: flex; gap: 6px; overflow: hidden; }
+.co .kind { display: flex; }
+.co .kind .pic { width: 20px; height: 20px; flex: none; }
+.co .kind .pic + .pic { margin-left: -9px; }
+.co .lead { flex: none; font-size: 15px; }
+
+.co-clock { position: relative; flex: none; width: 56px; height: 56px; display: grid; place-items: center; color: var(--soft); }
+.co-clock svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.co-orbit { fill: #0b1224; stroke: currentColor; stroke-width: 1.3; opacity: .85; }
+.co-ticks { stroke: currentColor; stroke-width: 1.2; }
+.co-planet { fill: currentColor; stroke: #0b1224; stroke-width: 1.6; }
+.co-clock p { position: relative; font: 600 17px/1 var(--font-text); }
+.co-clock p.long { font-size: 13px; }
+.co-clock.active { color: #fff3da; }
+.co-clock.active .co-orbit { stroke-width: 2.2; opacity: 1; }
+.co-clock.active .co-planet { fill: var(--accent); }
+.co-clock.low { color: var(--accent); }
+.co-clock.active.low .co-orbit { fill: var(--accent); }
+.co-clock.active.low p { color: var(--on-accent); font-weight: 700; }
+.co-clock.active.low .co-ticks { stroke: var(--on-accent); }
+.co-clock.active.low .co-planet { fill: #fff3da; }
+
+.co-line { display: block; width: 100%; padding: 0; background: none; border: 0; text-align: left; font: italic 400 16.500px/1.2 var(--font-text); color: var(--ink); text-wrap: pretty; }
+.co-line span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; animation: co-in .6s ease-out; }
+.co-line:hover span { color: #fff; }
+.co-notice { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; font-style: italic; }
+.co-notice .action { color: var(--accent); }
+.co-actions { display: flex; }
+
+.co .co-tool { display: grid; justify-items: center; align-content: center; gap: 4px; min-width: 44px; padding: 0 2px; color: var(--soft); font-size: 12.500px; }
+.co .co-tool:hover, .co .co-tool[aria-expanded=true] { color: var(--ink); }
+.co-icon { width: 24px; height: 24px; display: block; fill: none; stroke: currentColor; stroke-width: 1.500; stroke-linecap: round; stroke-linejoin: round; }
+.co-tools { display: flex; justify-content: space-between; }
+.co-slip { position: absolute; z-index: 4; background: var(--scale) 0 0 / 100% 4px no-repeat #17233f; padding: 12px 8px 8px; box-shadow: 0 10px 34px #0009; animation: co-in .16s; }
+.co-signs { display: grid; grid-template-columns: 1fr 1fr; }
+.co .walk-turn { font-family: var(--font-title); padding-top: 9px; }
+.co .walk-turn i { width: 12px; height: 12px; margin-top: -4px; }
+.co .walk-turn i.w { background: #fff3da; border-color: #0b1224; box-shadow: 0 0 0 1px #fff3da; } .co .walk-turn i.b { background: #070b16; border-color: #c2d0ea; }
+
+/* ----- a phone: the sky goes on behind the names ----- */
+.co-top { top: 0; padding: calc(3px + env(safe-area-inset-top)) 4px 2px 10px; background: linear-gradient(#0a1020e6, #0a1020a8 74%, #0a102000); }
+.co-top .co-side { min-height: 54px; gap: 8px; }
+.co-corner { position: relative; display: flex; flex: none; margin-left: -2px; }
+.co-corner .co-tool span { display: none; }
+.co-corner .co-slip { right: 0; top: 50px; width: 236px; }
+.co-corner .co-slip .co-tool span { display: block; }
+.co-corner .co-slip .action:not(.co-tool) { width: 100%; }
+.co-bottom { bottom: 0; padding: 2px 10px max(3px, env(safe-area-inset-bottom)); background: linear-gradient(#0a102000, #0b1224e8 22px); }
+.co-bottom .co-side { min-height: 56px; }
+.co-bottom .co-line, .co-bottom .co-notice { min-height: 42px; }
+.co-bottom .co-actions { justify-content: space-between; border-top: 1px solid var(--line); }
+.co-bottom .co-actions .action { flex: 0 1 auto; min-width: 42px; padding-inline: 3px; white-space: nowrap; }
+.co-bottom .co-actions .action.primary { padding-inline: 9px; }
+.tall .walk { gap: 2px; }
+@media (max-width: 380px) { .co-bottom .co-actions .action { font-size: 14.500px; letter-spacing: -.01em; } .co-corner { margin-left: -6px; } }
+@media (max-height: 700px) {
+  .co-top .co-side { min-height: 48px; } .co-bottom .co-side { min-height: 46px; }
+  .tall .co-clock { width: 48px; height: 48px; } .tall .co-clock p { font-size: 15px; }
+  .co-bottom .co-line, .co-bottom .co-notice { min-height: 38px; } .tall .co-line { font-size: 15.500px; line-height: 1.17; }
+  .co-bottom { padding-block: 0; }
+}
+
+/* ----- beside a wide board: the outer margin of the sheet ----- */
+.wide .co-panel {
+  --way: 180deg; position: absolute; inset: 0 0 0 auto; width: clamp(256px, 25vw, 400px); pointer-events: auto; display: flex; flex-direction: column; gap: 6px;
+  padding: 10px max(16px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) 22px; background: var(--scale) 6px 0 / 4px 100% no-repeat, linear-gradient(90deg, #b9c4d8 1px, #0d1629 1px);
+}
+.wide .co-side { flex: none; min-height: 66px; }
+.wide .co-clock { width: 72px; height: 72px; } .wide .co-clock p { font-size: 21px; } .wide .co-clock p.long { font-size: 16px; }
+.wide .co-line { flex: none; min-height: 60px; padding: 8px 0; border-block: 1px solid var(--line); } .wide .co-line span { -webkit-line-clamp: 3; }
+.co .score { flex: 1; min-height: 0; overflow-y: auto; list-style: none; margin: 0; padding: 0; scrollbar-width: thin; scrollbar-color: #45567c transparent; overscroll-behavior: contain; }
+.co .score li { display: grid; grid-template-columns: 2.4em 1fr 1fr; align-items: center; }
+.co .score li > span { color: var(--soft); } .co .score .score-none { display: block; color: var(--soft); font-style: italic; }
+.co .score button { min-height: 34px; padding: 0 7px; text-align: left; border: 0; background: none; font: 500 17px/1 var(--font-text); }
+.co .score button:hover { background: #b9c4d81f; }
+.co .score [aria-current] { background: #ede7d9; color: #101a31; font-weight: 700; }
+.wide .co-actions { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px 6px; }
+.wide .co-actions .action { grid-column: span 3; border-bottom: 1px solid #b9c4d85c; font-size: 16px; }
+.wide .co-actions:has(> :nth-child(5)) .action { grid-column: span 2; font-size: 15px; padding-inline: 2px; }
+.wide .co-actions .action:last-child:nth-child(odd):not(:nth-child(3n)) { grid-column: span 6; }
+.wide .co-actions:has(> :nth-child(5)) .action:last-child:nth-child(5) { grid-column: span 4; }
+.wide .co-actions .action.primary { border-color: transparent; }
+.wide .co-tools { position: relative; } .wide .co-tools .co-tool { flex: 1; }
+.wide .co-tools .co-slip { --way: 90deg; left: 0; right: 0; bottom: 100%; }
+@media (min-width: 1000px) and (min-height: 760px) {
+  .co.wide { font-size: 18px; } .wide .co-panel { padding: 20px 26px 12px 34px; gap: 10px; } .wide .co-name { font-size: 22px; }
+  .wide .co-clock { width: 92px; height: 92px; } .wide .co-clock p { font-size: 27px; } .wide .co-clock p.long { font-size: 20px; }
+  .wide .co-face { width: 54px; height: 54px; } .wide .taken { height: 26px; } .wide .kind .pic { width: 25px; height: 25px; }
+  .wide .co-line { font-size: 19px; min-height: 76px; } .wide .score button { font-size: 19px; min-height: 38px; } .wide .co-tool { font-size: 13.500px; }
+}
+@media (max-height: 460px) {
+  .wide .co-panel { gap: 1px; padding-block: 2px; } .wide .co-side { min-height: 44px; } .wide .co-clock { width: 44px; height: 44px; } .wide .co-clock p { font-size: 14px; }
+  .wide .co-line { min-height: 34px; padding: 2px 0; font-size: 14.500px; } .wide .co-line span { -webkit-line-clamp: 2; } .wide .co-face { width: 34px; height: 34px; }
+  .wide .co-actions, .wide .co-actions:has(> :nth-child(5)) { grid-template-columns: repeat(var(--n), auto); gap: 2px; } .wide .co-actions .action.action.action { grid-column: auto; font-size: 13.500px; border: 0; padding-inline: 1px; min-height: 40px; }
+  .wide .co-tool span { display: none; }
+}
+.is-tactical .co-top, .is-tactical .co-bottom { background: var(--sheet); }
+
+.co-choice { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 12px; border: 0; background: #060a15a8; }
+.co-choice[open] { display: grid; place-items: center; animation: co-in .2s; }
+.co-choice::backdrop { background: none; }
+.co-choice > div { width: min(430px, 100%); max-height: 100%; overflow: auto; padding: 20px 14px 8px; background: var(--scale) 0 0 / 100% 4px no-repeat #131e38; color: var(--ink); box-shadow: 0 20px 60px #000a; }
+.co-choice h2 { font-size: 23px; text-align: center; margin-bottom: 14px; }
+.co-choice .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.co-choice .four button { display: grid; justify-items: center; align-content: start; gap: 3px; padding: 0 0 8px; background: none; border: 0; }
+.co-choice .pic { width: 100%; aspect-ratio: 1; background: #56688f; border-radius: 50%; box-shadow: 0 0 0 1px #b9c4d8, inset 0 0 0 3px #131e38, inset 0 0 0 4px #b9c4d87a; margin-bottom: 6px; }
+.co-choice .four button:is(:hover, :focus-visible) .pic { background: #7f91b5; box-shadow: 0 0 0 3px var(--accent), inset 0 0 0 3px #131e38; }
+.co-choice .four button:focus-visible { outline: 0; }
+.co-choice b { font: 600 17px/1 var(--font-title); padding-top: .2em; } .co-choice small { font-size: 14.500px; line-height: 1.1; color: var(--soft); text-align: center; }
+.co-choice .later { display: block; width: 100%; min-height: 44px; margin-top: 4px; background: none; border: 0; font: 600 16px/1 var(--font-title); color: var(--soft); }
+.co-choice .later:hover { color: var(--ink); }
+@keyframes co-in { from { opacity: 0; } }
+/* Whose turn it is: an ember ring, like the orbit round a king, not a block of colour. */
+.co .walk-turn.yours { background: #e79a631f; color: var(--ink); border-color: var(--accent); }

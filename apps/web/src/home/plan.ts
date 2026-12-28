@@ -6,14 +6,18 @@ export const OPERA = 'e2e4 e7e5 g1f3 d7d6 d2d4 c8g4 d4e5 g4f3 d1f3 d6e5 f1c4 g8f
 export const PLIES = OPERA.split(' ').length;
 
 export type Stop = { id: WorldId; /** Screens of scrolling: this place is alone on stage from `from` to `to`. */ from: number; to: number; /** Moves played while it is. */ plies: [number, number] };
+/** Pale and dark places take turns. */
 export const STOPS: Stop[] = [
   { id: 'classic', from: 0, to: 0.5, plies: [0, 2] },
-  { id: 'breakfast', from: 1.3, to: 2.6, plies: [2, 11] },
-  { id: 'paper', from: 3.4, to: 4.8, plies: [11, 22] },
-  { id: 'ink', from: 5.6, to: 7, plies: [22, PLIES] },
+  { id: 'breakfast', from: 1.25, to: 2.35, plies: [2, 7] },
+  { id: 'paper', from: 3.1, to: 4.2, plies: [7, 12] },
+  { id: 'rail', from: 4.95, to: 6.05, plies: [12, 17] },
+  { id: 'magic', from: 6.8, to: 7.9, plies: [17, 22] },
+  { id: 'ink', from: 8.65, to: 9.75, plies: [22, 27] },
+  { id: 'cosmos', from: 10.5, to: 11.8, plies: [27, PLIES] },
 ];
 /** Length of the whole film in screens, without the last screen itself. */
-export const LENGTH = 7.35;
+export const LENGTH = 12.1;
 
 export type Now = { /** Index of the place on stage. */ at: number; /** 0..1: how far the next place covers it. */ next: number; /** Moves played, with the current one as a fraction. */ ply: number };
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
@@ -38,19 +42,19 @@ export const LINES: string[] = [
   'One more egg steps forward. Nobody asked it to.',
   'A pepper pot leans across the cloth.',
   'The first shell is broken.',
-  'The cream is spilt.',
-  'The teapot comes out to see to it herself.',
-  'Yolk on both sides. Level again.',
-  'A salt shaker takes aim at the soft side.',
+  'A horse is torn in half.',
+  'The white queen puts the pieces away herself.',
+  'A pawn for a pawn. Level again.',
+  'A bishop comes forward on his stick.',
   'A rocking horse comes to the door.',
-  'The white queen looks at two things at once.',
-  'The dark queen stands in front of her own bishop.',
-  'The second white horse is ready.',
-  'A small fold, to keep things tidy.',
-  'A bishop pins the horse to the page.',
-  'A pawn says shoo.',
+  'The white express changes to line b, and looks at two stations at once.',
+  'The dark express stops one short of home, in front of its own bishop.',
+  'The second white horse has left the depot.',
+  'A small tram, one stop, to keep things tidy.',
+  'A bishop closes the line behind the horse.',
+  'A pawn reads a very small spell. Shoo.',
   'The horse does not shoo. It takes the pawn.',
-  'And is torn in half for it.',
+  'And is a toadstool for it.',
   'Check. That was the idea.',
   'A horse steps in the way.',
   'The old man and the wall change places.',
@@ -58,10 +62,10 @@ export const LINES: string[] = [
   'The white wall gives itself away.',
   'The dark wall accepts.',
   'The second wall takes the place of the first.',
-  'The dark dancer offers to leave together.',
+  'The dark queen offers to leave the sky together.',
   'Taken, with check.',
   'Taken back.',
-  'Now the dancer gives herself away.',
+  'Now the white queen gives herself away.',
   'The horse has no choice but to take her.',
   'Mate. Two pieces were enough.',
 ];

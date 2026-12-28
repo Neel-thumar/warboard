@@ -100,6 +100,8 @@ export type HudSide = {
   active: boolean;
   check: boolean;
   taken: { id: string; type: PieceSymbol }[];
+  /** How far this side is ahead in taken material, in pawns; 0 = level or behind. Show it as `+3` beside `taken`. */
+  lead: number;
   /** Mood text or status such as "thinking", "disconnected". */
   status?: string;
   /** Opponent portrait, when there is one. */
@@ -120,6 +122,9 @@ export type HudProps = {
   moves: string[];
   view: number;
   onView(ply: number): void;
+  /** Whose turn it is, and the buttons that walk through the game. Give it one full row of its own (it is 44px high), near
+   *  `bottom`. It takes its colours from the skin's custom properties; restyle `.walk` for your material. */
+  walk: React.ReactNode;
   /** Opens the story so far (also when the narration line is pressed). */
   onHistory(): void;
   notice?: React.ReactNode;

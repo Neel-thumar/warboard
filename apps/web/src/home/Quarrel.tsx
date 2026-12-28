@@ -2,23 +2,23 @@
 import { getTimeline, newGame, restoreGame, type WorldId } from '@chess/core';
 import { useEffect, useRef } from 'react';
 import { CHAPTERS, type Chapter } from '../story/chapters';
-import { breakfast } from './skins/breakfast';
-import { ink } from './skins/ink';
-import { paper, paperReady } from './skins/paper';
-import type { Skin } from './skins/types';
-import { wood } from './skins/wood';
+import { SKIN } from './skins';
+import { paperReady } from './skins/paper';
 
-const DRESS: Record<WorldId, { skin: Skin; light: string; dark: string }> = {
-  classic: { skin: wood, light: '#e8cfa0', dark: '#a87246' },
-  breakfast: { skin: breakfast, light: '#fbf6e8', dark: '#8fabd2' },
-  paper: { skin: paper, light: '#f8f1df', dark: '#93b3ad' },
-  ink: { skin: ink, light: '#ece7da', dark: '#b3b2ab' },
+const DRESS: Record<WorldId, { light: string; dark: string }> = {
+  classic: { light: '#e8cfa0', dark: '#a87246' },
+  breakfast: { light: '#fbf6e8', dark: '#8fabd2' },
+  paper: { light: '#f8f1df', dark: '#93b3ad' },
+  ink: { light: '#ece7da', dark: '#b3b2ab' },
+  magic: { light: '#7d8a86', dark: '#4f5d5b' },
+  rail: { light: '#f4efe2', dark: '#cfd6d2' },
+  cosmos: { light: '#778ab1', dark: '#495c84' },
 };
 
 function Position({ chapter }: { chapter: Chapter }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const c = ref.current!, { skin, light, dark } = DRESS[chapter.world];
+    const c = ref.current!, { light, dark } = DRESS[chapter.world], skin = SKIN[chapter.world];
     const draw = () => {
       const px = Math.round(c.clientWidth * 2);
       if (!px) return;

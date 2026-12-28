@@ -4,6 +4,7 @@ Our own chess engine and the five characters' ways of playing. Plain data in and
 ## Rules
 - Only our own code and tables; nothing copied from other engines or opening books, because the licence must stay ours.
 - `Thought.score` is for tests. `apps/web/src/opponents/worker.ts` drops it, so the interface cannot hint who is winning.
+- `judge.ts` is the teacher, with no character: for the Hint button and for looking back at a finished game (`apps/web/src/play/coach.ts`), never for anything else.
 - A character's strength is `depth`, `overlook` and `margin` in `styles.ts`. After changing one, play the neighbours against each other (30+ games) and check the order still holds.
 - `styles.ts` keys are saved in games as opponent ids; do not rename them.
 
