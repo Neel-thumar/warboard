@@ -3,7 +3,7 @@ import { BufferAttribute, CanvasTexture, DoubleSide, Group, Mesh, MeshStandardMa
 import type { Color, PieceSymbol } from '@chess/core';
 import { inOut, type Scene } from '../kit/timeline';
 import { drawPiece } from './draw';
-import { FLOOR } from './heap';
+import { FLOOR } from './yard';
 
 const W = 1.75, H = 2.45, PX = 300;
 /** What each page shows: the piece, how it is counted, its side. */

@@ -8,7 +8,7 @@ import type { Bit } from './cast';
 const G = 42;
 const s1 = new Vector3();
 
-export type Throw = { high?: number; spin?: number; luck: number; side?: number };
+export type Throw = { high?: number; spin?: number; luck: number; side?: number; /** Let go, not thrown: it only falls. */ drop?: boolean };
 /** Throws a brick from `from` to where `bit` already lies. Returns when it is at rest (ms). */
 export function toss(s: Scene, t: number, bit: Bit, from: Matrix4, how: Throw): number {
   const a = new Vector3(), qa = new Quaternion(), z = bit.pos.clone(), qz = bit.quat.clone(), luck = how.luck;
@@ -16,7 +16,7 @@ export function toss(s: Scene, t: number, bit: Bit, from: Matrix4, how: Throw): 
   const far = Math.hypot(z.x - a.x, z.z - a.z), side = (how.side ?? 0) * Math.min(1, far * 0.3);
   const across = new Vector3(-(z.z - a.z), 0, z.x - a.x).normalize().multiplyScalar(side);
   // Three arcs: the throw, a bounce, a small one. The floor is lower than the board, that makes the first the longest.
-  const floor = z.y, first = Math.max(a.y, floor) + (how.high ?? 0.7) + Math.min(1.1, far * 0.11) * (0.7 + 0.6 * luck);
+  const floor = z.y, first = Math.max(a.y, floor) + (how.drop ? 0.02 : (how.high ?? 0.7) + Math.min(1.1, far * 0.11) * (0.7 + 0.6 * luck));
   const legs: { t0: number; t1: number; from: Vector3; to: Vector3; vy: number }[] = [];
   let now = 0, p = a.clone();
   const bounce = [0, 0.32 + 0.2 * luck, 0.07 + 0.05 * luck];

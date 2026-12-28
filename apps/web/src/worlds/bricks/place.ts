@@ -6,7 +6,7 @@ import {
 import type { Square } from '@chess/core';
 import { at } from '../kit/stage3d';
 import { rng } from '../kit/timeline';
-import { FLOOR } from './heap';
+import { FLOOR } from './yard';
 import { BOARD, type Part } from './parts';
 import type { RoomFiles } from './room';
 import { U, boardKnob, brick } from './shapes';

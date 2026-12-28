@@ -8,15 +8,18 @@ import { click } from './acts';
 import { Booklet } from './booklet';
 import type { Actor, Bit, Plastic } from './cast';
 import { toss } from './flight';
-import { FLOOR, type Ground, type Remains } from './heap';
+import type { Remains } from './heap';
 import { PLATE, type Part } from './parts';
 import { U, brick } from './shapes';
+import { FLOOR, TOYS, boxAt, boxed, loose, spilt, type Ground, type Lying } from './yard';
 
 type Needs = { host: Host; stage: Stage3D; scene: Scene3; scenes: Scenes; actors: Map<string, Actor>; heaps(): Remains[]; touch(): void };
 const P = (kind: Part['kind'], a: number, b: number, h: number, tone: Part['tone'], more: Partial<Part> = {}): Part => ({ kind, a, b, h, x: 0, y: 0, z: 0, tone, ...more });
 const UP = new Vector3(0, 1, 0), SIDE = new Vector3(1, 0, 0);
 const spun = (y: number, x = 0) => new Quaternion().setFromAxisAngle(UP, y).multiply(new Quaternion().setFromAxisAngle(SIDE, x));
-const half = (q: Part) => (q.h * PLATE * U) / 2;
+const place = (b: Bit, o: Lying) => { b.pos.copy(o.pos); b.quat.copy(o.quat); };
+/** How long the snail waits, how long it walks, and how far (ms, squares). */
+const REST = 14000, WALK = 5200, WAY = 1.5;
 
 /** Bricks for stacking: the ones everybody knows, with knobs. */
 const STACK: [Part, Color][] = [
@@ -40,13 +43,17 @@ export class Toys {
   private readonly box = new Group();
   private readonly booklet: Booklet;
   private readonly fill: Bit[] = [];
-  private readonly rest: { pos: Vector3; quat: Quaternion }[] = [];
+  private rest: Lying[] = [];
+  private beside: Lying[] = [];
+  private ground: Ground | null = null;
+  private spills = 0;
   private spilled = false;
   private readonly stack: Bit[] = [];
   private high = 3;
   private readonly spots: { box: Vector3; stack: Vector3; snail: Vector3; flip: number };
-  private readonly snail = { x: 0, z: 0, yaw: 0, hide: 0, walk: 0 };
+  private readonly snail = { x: 0, z: 0, yaw: 0, hide: 0, walk: 0, t: -1, from: 0, to: 0, yaw0: 0, yaw1: 0 };
   private quiet = 0;
+  private readonly m = new Matrix4();
   private busy = false;
   private column = { w: 0, b: 0 };
 
@@ -70,42 +77,31 @@ export class Toys {
   }
 
   settle(ground: Ground, flipped: boolean) {
-    const k = flipped ? -1 : 1, s = this.spots, wide = ground === 'wide';
-    if (s.flip === k && s.box.x && (s.box.y === 1) === wide) return;
+    const k = flipped ? -1 : 1, s = this.spots, at = TOYS[ground];
+    if (s.flip === k && this.ground === ground) return;
     s.flip = k;
-    s.box.set((wide ? 8.9 : 7.4) * k, wide ? 1 : 2, (wide ? -4.4 : -8.6) * k);
-    s.stack.set((wide ? -6.25 : 0.1) * k, 0, (wide ? 1.35 : -8.9) * k);
-    s.snail.set((wide ? 5.75 : -3.6) * k, 0, (wide ? 1.9 : -8.4) * k);
-    this.booklet.place((wide ? -10.2 : 7.4) * k, (wide ? -0.9 : 1.5) * k, (flipped ? Math.PI : 0) + 0.2);
+    this.ground = ground;
+    s.box.set(at.box[0] * k, 0, at.box[1] * k);
+    s.stack.set(at.stack[0] * k, 0, at.stack[1] * k);
+    s.snail.set(at.snail[0] * k, 0, at.snail[1] * k);
+    this.booklet.place(at.booklet[0] * k, at.booklet[1] * k, (flipped ? Math.PI : 0) + 0.2);
     this.spilled = false;
-    this.right();
+    this.lean(0);
+    this.rest = boxed(FILL.map(([q]) => q), ground, flipped);
+    this.fill.forEach((b, i) => place(b, this.rest[i]!));
     this.high = 3;
-    this.stack.forEach((b, i) => { b.pos.copy(this.seat(i)); b.quat.copy(this.turnOf(i)); });
-    Object.assign(this.snail, { x: s.snail.x, z: s.snail.z, yaw: flipped ? Math.PI : 0, hide: 0 });
+    this.beside = loose(STACK.map(([q]) => q), ground, flipped, this.high, 'beside');
+    this.stack.forEach((b, i) => (i < this.high ? place(b, { pos: this.seat(i), quat: this.turnOf() }) : place(b, this.beside[i]!)));
+    Object.assign(this.snail, { x: s.snail.x, z: s.snail.z, yaw: flipped ? Math.PI : 0, hide: 0, t: -1 });
   }
-  private right() {
-    const { box } = this.spots, r = rng('box');
-    this.box.position.set(box.x, FLOOR, box.z);
-    this.box.rotation.set(0, 0.24, 0);
-    this.box.updateMatrixWorld();
-    const pile = [0, 0, 0, 0, 0, 0];
-    this.fill.forEach((b, i) => {
-      const c = i % 6, x = ((c % 3) - 1) * 0.66 + (r() - 0.5) * 0.2, z = (c < 3 ? -0.27 : 0.27) + (r() - 0.5) * 0.08;
-      b.pos.set(x, 0.16 + pile[c]! + half(b.part), z).applyMatrix4(this.box.matrixWorld);
-      pile[c]! += half(b.part) * 2 * 0.92;
-      b.quat.copy(spun((r() - 0.5) * 0.7, (r() - 0.5) * 0.35)).premultiply(new Quaternion().setFromAxisAngle(UP, 0.24));
-      this.rest[i] = { pos: b.pos.clone(), quat: b.quat.clone() };
-    });
-  }
-  /** Where the i-th stacking brick is: on the tower, or beside it. */
+  /** The box, standing (0), on its side (1) or between. */
+  private lean(u: number) { boxAt(this.ground!, this.spots.flip < 0, u, this.m).decompose(this.box.position, this.box.quaternion, new Vector3()); }
+  /** Where the i-th brick is on the tower. */
   private seat(i: number) {
     const s = this.spots.stack, h = 3 * PLATE * U;
-    if (i < this.high) return new Vector3(s.x + (i % 2 ? U / 2 : 0), FLOOR + (i + 0.5) * h, s.z);
-    // Beside it, on the side away from the board.
-    const f = this.spots.flip, [dx, dz] = [[-0.95, 0.35], [-0.5, 1.15], [0.2, 0.95], [-1.05, -0.5], [-0.35, -0.85], [-1.5, 1.05], [0.1, 1.75]][i]!;
-    return new Vector3(s.x + dx! * f, FLOOR + h / 2, s.z + dz! * f);
+    return new Vector3(s.x + (i % 2 ? U / 2 : 0), FLOOR + (i + 0.5) * h, s.z);
   }
-  private turnOf(i: number) { return spun(i < this.high ? 0.35 : i * 1.7); }
+  private turnOf() { return spun(0.35); }
   /** Where the bricks of a new queen come from. */
   stock(color: Color) {
     const own = this.n.heaps().filter((h) => h.taker !== color).flatMap((h) => h.bits.slice(1).map((b) => b.pos));
@@ -163,27 +159,28 @@ export class Toys {
 
   /** The box goes over, and everything it has goes across the floor. At the next touch it is tidied away. */
   private tip() {
-    const s = this.scene(), k = this.spots.flip, r = rng(`tip${this.quiet}`), { box } = this.spots;
+    const s = this.scene(), r = rng(`tip${++this.spills}`);
     if (!this.spilled) {
       this.spilled = true;
-      s.tween(0, 480, (_, u) => { this.box.rotation.z = 1.62 * k * (u < 0.8 ? (u / 0.8) ** 2 : 1 - 0.05 * Math.sin((Math.PI * (u - 0.8)) / 0.2)); this.box.position.y = FLOOR + 0.62 * Math.min(1, u * 1.2) ** 2; }, linear);
+      const over = (u: number) => (u < 0.8 ? (u / 0.8) ** 2 : 1 - 0.05 * Math.sin((Math.PI * (u - 0.8)) / 0.2)), last = 480, turned = this.spots.flip < 0;
+      s.tween(0, last, (_, u) => this.lean(over(u)), linear);
+      // Until it falls out, a brick goes along with the box.
+      const back = boxAt(this.ground!, turned, 0).invert(), with_ = (t: number, own: Matrix4) => boxAt(this.ground!, turned, over(t / last)).multiply(own);
+      const down = spilt(FILL.map(([q]) => q), this.ground!, this.spots.flip < 0, `spilt${this.spills}`);
       this.fill.forEach((b, i) => {
-        const from = new Matrix4().compose(b.pos, b.quat, new Vector3(1, 1, 1)), c = i % 5, row = Math.floor(i / 5);
-        // Towards the board and to the front, but never under it.
-        const x = box.x - k * (0.9 + row * 0.42 + r() * 0.3), z = box.z + (c - 2) * 0.62 + (r() - 0.5) * 0.3;
-        b.pos.set(k > 0 ? Math.max(5.1, x) : Math.min(-5.1, x), FLOOR + half(b.part), z);
-        b.quat.copy(spun(r() * 6));
-        toss(s, 250 + row * 45 + r() * 60, b, from, { luck: r(), high: 0.12, spin: 1 });
-        b.pos.setFromMatrixPosition(from); b.quat.setFromRotationMatrix(from);
+        const now = new Matrix4().compose(b.pos, b.quat, new Vector3(1, 1, 1)), own = back.clone().multiply(now), t0 = Math.round(255 + Math.floor(i / 5) * 35 + r() * 60);
+        place(b, down[i]!);
+        toss(s, t0, b, with_(t0, own), { luck: r(), drop: true, spin: 0 });
+        s.tween(0, t0, (_, u) => { const m = with_(u * t0, own); b.pos.setFromMatrixPosition(m); b.quat.setFromRotationMatrix(m); }, linear);
+        b.pos.setFromMatrixPosition(now); b.quat.setFromRotationMatrix(now);
       });
       this.n.host.say('Somewhere under the bed, one of them is now lost for good.');
     } else {
       this.spilled = false;
       const now = this.fill.map((b) => new Matrix4().compose(b.pos, b.quat, new Vector3(1, 1, 1)));
-      s.tween(0, 420, (v) => { this.box.rotation.z = 1.62 * k * (1 - v); this.box.position.y = FLOOR + 0.62 * (1 - v); }, inOut);
+      s.tween(0, 420, (v) => this.lean(1 - v), inOut);
       this.fill.forEach((b, i) => {
-        const to = this.rest[i]!;
-        b.pos.copy(to.pos); b.quat.copy(to.quat);
+        place(b, this.rest[i]!);
         toss(s, 330 + i * 42, b, now[i]!, { luck: r(), high: 1.5, spin: 1 });
         b.pos.setFromMatrixPosition(now[i]!); b.quat.setFromRotationMatrix(now[i]!);
       });
@@ -197,7 +194,7 @@ export class Toys {
     if (n < this.stack.length) {
       const b = this.stack[n]!, from = b.pos.clone(), q0 = b.quat.clone();
       this.high++;
-      const to = this.seat(n), q1 = this.turnOf(n);
+      const to = this.seat(n), q1 = this.turnOf();
       s.tween(0, 460, (_, u) => {
         const e = inOut(Math.min(1, u / 0.8));
         b.pos.lerpVectors(from, to, e);
@@ -208,10 +205,9 @@ export class Toys {
       s.tween(460, 260 + n * 90, (_, u) => { for (let i = 1; i <= n; i++) { const p = this.seat(i), a = Math.sin(u * Math.PI * 4) * (1 - u) * 0.006 * n * i; this.stack[i]!.pos.set(p.x + a, p.y, p.z); } }, linear);
     } else {
       this.high = 0;
-      const r = rng('fall');
+      const r = rng('fall'), down = loose(STACK.map(([q]) => q), this.ground!, this.spots.flip < 0, 0, 'fall');
       this.stack.forEach((b, i) => {
-        const a = 0.6 + r() * 1.4, d = 0.5 + i * 0.2;
-        b.pos.set(this.spots.stack.x + Math.cos(a) * d * this.spots.flip, FLOOR + half(b.part), this.spots.stack.z + Math.sin(a) * d * 0.6 * this.spots.flip); b.quat.copy(spun(r() * 6));
+        place(b, down[i]!);
         toss(s, 60 + (this.stack.length - i) * 22, b, now[i]!, { luck: r(), high: 0.1, spin: 1 });
         b.pos.setFromMatrixPosition(now[i]!); b.quat.setFromRotationMatrix(now[i]!);
       });
@@ -260,26 +256,27 @@ export class Toys {
   }
 
   /** After a while with nobody moving, the snail goes on. Returns true while something here moves by itself. */
-  tick(dt: number, quiet: boolean) {
-    if (!quiet || this.busy) { this.quiet = 0; return false; }
-    this.quiet += dt;
-    const s = this.snail;
-    if (this.n.host.motion() === 'calm' || this.quiet < 14000) return false;
-    const t = (this.quiet - 14000) % 26000;
-    if (t > 5200) return false;
-    const u = t / 5200, home = this.spots.snail, k = this.spots.flip;
-    // Out along the edge of the board, and at the next turn back.
-    const back = Math.floor((this.quiet - 14000) / 26000) % 2 === 1, v = inOut(u);
-    s.x = home.x + (back ? 1 - v : v) * 1.5 * k;
-    s.yaw = (k < 0 ? Math.PI : 0) + (back ? Math.PI : 0);
-    s.walk = u * 9;
+  tick(dt: number, away: number, quiet: boolean) {
+    const s = this.snail, calm = this.n.host.motion() === 'calm';
+    // Disturbed, it stops where it is and thinks about it again.
+    if (!quiet || this.busy || calm) { this.quiet = 0; s.t = -1; return false; }
+    if (s.t < 0) {
+      this.quiet += dt + away;
+      if (this.quiet < REST) return false;
+      const home = this.spots.snail.x, k = this.spots.flip, far = home + WAY * k, out = Math.abs(s.x - home) <= Math.abs(s.x - far);
+      Object.assign(s, { t: 0, from: s.x, to: out ? far : home, yaw0: s.yaw, yaw1: (k < 0 ? Math.PI : 0) + (out ? 0 : Math.PI) });
+      return true;
+    }
+    s.t += dt;
+    const u = Math.min(1, s.t / WALK), before = s.x;
+    // It turns round first, then it goes.
+    s.yaw = s.yaw0 + (s.yaw1 - s.yaw0) * inOut(Math.min(1, u / 0.25));
+    s.x = s.from + (s.to - s.from) * inOut(Math.max(0, (u - 0.2) / 0.8));
+    s.walk += Math.abs(s.x - before) * 6;
+    if (u >= 1) { s.t = -1; this.quiet = 0; }
     return true;
   }
-  next() {
-    if (this.n.host.motion() === 'calm') return Infinity;
-    const t = this.quiet < 14000 ? 14000 - this.quiet : 26000 - ((this.quiet - 14000) % 26000);
-    return Math.max(50, t);
-  }
+  next() { return this.n.host.motion() === 'calm' ? Infinity : Math.max(50, REST - this.quiet); }
   draw(plastic: Plastic) {
     for (const b of this.fill) plastic.bit(b);
     for (const b of this.stack) plastic.bit(b);

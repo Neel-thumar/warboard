@@ -6,7 +6,8 @@ import { Scenes, clamp, inOut, outCubic, type Scene } from '../kit/timeline';
 import type { Host, Marks, Pace, World } from '../types';
 import { alarm, arrive, capture, castle, click, loosen, promote, shock, sign, travel, type Troupe } from './acts';
 import { Actor, Plastic, type Bit } from './cast';
-import { remains, type Ground, type Remains } from './heap';
+import { remains, type Remains } from './heap';
+import type { Ground } from './yard';
 import { MarkSet } from './marks';
 import { Place } from './place';
 import type { RoomFiles } from './room';
@@ -31,6 +32,7 @@ export class BrickWorld implements World {
   private dirty = true;
   private odd = 0;
   private slept = 0;
+  private since = 0;
   private flipped: boolean;
   private size = { width: 1, height: 1, dpr: 1 };
   /** Where the player has turned the camera, against the playing view. */
@@ -270,14 +272,17 @@ export class BrickWorld implements World {
         moving ||= Math.hypot(vx, vz) > 0.003 || Math.abs(now.y - 0.34) > 0.003;
       }
     }
-    if (this.toys.tick(dt + this.slept, !this.scenes.active() && !this.held)) this.dirty = true;
+    // Something else may have woken it early (a mouse is enough): only the time that really went by counts.
+    const away = Math.min(this.slept, performance.now() - this.since), strolls = this.toys.tick(dt, away, !this.scenes.active() && !this.held);
+    if (strolls) this.dirty = true;
     if (active || moving || this.dirty) {
       this.odd = this.dirty ? 0 : this.odd + 1;
       this.stage.renderer.shadowMap.needsUpdate = this.odd % 2 === 0;
       this.dirty = false;
       this.draw();
     }
-    this.slept = this.scenes.active() || moving || this.dirty || kick.lengthSq() > 0 ? 0 : this.toys.next();
+    this.slept = this.scenes.active() || moving || strolls || this.dirty || kick.lengthSq() > 0 ? 0 : this.toys.next();
+    this.since = performance.now();
     return this.slept;
   }
   private draw() {

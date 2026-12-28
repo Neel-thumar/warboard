@@ -19,6 +19,7 @@ A child has been called to dinner. On the bedroom floor, in low sun, two armies 
 ## How things move
 - A piece is a stack held together only by its knobs. In every movement the upper bricks come later than the lower ones, and joints open and click shut (`travel`, `click` in `acts.ts`). Each kind has its own `STYLE`.
 - A captured piece breaks into its own bricks. Where each comes to lie is decided first (`heap.ts`, the same for the same game), then `toss` throws it exactly there in three arcs. So skipping, reloading and walking back always show the same pile.
+- `lay.ts` finds the places: a brick lies on the floor or flat on another one, never inside one. `yard.ts` shares out the floor (heaps, columns, tower, box, snail); a new toy needs its own part there. `heap.test.ts` checks both.
 - One base plate of each captured piece goes on a column: one plate per piece taken.
 - On tall screens the piles lie behind the board, on wide ones beside it.
 - Standing pieces are drawn as one mesh per kind; only an `open` actor is drawn brick by brick. Always `close()` it, or it stays expensive.
@@ -31,6 +32,7 @@ A child has been called to dinner. On the bedroom floor, in low sun, two armies 
 - `Stage` tells the game when the view has come to rest (`onTurn`), because arrows and premove squares lie on top of the picture.
 
 ## Traps
+- The world sleeps between the snail's walks and may be woken early by a mouse. Count the time that really passed (`since` in `world.ts`), never the planned sleep: that made the snail shake.
 - `index.ts` waits for the room files (top-level await), so that nobody sees the board without its floor. If they fail, the game goes on without the room.
 - The dark spot under a piece is painted into one small picture each frame (`touch` in `place.ts`), not baked.
 - Quality 0 (set when frames are slow) means a smaller shadow map and, on large screens, a coarser picture. Full HD on the owner's laptop needs it for 60 frames a second.
