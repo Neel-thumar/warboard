@@ -99,6 +99,7 @@ Do not edit the protocol above this line yourself. Suggest changes to the user.
 - State updates first; a world only plays what already happened. Contract: `apps/web/src/worlds/types.ts`.
 - A world draws and moves only inside `frame(dt)`: no own rAF, timers or Date, otherwise skipping, sleeping and filming break.
 - Never push or deploy without the user's word. The site is a Cloudflare Worker: `npm run deploy` (Node 22.19+, `nvm use 24`).
+- Sound is only a move, capture, check and low time (`play/sounds.ts`, owner's decision). Worlds get `audio()` = null and the first page has no tones; their sound code is unused.
 - The app plays no ending: `Stage` strips `Beat.end` and never calls `World.end`; the worlds' ending, film and `caption` code is unused (owner's decision); otherwise the removed scenes come back.
 
 ## Map

@@ -2,7 +2,6 @@
  * Where a world lies while nobody or somebody looks after it. The setup page builds the world and shows its first
  * moment; when the game begins, the stage takes over the very same world, so that nothing freezes and nothing cuts.
  */
-import { sound } from '../state/sound';
 import type { Host, Insets, Motion, World, WorldModule } from '../worlds/types';
 
 /** What a world may ask of whoever looks after it now. */
@@ -42,7 +41,8 @@ export function openBerth(mod: WorldModule, parent: HTMLElement, keeper: Keeper)
     insets: () => b.keeper.insets(),
     quality: () => b.quality,
     wake: () => b.keeper.wake(),
-    audio: () => sound.output(),
+    // The worlds are silent: a game sounds only when a piece moves (play/sounds.ts).
+    audio: () => null,
     say: (line) => b.keeper.say(line),
     found: (secret) => b.keeper.found(secret),
   };

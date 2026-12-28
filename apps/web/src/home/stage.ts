@@ -9,13 +9,11 @@ import { SKIN } from './skins';
 import { paperReady } from './skins/paper';
 import { clamp, mix, type Answer, type G, type Layout, type Mess, type Skin } from './skins/types';
 import { woodReady } from './skins/wood';
-import { tone, tones } from './tones';
 
 const SKINS: Skin[] = STOPS.map((s) => SKIN[s.id]);
 const BREAKFAST = STOPS.findIndex((s) => s.id === 'breakfast'), PAPER = STOPS.findIndex((s) => s.id === 'paper'), INK = STOPS.findIndex((s) => s.id === 'ink');
 const story = getTimeline(restoreGame(OPERA.split(' ').map((m) => ({ from: m.slice(0, 2), to: m.slice(2) }) as Move))!);
 const start = newGame();
-const SIZE = { p: 0, n: 0.4, b: 0.45, r: 0.8, q: 0.7, k: 1 } as const;
 const fileOf = (s: string) => s.charCodeAt(0) - 97, rowOf = (s: string) => 8 - Number(s[1]);
 const inOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 const outBack = (t: number) => 1 + 2.7 * (t - 1) ** 3 + 1.7 * (t - 1) ** 2;
@@ -315,16 +313,15 @@ export class Stage {
     if (this.open(i) && square) {
       this.born = 9;
       if (this.picked && legalTargets(start, this.picked).includes(square)) return this.host.onMove({ from: this.picked, to: square });
-      if (piece?.color === 'w' && square !== this.picked && legalTargets(start, square).length) { this.picked = square; tones.classic(SIZE[piece.type]); return this.wake(); }
+      if (piece?.color === 'w' && square !== this.picked && legalTargets(start, square).length) { this.picked = square; return this.wake(); }
       this.picked = null;
     }
     if (piece) this.poke(i, piece);
     else if (skin.scenery) { if (skin.over?.(this.l, x, y)) skin.scenery(this.l, x, y, this.answer(null)); }
     else {
       const what = skin.touch?.(this.l, x, y, mess);
-      if (what === 'cup') tones.breakfast(0.9);
-      if (what === 'moon') { tones.paper(); this.fly(x, y, 7, ['#fdf9ee', '#e6c078'], 'chip', 200); }
-      if (what === 'ink') { tones.ink(); this.fly(x, y, 5, ['#1b1816'], 'drop', 170); }
+      if (what === 'moon') { this.fly(x, y, 7, ['#fdf9ee', '#e6c078'], 'chip', 200); }
+      if (what === 'ink') { this.fly(x, y, 5, ['#1b1816'], 'drop', 170); }
     }
     this.wake();
   }
@@ -333,11 +330,9 @@ export class Stage {
     mess.touched.set(p.id, n);
     this.touches.set(p.id, { age: 0, count: n });
     if (this.host.motion() !== 'full') this.touches.get(p.id)!.age = 0.6;
-    if (i === 0) tones.classic(SIZE[p.type]);
     SKINS[i]!.poke?.(p.type, p.color, x, y, this.answer(p));
     if (i === BREAKFAST) {
-      if (p.type === 'r') { tones.toast(); this.fly(x, y - l.cell * 0.4, 9, ['#a8662a', '#d79a4c'], 'chip', 210); }
-      else tones.breakfast(SIZE[p.type]);
+      if (p.type === 'r') this.fly(x, y - l.cell * 0.4, 9, ['#a8662a', '#d79a4c'], 'chip', 210);
       if (p.type === 'p' && n >= 3) this.fly(x, y - l.cell * 0.2, 8, p.color === 'w' ? ['#fff9ee', '#ecd9bd'] : ['#8a5534', '#4d2b19'], 'chip', 220);
       if (p.type === 'n') this.fly(x - l.cell * 0.3, y, 9, ['#ffffff', '#fdf6e3'], 'drop', 240);
       if (p.type === 'q') this.fly(x + l.cell * 0.42, y - l.cell * 0.12, 7, ['#ffffff'], 'puff', 46);
@@ -345,11 +340,11 @@ export class Stage {
       // Pepper in the air: the neighbours sneeze.
       if (p.type === 'b') this.neighbours(p);
     }
-    if (i === PAPER) { tones.paper(); this.fly(x, y, 5, ['#fdf9ee', '#c34d38', '#8fa8a4'], 'chip', 180); this.neighbours(p); }
-    if (i === INK) { tones.ink(); this.fly(x, y, 9, ['#1b1816'], 'drop', 230); if (mess.blots.length < 24) mess.blots.push({ x: fileOf(p.square) + 0.2 + Math.random() * 0.6, y: rowOf(p.square) + 0.75, seed: 1 + Math.floor(Math.random() * 900), age: 0 }); }
+    if (i === PAPER) { this.fly(x, y, 5, ['#fdf9ee', '#c34d38', '#8fa8a4'], 'chip', 180); this.neighbours(p); }
+    if (i === INK) { this.fly(x, y, 9, ['#1b1816'], 'drop', 230); if (mess.blots.length < 24) mess.blots.push({ x: fileOf(p.square) + 0.2 + Math.random() * 0.6, y: rowOf(p.square) + 0.75, seed: 1 + Math.floor(Math.random() * 900), age: 0 }); }
   }
   private answer(p: PieceState | null): Answer {
-    return { cell: this.l.cell, mess, tone, neighbours: () => { if (p) this.neighbours(p); }, fly: (x, y, n, colors, kind, speed, small) => this.fly(x, y, n, colors, kind, speed, small) };
+    return { cell: this.l.cell, mess, tone: () => {}, neighbours: () => { if (p) this.neighbours(p); }, fly: (x, y, n, colors, kind, speed, small) => this.fly(x, y, n, colors, kind, speed, small) };
   }
   /** Those standing next to it jump too, a moment later. */
   private neighbours(p: PieceState) {

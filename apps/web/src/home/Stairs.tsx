@@ -1,8 +1,6 @@
 /** The five opponents on a flight of stairs: the higher they stand, the better they play. */
 import { useState, type CSSProperties } from 'react';
 import { Face, OPPONENTS, type OpponentId } from '../opponents';
-import { sound } from '../state/sound';
-import { tones } from './tones';
 
 const LEVELS: Record<OpponentId, string> = { semolina: 'Beginner', hortense: 'Casual', undercroft: 'Steady', tallow: 'Strong', inch: 'Strongest' };
 
@@ -25,7 +23,7 @@ export function Stairs({ against, onPlay }: { against: string; onPlay(id: Oppone
           <button
             key={o.id} type="button" role="radio" aria-checked={o.id === id} className="step" style={{ '--i': i } as CSSProperties}
             onPointerEnter={() => setNear(o.id)} onPointerLeave={() => setNear(null)}
-            onClick={() => { sound.unlock(); tones.classic(1 - i * 0.2); setTurn(o.id === id ? turn + 1 : 0); setId(o.id); }}
+            onClick={() => { setTurn(o.id === id ? turn + 1 : 0); setId(o.id); }}
           >
             <Face id={o.id} mood={o.id === id ? 'pleased' : near === o.id ? 'surprised' : 'calm'} />
             <span><b>{o.name}</b><small>{LEVELS[o.id]}</small></span>

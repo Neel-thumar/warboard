@@ -9,6 +9,7 @@ import { CHAPTERS, type Chapter } from '../story/chapters';
 import { useWorld } from '../worlds/useWorld';
 import { cast, type OpponentId } from '../opponents';
 import { nameOf } from '../play/bot';
+import { sounds } from '../play/sounds';
 import { Invitation } from './Invitation';
 import { Home, type Spot, type Way } from '../home/Home';
 
@@ -76,6 +77,7 @@ export function House({ state }: { state: SavedState }) {
   }
   /** Somebody simply moved a piece on the first page: the usual opponent sits down. */
   function touchMove(move: Move) {
+    sounds.move();
     const against = cast[saved.wish.against as OpponentId] ? saved.wish.against : 'semolina';
     const wish: Wish = { ...saved.wish, world: 'classic', against, you: 'w', timeControl: null };
     update({ wish });

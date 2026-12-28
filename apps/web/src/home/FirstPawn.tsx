@@ -4,7 +4,6 @@ import { useEffect, useRef, useState } from 'react';
 import { drawPiece } from '../worlds/classic/set';
 import { sound } from '../state/sound';
 import type { Motion } from '../worlds/types';
-import { tones } from './tones';
 
 const FILES = ['c', 'd', 'e', 'f'] as const;
 
@@ -27,7 +26,7 @@ export function FirstPawn({ motion, unfinished, onMove }: { motion: Motion | 'of
     if (gone) return;
     sound.unlock();
     setGone(file);
-    timer.current = setTimeout(() => { tones.classic(0); onMove({ from: `${file}2` as Square, to: `${file}4` as Square }); }, motion === 'full' ? 560 : 0);
+    timer.current = setTimeout(() => { onMove({ from: `${file}2` as Square, to: `${file}4` as Square }); }, motion === 'full' ? 560 : 0);
   };
   return (
     <section className="first-pawn" data-tone="pale" aria-label="Your move">

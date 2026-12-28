@@ -11,7 +11,7 @@ and the same board turns into six story worlds, where every move and capture is 
 - **The Event Horizon**: a sky with a black hole in it
 
 Play alone against five animals with their own characters, with someone beside you, or with a friend by link.
-A hint against the computer, premoves, a board that turns, every earlier position one press away. On the
+A hint against the computer, several premoves, a board that turns, every earlier position one press away. On the
 professional board there is a full-screen focus mode, and a speed mode without animation for fast games.
 After a game you can review it (evaluation bar and graph, a mark on every move, the engine's best move), copy it
 for other chess programs and keep its picture. No accounts, no ads, nothing to collect.

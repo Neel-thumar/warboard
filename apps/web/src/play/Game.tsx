@@ -1,6 +1,6 @@
 /** The game screen: one world on the stage, its interface on top, and the rules of who may do what. */
 import {
-  answerDraw, getPosition, materialBalance, legalTargets, needsPromotion, offerDraw, plannedTargets, playMove, resign, setPaused, takeBack, toPgn,
+  answerDraw, getPosition, materialBalance, legalTargets, needsPromotion, offerDraw, plannedTargets, playMove, premoved, resign, setPaused, takeBack, toPgn,
   type ClientMessage, type Color, type Gesture, type Match, type Move, type PieceState, type PieceSymbol, type Square,
 } from '@chess/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -20,6 +20,7 @@ import { Ending } from './Ending';
 import { FocusHud, useFocusMode } from './Focus';
 import { useMatch, type Session } from './session';
 import { PosterSheet, SettingsSheet, StorySheet } from './sheets';
+import { soundOf, sounds } from './sounds';
 import { useInsets } from './useInsets';
 import { Walk } from './Walk';
 
@@ -31,6 +32,7 @@ const SIDE: Record<Color, string> = { w: 'White', b: 'Black' };
 export const GESTURE_WORDS: Record<Gesture, string> = { greet: 'Greet', salute: 'Well played', laugh: 'Laugh', gasp: 'Gasp' };
 /** Moves that follow each other faster than this are shown briefly. */
 const FAST_MS = 1300;
+const MAX_PREMOVES = 10;
 
 /** From the middle of one square to the middle of another; `size` is a square's side. */
 function BestArrow({ x1, y1, x2, y2, size }: { x1: number; y1: number; x2: number; y2: number; size: number }) {
@@ -96,8 +98,8 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const [sheet, setSheet] = useState<'settings' | 'story' | 'invite' | 'leave' | 'resign' | null>(net && !rival ? 'invite' : null);
   /** A hint that was asked for. */
   const [shownMove, setShownMove] = useState<{ from: Square; to: Square; view: number } | null>(null);
-  /** Made while the other side thinks; played as soon as it is allowed, or forgotten. */
-  const [plan, setPlan] = useState<{ from: Square; to: Square } | null>(null);
+  /** Premoves, made while the other side thinks: each is played as soon as it is allowed, or all are forgotten. */
+  const [plans, setPlans] = useState<{ from: Square; to: Square }[]>([]);
   const [asking, setAsking] = useState(false);
   const [ending, setEnding] = useState(!!match.result);
   /** The game review of a finished game is open. */
@@ -109,6 +111,9 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const [poster, setPoster] = useState<HTMLCanvasElement | null>(null);
   const view = review ?? total;
   const shown = beats[view - 1];
+  /** The board with the premoves made on it. */
+  const preview = useMemo(() => (plans.length && you && review === null ? premoved(pieces[view]!, you, plans) : null), [plans, pieces, view, you, review]);
+  const onBoard = preview ?? pieces[view]!;
 
   // ----- how long scenes may take -----
   const lastMove = useRef(0);
@@ -142,13 +147,14 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     net.send(message);
     net.predict(change(match));
   }
-  function commit(move: Move) {
+  /** `queued`: not made by the hand just now (a premove, the computer). The hand may be on the next one, which must not be dropped. */
+  function commit(move: Move, queued = false) {
     const now = performance.now();
     if (now - lastMove.current < FAST_MS) cut.current = Math.max(cut.current, 3);
     lastMove.current = now;
     setShownMove(null);
     dispatch({ type: 'move', move, ply: total }, (m) => playMove(m, move, Date.now()));
-    setSelected(null);
+    if (!queued) setSelected(null);
     setPromotion(null);
   }
   function attempt(from: Square, to: Square) {
@@ -158,7 +164,8 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   }
   const interactive = playing && !paused && review === null && canAct && turn === mover && !promotion;
   const planning = playing && !paused && review === null && canAct && you !== null && turn !== you && settings.plan;
-  const targets = useMemo(() => (selected && playing ? (planning ? plannedTargets : legalTargets)(match.game, selected) : []), [match.game, selected, playing, planning]);
+  const targets = useMemo(() => (!selected || !playing ? [] : planning ? plannedTargets(match.game, selected, onBoard) : legalTargets(match.game, selected)), [match.game, selected, playing, planning, onBoard]);
+  const premove = (from: Square, to: Square) => { setPlans((p) => (p.length < MAX_PREMOVES ? [...p, { from, to }] : p)); setSelected(null); };
 
   /** Everybody here has a name; touching somebody is how you learn it. */
   const sans = useMemo(() => beats.map((b) => b.san), [beats]);
@@ -168,18 +175,19 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     const who = name ? `${name}, ${WORDS[p.type]}` : `${WORDS[p.type]}, ${p.square}`;
     return who[0]!.toUpperCase() + who.slice(1);
   };
-  const chosen = selected ? pieces[view]!.find((p) => p.square === selected) : undefined;
+  const chosen = selected ? onBoard.find((p) => p.square === selected) : undefined;
 
   function press(square: Square): 'drag' | 'done' | 'none' {
     // A touch on the board ends the scene and still counts.
     if (stage.current?.skip()) cut.current++;
     else cut.current = 0;
-    const seen = pieces[view]!.find((p) => p.square === square);
+    const seen = onBoard.find((p) => p.square === square);
     setShownMove(null);
     if (planning) {
-      if (selected && targets.includes(square)) { setPlan({ from: selected, to: square }); setSelected(null); return 'done'; }
-      setPlan(null);
+      if (selected && targets.includes(square)) { premove(selected, square); return 'done'; }
       if (seen?.color === you && selected !== square) { setSelected(square); return 'drag'; }
+      // A touch elsewhere with nothing picked up takes the premoves back.
+      if (!selected) setPlans([]);
       setSelected(null);
       return 'none';
     }
@@ -205,52 +213,84 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     return 'none';
   }
   const drop = (from: Square, to: Square | null) => {
-    if (planning && to && to !== from && plannedTargets(match.game, from).includes(to)) { setPlan({ from, to }); setSelected(null); return; }
+    if (planning && to && to !== from && plannedTargets(match.game, from, onBoard).includes(to)) return premove(from, to);
     if (interactive && to && to !== from && legalTargets(match.game, from).includes(to)) attempt(from, to);
   };
 
   // A premove is played when its turn comes, after the scene of the answer, or at once when time is running.
   useEffect(() => {
+    const plan = plans[0];
     if (!plan || !interactive) return;
     let gone = false;
     const go = () => {
       if (gone) return;
-      setPlan(null);
-      if (!legalTargets(match.game, plan.from).includes(plan.to)) return say('That premove is no longer possible.');
-      commit({ ...plan, ...(needsPromotion(match.game, plan.from, plan.to) && { promotion: 'q' as const }) });
+      // One that can no longer be made takes the later ones with it: they were built on it.
+      if (!legalTargets(match.game, plan.from).includes(plan.to)) { setPlans([]); return say('That premove is no longer possible.'); }
+      setPlans((p) => p.slice(1));
+      commit({ ...plan, ...(needsPromotion(match.game, plan.from, plan.to) && { promotion: 'q' as const }) }, true);
     };
     if (match.clock) go(); else void stage.current?.idle().then(go);
     return () => { gone = true; };
-  }, [plan, interactive, match.game]);
+  }, [plans, interactive, match.game]);
+  // Looking back, a game taken back or a finished one forgets them.
+  const plies = useRef(total);
+  useEffect(() => {
+    if (review !== null || !playing || total < plies.current) setPlans([]);
+    plies.current = total;
+  }, [review, playing, total]);
   // Nothing of it survives a take back, a new game or a change of the position.
   useEffect(() => { setShownMove((m) => (m && m.view !== (review ?? total) ? null : m)); }, [total, review]);
 
-  // A right click takes a premove back.
+  // A right click takes the premoves back.
   useEffect(() => {
-    const cancel = () => { setPlan(null); setSelected(null); };
+    const cancel = () => { setPlans([]); setSelected(null); };
     addEventListener('contextmenu', cancel);
     return () => removeEventListener('contextmenu', cancel);
   }, []);
 
   const marks: Marks = useMemo(() => {
-    const at = new Set(pieces[view]!.map((p) => p.square)), two = shownMove ?? plan;
+    const at = new Set(onBoard.map((p) => p.square)), two = shownMove;
     if (two) return { selected: two.from, targets: [{ square: two.to, capture: at.has(two.to) }], last: shown ? { from: shown.from, to: shown.to } : null, check: shown?.check?.king ?? null, focus };
     return {
       selected,
       targets: settings.hints
         ? targets.map((square) => ({
             square,
-            capture: at.has(square) || (square[0] !== selected![0] && position.pieces.some((p) => p.square === selected && p.type === 'p')),
+            capture: at.has(square) || (square[0] !== selected![0] && onBoard.some((p) => p.square === selected && p.type === 'p')),
           }))
         : [],
       last: shown ? { from: shown.from, to: shown.to } : null,
       check: shown?.check?.king ?? null,
       focus,
     };
-  }, [selected, targets, shown, focus, settings.hints, position, shownMove, plan, pieces, view]);
+  }, [selected, targets, shown, focus, settings.hints, shownMove, onBoard]);
+
+  // ----- sound: a move as it is made, or as it is stepped forward through -----
+  const heard = useRef({ total, view });
+  useEffect(() => {
+    const was = heard.current;
+    heard.current = { total, view };
+    if (total === was.total + 1) soundOf(beats[total - 1]!);
+    else if (total === was.total && view === was.view + 1) soundOf(beats[view - 1]!);
+  }, [total, view]);
+  // Once a game for each side that somebody here plays: ten seconds in a one-minute game, twenty in the longer ones.
+  const warned = useRef(new Set<Color>());
+  const clockColor = match.clock?.running ?? null;
+  const short = !!clockColor && playing && !paused && (you === null || you === clockColor)
+    && time(clockColor)! < Math.min(20_000, (match.timeControl?.minutes ?? 5) * 10_000);
+  useEffect(() => {
+    if (!short || warned.current.has(clockColor!)) return;
+    warned.current.add(clockColor!);
+    sounds.lowTime();
+  }, [short, clockColor]);
+
+  // A piece that was picked up and has been taken since is let go.
+  useEffect(() => {
+    setSelected((s) => (s && onBoard.find((p) => p.square === s)?.color !== (you ?? turn) ? null : s));
+  }, [onBoard, turn]);
 
   // ----- the computer opponent -----
-  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !card, quick: speed, onMove: commit, onMatch });
+  const bot = useBot({ mode, match, beats, stage, active: playing && review === null && !card, quick: speed, onMove: (move) => commit(move, true), onMatch });
 
   // ----- the end -----
   const over = useRef(!!match.result);
@@ -302,7 +342,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const step = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-      if (e.key === 'Escape') { setSelected(null); setPlan(null); setShownMove(null); }
+      if (e.key === 'Escape') { setSelected(null); setPlans([]); setShownMove(null); }
       if (!step || e.altKey || e.ctrlKey || e.metaKey || (e.target as Element).closest('.board, input, dialog')) return;
       setSelected(null);
       setShownMove(null);
@@ -354,6 +394,13 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const covered = useInsets(shell, !!match.result && !inReview && !focused, `${mod.id}${plain}${inReview}${focused}${wide}`);
   const insets = focused ? { ...covered, tight: true } : covered;
 
+  /** The middle and side of a square on screen. The world knows its squares; the plain board is measured instead. */
+  const whereIs = (square: string) => {
+    if (!tactical) return stage.current?.project(square as Square);
+    const origin = shell.current!.getBoundingClientRect(), r = shell.current!.querySelector(`[data-square="${square}"]`)?.getBoundingClientRect();
+    return r && { x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, size: r.width };
+  };
+
   // ----- the best move, drawn over the board -----
   const best = inReview && arrowWanted ? lookback.judged[view]?.best : undefined;
   const [arrow, setArrow] = useState<{ x1: number; y1: number; x2: number; y2: number; size: number } | null>(null);
@@ -369,19 +416,18 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
     let gone = false, frame = 0;
     const draw = () => {
       if (gone) return;
-      // The world knows where its squares are; the plain board is measured instead.
-      const origin = shell.current!.getBoundingClientRect();
-      const at = (square: string) => {
-        if (!tactical) return stage.current?.project(square as Square);
-        const r = shell.current!.querySelector(`[data-square="${square}"]`)?.getBoundingClientRect();
-        return r && { x: r.left - origin.left + r.width / 2, y: r.top - origin.top + r.height / 2, size: r.width };
-      };
-      const a = at(best.from), b = at(best.to);
+      const a = whereIs(best.from), b = whereIs(best.to);
       if (a && b) setArrow({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, size: a.size });
     };
     void stage.current?.idle().then(() => { frame = requestAnimationFrame(draw); });
     return () => { gone = true; cancelAnimationFrame(frame); };
   }, [best?.from, best?.to, view, flipped, tactical, sized, insets.top, insets.right, insets.bottom, insets.left]);
+  const [premoveSquares, setPremoveSquares] = useState<{ x: number; y: number; size: number }[]>([]);
+  useEffect(() => {
+    // After the frame in which the board was put in place.
+    const frame = requestAnimationFrame(() => setPremoveSquares([...new Set(plans.flatMap((p) => [p.from, p.to]))].flatMap((q) => whereIs(q) ?? [])));
+    return () => cancelAnimationFrame(frame);
+  }, [plans, flipped, tactical, sized, insets.top, insets.right, insets.bottom, insets.left]);
   const bottom: Color = flipped ? 'b' : 'w';
   const lead = useMemo(() => materialBalance(pieces[view]!), [pieces, view]);
   const side = (color: Color): HudSide => {
@@ -490,7 +536,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const running = match.clock?.running;
   const yours = playing && review === null && canAct && turn === mover && !paused;
   const turnWords = review !== null ? `Move ${view} of ${total}` : result ? 'Game over' : paused ? 'Paused' : !canAct ? 'Waiting'
-    : plan ? 'Premove set' : you === null ? `${SIDE[turn]}’s turn` : turn === you ? 'Your turn' : 'Their turn';
+    : plans.length ? (plans.length > 1 ? `${plans.length} premoves` : 'Premove set') : you === null ? `${SIDE[turn]}’s turn` : turn === you ? 'Your turn' : 'Their turn';
 
   return (
     <div
@@ -504,6 +550,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         gameKey={`${session.key}${card}`}
         beats={beats}
         pieces={pieces}
+        preview={preview}
         view={view}
         marks={marks}
         pace={pace}
@@ -520,7 +567,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
       />
       <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
         <Board
-          pieces={pieces[view]!}
+          pieces={onBoard}
           marks={marks}
           flipped={flipped}
           visible={tactical}
@@ -532,6 +579,11 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         />
       </div>
       {arrow && best && <BestArrow {...arrow} />}
+      {premoveSquares.length > 0 && (
+        <svg className="premoves" aria-hidden="true">
+          {premoveSquares.map((q, i) => <rect key={i} x={q.x - q.size / 2} y={q.y - q.size / 2} width={q.size} height={q.size} rx={q.size * 0.08} />)}
+        </svg>
+      )}
       {inReview ? (
         <>
           <EvalBar score={report.scores[view]} flipped={flipped} bottom={insets.bottom} />

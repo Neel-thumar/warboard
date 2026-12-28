@@ -23,6 +23,8 @@ type Props = {
   gameKey: string | number;
   beats: Beat[];
   pieces: PieceState[][];
+  /** Premoves not yet played, shown as if they had been. */
+  preview: PieceState[] | null;
   /** How many plies are shown. */
   view: number;
   marks: Marks;
@@ -55,8 +57,8 @@ export function Stage(props: Props) {
   /** When the armies began to enter, and the frame the board was last put in. */
   const entered = useRef(-1e4);
   const framed = useRef('');
-  const shown = useRef({ key: '' as string | number, ply: -1 });
-  const { mod, beats, pieces, view, gameKey } = props;
+  const shown = useRef({ key: '' as string | number, ply: -1, preview: false });
+  const { mod, beats, pieces, view, gameKey, preview } = props;
 
   const settle = () => {
     const calls = waiting.current;
@@ -138,7 +140,7 @@ export function Stage(props: Props) {
       closeBerth(berth);
       settle();
       world.current = runner.current = null;
-      shown.current = { key: '', ply: -1 };
+      shown.current = { key: '', ply: -1, preview: false };
     };
   }, [mod]);
 
@@ -178,14 +180,18 @@ export function Stage(props: Props) {
         w.arrive(pace);
         entered.current = performance.now();
       }
+    } else if (preview || was.preview) {
+      // Premoves are made for speed: with them on the board nothing is played out.
+      w.skip();
+      w.show(preview ?? pieces[view]!, past());
     } else if (view !== was.ply) {
       w.skip();
       if (view === was.ply + 1) w.play(quiet(beats[view - 1]!), pieces[view]!, pace);
       else w.show(pieces[view]!, past());
     }
-    shown.current = { key: gameKey, ply: view };
+    shown.current = { key: gameKey, ply: view, preview: !!preview };
     runner.current?.wake();
-  }, [mod, gameKey, view, beats]);
+  }, [mod, gameKey, view, beats, preview]);
 
   const { marks } = props;
   useLayoutEffect(() => {
