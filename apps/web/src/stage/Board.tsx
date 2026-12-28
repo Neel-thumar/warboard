@@ -23,6 +23,8 @@ type Props = {
   flipped: boolean;
   visible: boolean;
   coords: boolean;
+  /** Something else paints the board (TopView): the buttons only take touches and keys. */
+  painted?: { drag(ghost: { from: Square; x: number; y: number } | null): void; poke(square: Square): void };
   label(square: Square, piece: PieceState | undefined): string;
   onPress(square: Square): 'drag' | 'done' | 'none';
   onDrop(from: Square, to: Square | null): void;
@@ -33,10 +35,11 @@ const FILES = 'abcdefgh';
 export const squareOf = (col: number, row: number, flipped: boolean) =>
   `${FILES[flipped ? 7 - col : col]}${flipped ? row + 1 : 8 - row}` as Square;
 
-export function Board({ pieces, marks, flipped, visible, coords, label, onPress, onDrop, onFocus }: Props) {
+export function Board({ pieces, marks, flipped, visible, coords, painted, label, onPress, onDrop, onFocus }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState(() => (flipped ? 60 : 52));
-  const [ghost, setGhost] = useState<{ from: Square; x: number; y: number } | null>(null);
+  const [ghost, show] = useState<{ from: Square; x: number; y: number } | null>(null);
+  const setGhost = (g: typeof ghost) => (painted ? painted.drag(g) : show(g));
   const press = useRef<{ id: number; from: Square; x: number; y: number; moved: boolean } | null>(null);
 
   // Focus must not stay behind when the board turns under it.
@@ -63,14 +66,16 @@ export function Board({ pieces, marks, flipped, visible, coords, label, onPress,
   return (
     <div
       ref={ref}
-      className={visible ? 'board tactical' : 'board ghostly'}
+      className={visible ? `board tactical ${painted ? 'painted' : ''}` : 'board ghostly'}
       role="group"
       aria-label="Chess board. Arrow keys move, Enter picks up and puts down."
       onKeyDown={onKeyDown}
       onPointerDown={(e) => {
         const square = under(e);
         if (!square || e.button > 0 || !e.isPrimary) return;
-        if (onPress(square) !== 'drag') return;
+        const taken = onPress(square);
+        if (taken === 'none') painted?.poke(square);
+        if (taken !== 'drag') return;
         press.current = { id: e.pointerId, from: square, x: e.clientX, y: e.clientY, moved: false };
         ref.current!.setPointerCapture(e.pointerId);
       }}
@@ -124,13 +129,13 @@ export function Board({ pieces, marks, flipped, visible, coords, label, onPress,
             // Pointers are handled above; a click without one is a key press or a screen reader.
             onClick={(e) => e.detail === 0 && onPress(square)}
           >
-            {visible && piece && (
+            {visible && !painted && piece && (
               <span className={drag ? 'lifted' : undefined} style={drag ? { transform: `translate(${ghost.x * 8 - col * 100 - 50}%, ${ghost.y * 8 - row * 100 - 60}%)` } : undefined}>
                 <PieceIcon type={piece.type} color={piece.color} />
               </span>
             )}
-            {visible && coords && row === 7 && <i className="file">{square[0]}</i>}
-            {visible && coords && col === 0 && <i className="rank">{square[1]}</i>}
+            {visible && !painted && coords && row === 7 && <i className="file">{square[0]}</i>}
+            {visible && !painted && coords && col === 0 && <i className="rank">{square[1]}</i>}
           </button>
         );
       })}

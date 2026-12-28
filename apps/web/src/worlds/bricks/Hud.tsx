@@ -27,7 +27,7 @@ const ICON: Record<string, ReactNode> = {
   book: <path d="M12 7c-2.200-1.600-5-2-8.500-2v13c3.500 0 6.300.4 8.500 2 2.200-1.600 5-2 8.500-2V5c-3.500 0-6.300.4-8.500 2zM12 7v13" />,
   other: <path d="M6 12h.01M12 12h.01M18 12h.01" />,
 };
-const SHORT: Record<string, string> = { 'sound-on': 'Mute', 'sound-off': 'Unmute', 'plain-off': 'Plain', 'plain-on': 'Model', flip: 'Turn', settings: 'Settings', focus: 'Focus', view: 'Reset', signs: 'Signs' };
+const SHORT: Record<string, string> = { 'sound-on': 'Mute', 'sound-off': 'Unmute', 'plain-off': 'Top', 'plain-on': '3D', flip: 'Turn', settings: 'Settings', focus: 'Focus', view: 'Reset', signs: 'Signs' };
 const Icon = ({ id }: { id: string }) => <svg viewBox="0 0 24 24" className="bb-icon" aria-hidden="true">{ICON[id] ?? ICON.other}</svg>;
 
 /** What a side has taken, as the box of parts at the top of a page: a picture, and how many of them. */

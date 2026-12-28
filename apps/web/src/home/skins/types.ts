@@ -2,7 +2,7 @@ import type { Color, PieceSymbol, WorldId } from '@chess/core';
 
 export type G = CanvasRenderingContext2D;
 /** Where everything lies on the stage, in CSS pixels. x, y: corner of square a8. */
-export type Layout = { w: number; h: number; x: number; y: number; cell: number; wide: boolean };
+export type Layout = { w: number; h: number; x: number; y: number; cell: number; wide: boolean; /** Seen from Black's side. */ flipped?: boolean };
 
 /** What visitors have done to a place. It stays until the page is reloaded. */
 export type Mess = {
@@ -86,7 +86,7 @@ export function letters(g: G, l: Layout, font: string, color: string, gap: numbe
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   for (let i = 0; i < 8; i++) {
-    g.fillText('abcdefgh'[i]!, l.x + (i + 0.5) * l.cell, l.y + (8 + gap) * l.cell);
-    g.fillText(String(8 - i), l.x - gap * l.cell, l.y + (i + 0.5) * l.cell);
+    g.fillText('abcdefgh'[l.flipped ? 7 - i : i]!, l.x + (i + 0.5) * l.cell, l.y + (8 + gap) * l.cell);
+    g.fillText(String(l.flipped ? i + 1 : 8 - i), l.x - gap * l.cell, l.y + (i + 0.5) * l.cell);
   }
 }

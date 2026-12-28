@@ -30,6 +30,9 @@ the interface, no typeface and no sound.
 Two armies of toy bricks on a bedroom floor in the last sun, 3D, first after the plain board. Whoever is taken comes apart
 and lies beside the board for the rest of the game. The one world in which the player may turn the camera. See `bricks.md`.
 
+### Top view (3D worlds)
+The plain board of `bricks`, `breakfast` and `paper` is their first page board, playable: `stage/TopView.tsx` paints the skin from `home/skins`, `Board.tsx` keeps touches and keys. Flat worlds keep the plain board. It also stands in when there is no WebGL.
+
 ### `breakfast`: The Breakfast War
 05:40. A sleeping kitchen. Every morning before the house wakes, the China cupboard and the Iron shelf fight for
 the right to serve breakfast. Real 3D objects, near and touchable, on a chequered tablecloth. Tone: dry comedy

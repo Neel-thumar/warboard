@@ -319,7 +319,7 @@ function* room(g: G, l: Layout): Generator<void, void> {
     g.drawImage(on ? ((fx + fy) % 2 ? dark : light) : rim, x + (i - 2) * u, y + (j - 2) * u, u, u);
   } }
   g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${Math.max(9, cell * 0.215)}px ${FONT}`;
-  for (let i = 0; i < 8; i++) for (const [ax, ay, tw, th, text] of [[x + (i * 5 + 1) * u, y + size + u * 0.1, u * 3, u * 1.8, 'abcdefgh'[i]!], [x - u * 1.9, y + (i * 5 + 1) * u, u * 1.8, u * 3, String(8 - i)]] as const) {
+  for (let i = 0; i < 8; i++) for (const [ax, ay, tw, th, text] of [[x + (i * 5 + 1) * u, y + size + u * 0.1, u * 3, u * 1.8, 'abcdefgh'[l.flipped ? 7 - i : i]!], [x - u * 1.9, y + (i * 5 + 1) * u, u * 1.8, u * 3, String(l.flipped ? i + 1 : 8 - i)]] as const) {
     g.fillStyle = blend(BOARD.rim, '#3a2415', 0.45); g.fillRect(ax + 1, ay + 1.4, tw, th); g.fillStyle = '#e9dfc6'; g.fillRect(ax, ay, tw, th); g.fillStyle = INK; g.fillText(text, ax + tw / 2, ay + th / 2 + 0.6);
   }
 }

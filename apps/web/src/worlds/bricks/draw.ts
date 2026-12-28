@@ -8,7 +8,7 @@ import { BUILD, PLATE, TONES, type Part, type Tone } from './parts';
 
 type G = CanvasRenderingContext2D;
 /** Units per stud, across and up, so that every piece fills its square of 100 well. */
-const SIZE: Record<PieceSymbol, [number, number]> = { p: [13.8, 14], r: [13.4, 13.8], n: [13.4, 13.2], b: [11.8, 10.1], q: [11.6, 10.3], k: [12, 8.3] };
+const SIZE: Record<PieceSymbol, [number, number]> = { p: [13.8, 14], r: [13.4, 13.8], n: [13.4, 13.2], b: [11.8, 10.1], q: [11.6, 9.1], k: [12, 8.3] };
 /** How far one looks from above. */
 const TILT = 0.17;
 /** How high a slope still is at its low end: a horse needs a nose. */
@@ -130,7 +130,9 @@ function paint(g: G, q: Part, v: View, color: Color, under: boolean, m: Plastic 
 
 /** The battlements, turned so that three of them stand against the sky with clear gaps between them. */
 const merlon = (q: Part): Part => { const t = Math.atan2(q.z, q.x) + Math.PI / 6; return { ...q, a: q.a * 0.8, b: q.b * 0.7, x: Math.cos(t) * 1.46, z: Math.sin(t) * 1.46, turn: -t }; };
-const SHOWN = Object.fromEntries((Object.keys(BUILD) as PieceSymbol[]).map((type) => [type, type === 'r' ? BUILD.r.map((q) => (q.turn === undefined ? q : merlon(q))) : BUILD[type]])) as Record<PieceSymbol, Part[]>;
+/** A crown in the third colour, wide open and with its ball held high: small and flat, she would pass for a rook. */
+const crown = (q: Part): Part => (q.y < 15.6 ? q : q.kind === 'ball' ? { ...q, a: 1.9, b: 1.9, h: 4.4, y: 17.2 } : { ...q, x: q.x * 1.2, z: q.z * 1.2, a: 0.95, b: 0.2, h: 3.4, tone: 2 });
+const SHOWN = Object.fromEntries((Object.keys(BUILD) as PieceSymbol[]).map((type) => [type, type === 'r' ? BUILD.r.map((q) => (q.turn === undefined ? q : merlon(q))) : type === 'q' ? BUILD.q.map(crown) : BUILD[type]])) as Record<PieceSymbol, Part[]>;
 
 const ORDER = Object.fromEntries((Object.keys(BUILD) as PieceSymbol[]).map((type) => {
   const v = viewOf(type), from = CROWN[type] ?? Infinity, all = SHOWN[type].map((q, i) => ({ q, i })).filter(({ q }) => !q.lean || near(v, q.x, q.z) > 0);

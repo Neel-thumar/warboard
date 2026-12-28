@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Net } from '../online/useRoom';
 import { InviteSheet } from '../online/InviteSheet';
 import { Board } from '../stage/Board';
+import { TopView, hasTop, type Ghost, type TopHandle } from '../stage/TopView';
 import { Stage, type StageHandle } from '../stage/Stage';
 import type { Settings } from '../state/storage';
 import { formatTime, resultFact } from '../ui/format';
@@ -90,6 +91,9 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   const motion = settings.motion ?? (reduced ? 'calm' : 'full');
   const [plain, setPlain] = useState(false); // no WebGL
   const tactical = settings.tactical || plain;
+  /** The plain board of a 3D world is its own board seen from above. */
+  const topped = tactical && hasTop(mod.id), top = useRef<TopHandle>(null);
+  const painted = useMemo(() => ({ drag: (g: Ghost) => top.current?.drag(g), poke: (s: Square) => top.current?.poke(s) }), []);
 
   const [selected, setSelected] = useState<Square | null>(null);
   const [focus, setFocus] = useState<Square | null>(null);
@@ -483,7 +487,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
 
   const tools: HudAction[] = [
     { id: settings.sound ? 'sound-on' : 'sound-off', label: settings.sound ? 'Mute' : 'Unmute', run: () => onSettings({ sound: !settings.sound }) },
-    ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
+    ...(plain ? [] : [{ id: tactical ? 'plain-on' : 'plain-off', label: tactical ? 'Show the world' : hasTop(mod.id) ? 'Top view' : 'Plain board', run: () => onSettings({ tactical: !settings.tactical }) }]),
     { id: 'flip', label: 'Turn the board', run: () => onFlip(!flipped) },
     ...(turnedView && !tactical ? [{ id: 'view', label: 'Reset the view', run: () => stage.current?.unturn() }] : []),
     { id: 'settings', label: 'Settings', run: () => setSheet('settings') },
@@ -544,7 +548,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
   return (
     <div
       ref={shell}
-      className={`game ${tactical ? 'is-tactical' : ''} ${speed ? 'is-speed' : ''} ${focused ? 'is-focus' : ''} ${inReview ? 'is-review' : ''} ${ending && result && !inReview ? 'is-ended' : ''}`}
+      className={`game ${tactical ? 'is-tactical' : ''} ${topped ? 'is-top' : ''} ${speed ? 'is-speed' : ''} ${focused ? 'is-focus' : ''} ${inReview ? 'is-review' : ''} ${ending && result && !inReview ? 'is-ended' : ''}`}
       data-motion={motion === 'full' && !speed ? undefined : 'calm'}
     >
       <Stage
@@ -557,7 +561,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         view={view}
         marks={marks}
         pace={pace}
-        motion={motion === 'full' ? 'full' : 'calm'}
+        motion={motion === 'full' && !topped ? 'full' : 'calm'}
         flipped={flipped}
         insets={insets}
         arrive={session.fresh && !card}
@@ -569,6 +573,10 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
         onFail={() => setPlain(true)}
         onTurn={(turned) => { setTurnedView(turned); setSized((n) => n + 1); }}
       />
+      {topped && (
+        <TopView ref={top} id={mod.id} pieces={onBoard} marks={marks} flipped={flipped} view={view} beat={preview ? undefined : shown}
+          still={motion !== 'full' || speed || !!preview} place={`${insets.top},${insets.right},${insets.bottom},${insets.left}`} />
+      )}
       <div className="board-place" style={{ top: insets.top, right: insets.right, bottom: insets.bottom, left: insets.left }}>
         <Board
           pieces={onBoard}
@@ -576,6 +584,7 @@ export function Game({ session, mod, settings, net, onSettings, onMatch, onFlip,
           flipped={flipped}
           visible={tactical}
           coords={settings.coords}
+          {...(topped && { painted })}
           label={label}
           onPress={press}
           onDrop={drop}

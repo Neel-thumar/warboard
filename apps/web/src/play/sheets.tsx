@@ -49,7 +49,7 @@ export function SettingsSheet({ settings, reduced, onChange, onClose }: {
         {toggle('hints', 'Show where a piece can go')}
         {toggle('speed', 'Speed mode: no animation, instant replies, always a queen')}
         {toggle('plan', 'Premove: move while the other side thinks')}
-        {toggle('tactical', 'Plain board')}
+        {toggle('tactical', 'Plain board (top view in 3D worlds)')}
         {toggle('coords', 'Letters and numbers on the plain board')}
         {toggle('autoFlip', 'Turn the table after each move (two players)')}
       </fieldset>

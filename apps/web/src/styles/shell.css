@@ -52,6 +52,11 @@ button:disabled { cursor: default; }
 .board.tactical { pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; width: min(calc(100cqw - 12px), calc(100cqh - 12px), 760px); }
 .is-tactical { background: var(--sheet); }
 .is-tactical .stage { opacity: .12; pointer-events: none; }
+.top-view { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* The painted board needs a margin for its rim and letters. */
+.board.tactical.painted { width: min(88cqw, 88cqh, 820px); }
+@media (max-width: 700px) { .board.tactical.painted { width: min(91cqw, 88cqh); } }
+.is-top .stage { visibility: hidden; }
 .tactical button { position: relative; background: var(--sq); color: var(--pc-dark); }
 .tactical .light { --sq: var(--sq-light); }
 .tactical .dark { --sq: var(--sq-dark); }
@@ -66,6 +71,9 @@ button:disabled { cursor: default; }
 .tactical i { position: absolute; font: 600 11px/1 system-ui, sans-serif; opacity: .75; }
 .tactical .file { right: 3px; bottom: 3px; }
 .tactical .rank { left: 3px; top: 3px; }
+.board.painted button { background: none; }
+.board.painted button, .board.painted button::before, .board.painted button::after { box-shadow: none; border: 0; }
+.board.painted button::before, .board.painted button::after { content: none; }
 .icon { width: 100%; height: 100%; display: block; }
 .icon path { stroke-width: 3; stroke-linejoin: round; paint-order: stroke; }
 .icon.w path { fill: var(--pc-light); stroke: var(--pc-dark); }
